@@ -229,7 +229,7 @@ export default function TaskPdfUploader({
 
       {/* 1. LATEST UPLOADED DOCUMENT CARD (When submission exists and uploader area is not toggled) */}
       {latestSubmission && !showUploaderArea && (
-        <div className="p-4 sm:p-5 bg-gradient-to-br from-white via-white to-emerald-50/30 dark:from-[#0e131f]/85 dark:via-[#0e131f]/85 dark:to-[#0e131f]/85 border border-emerald-300 dark:border-emerald-500/20 rounded-2xl shadow-[0_2px_12px_-2px_rgba(16,185,129,0.12)] dark:shadow-sm hover:shadow-[0_4px_20px_-4px_rgba(16,185,129,0.18)] dark:hover:shadow-md transition-all space-y-4 ring-1 ring-emerald-500/10 dark:ring-transparent">
+        <div className="p-4 sm:p-5 bg-[var(--bg-card)] border border-[var(--status-success)]/30 rounded-2xl shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-hover)] transition-all space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3.5 min-w-0">
               <div className="w-11 h-11 rounded-2xl bg-red-50 dark:bg-red-500/15 border border-red-200 dark:border-red-500/30 flex items-center justify-center text-red-600 dark:text-red-500 shrink-0 shadow-sm">
@@ -257,7 +257,7 @@ export default function TaskPdfUploader({
               <button
                 type="button"
                 onClick={() => handleOpenViewer(latestSubmission)}
-                className="px-4 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-xl font-bold text-xs shadow-md shadow-blue-500/20 cursor-pointer transition-all flex items-center gap-1.5"
+                className="px-4 py-2 bg-[var(--accent-primary)] hover:opacity-90 text-white rounded-lg font-semibold text-xs shadow-sm cursor-pointer transition-all flex items-center gap-1.5"
               >
                 <Eye className="w-3.5 h-3.5" /> View PDF
               </button>
@@ -367,7 +367,7 @@ export default function TaskPdfUploader({
             </div>
           ) : (
             /* Selected File Preview & Upload Confirmation */
-            <div className="p-4 sm:p-5 bg-white dark:bg-[#0e131f]/90 border border-blue-300 dark:border-blue-500/30 rounded-2xl shadow-sm ring-1 ring-blue-500/10 dark:ring-transparent space-y-3">
+            <div className="p-4 sm:p-5 bg-[var(--bg-card)] border border-[var(--accent-primary)]/40 rounded-2xl shadow-[var(--shadow-card)] space-y-3">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-10 h-10 rounded-xl bg-red-50 dark:bg-red-500/15 border border-red-200 dark:border-red-500/30 flex items-center justify-center text-red-600 dark:text-red-500 shrink-0 shadow-sm">
@@ -406,7 +406,7 @@ export default function TaskPdfUploader({
                   </div>
                   <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-gradient-to-r from-blue-600 to-indigo-600 transition-all duration-300 rounded-full"
+                      className="h-full bg-[var(--accent-primary)] transition-all duration-300 rounded-full"
                       style={{ width: `${uploadProgress}%` }}
                     />
                   </div>
@@ -428,7 +428,7 @@ export default function TaskPdfUploader({
                   type="button"
                   disabled={uploading}
                   onClick={handleExecuteUpload}
-                  className="px-4 py-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-xl font-black text-xs shadow-md shadow-blue-500/20 cursor-pointer transition-all flex items-center gap-1.5 disabled:opacity-50"
+                  className="px-4 py-1.5 bg-[var(--accent-primary)] hover:opacity-90 text-white rounded-lg font-semibold text-xs shadow-sm cursor-pointer transition-all flex items-center gap-1.5 disabled:opacity-50"
                 >
                   {uploading ? (
                     <>

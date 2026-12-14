@@ -10,8 +10,9 @@ router.get('/', authenticateToken, TeamController.getAllMembers);
 router.post('/team-leaders', authenticateToken, requireRole(Role.ROLE_ADMIN), TeamController.createTeamLeader);
 router.post('/employees', authenticateToken, requireRole(Role.ROLE_ADMIN, Role.ROLE_MANAGER), TeamController.createEmployee);
 
-router.get('/:id', authenticateToken, UserController.getUserProfile);
+router.get('/profile', authenticateToken, UserController.getCurrentUserProfile);
 router.put('/profile', authenticateToken, UserController.updateProfile);
 router.post('/support-ticket', authenticateToken, UserController.submitSupportTicket);
+router.get('/:id', authenticateToken, UserController.getUserProfile);
 
 export default router;

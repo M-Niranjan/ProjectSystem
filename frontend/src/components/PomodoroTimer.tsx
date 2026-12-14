@@ -4,17 +4,21 @@ import { Clock, Play, Pause, RotateCcw, X, Volume2, Sparkles, Coffee } from 'luc
 import { useUIStore } from '../store/useUIStore';
 import confetti from 'canvas-confetti';
 import { useScrollLock } from '../hooks/useScrollLock';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 export default function PomodoroTimer() {
   const { pomodoroTimerOpen, setPomodoroTimer, showToast } = useUIStore();
 
-  // Lock background scroll when Pomodoro Timer modal is open
+  // Lock background scroll and close on Escape
   useScrollLock(pomodoroTimerOpen);
+  useEscapeKey(pomodoroTimerOpen, () => setPomodoroTimer(false));
   const [mode, setMode] = useState<'FOCUS' | 'BREAK'>('FOCUS');
   const [isActive, setIsActive] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(25 * 60); // 25 mins
 
   const intervalRef = useRef<any>(null);
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
 
   useEffect(() => {
     if (isActive) {
@@ -37,9 +41,9 @@ export default function PomodoroTimer() {
   }, [isActive]);
 
   const handleSessionComplete = () => {
+    const completedMode = modeRef.current;
     setIsActive(false);
-    
-    // Play mock chime notification or trigger confetti celebration
+
     confetti({
       particleCount: 100,
       spread: 70,
@@ -48,20 +52,19 @@ export default function PomodoroTimer() {
 
     if (Notification.permission === 'granted') {
       new Notification(
-        mode === 'FOCUS' 
-          ? 'Focus Session Completed! 🚀' 
-          : 'Break Session Completed! ☕',
-        { body: mode === 'FOCUS' ? 'Great job! Take a short 5-minute break.' : 'Back to focus! Ready for the next task?' }
+        completedMode === 'FOCUS'
+          ? 'Focus Session Completed!'
+          : 'Break Session Completed!',
+        { body: completedMode === 'FOCUS' ? 'Great job! Take a short 5-minute break.' : 'Back to focus! Ready for the next task?' }
       );
     }
     showToast(
-      mode === 'FOCUS' ? 'Focus Session Completed! Great job! 🎉' : 'Break Session Completed! Ready to focus? ☕',
+      completedMode === 'FOCUS' ? 'Focus Session Completed! Great job!' : 'Break Session Completed! Ready to focus?',
       'success',
       4500
     );
 
-    // Toggle mode automatically
-    if (mode === 'FOCUS') {
+    if (completedMode === 'FOCUS') {
       setMode('BREAK');
       setSecondsLeft(5 * 60);
     } else {
@@ -112,18 +115,20 @@ export default function PomodoroTimer() {
 
           {/* Timer Card */}
           <motion.div
-            initial={{ opacity: 0, scale: 0.9, y: 15 }}
+            initial={{ opacity: 0, scale: 0.94, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.9, y: 15 }}
-            transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-            className="glass-panel w-full max-w-sm max-h-[88vh] overflow-y-auto p-6 text-center shadow-2xl relative border border-slate-200/50 dark:border-white/10 flex flex-col items-center modal-dialog-contain overscroll-contain"
+            exit={{ opacity: 0, scale: 0.94, y: 12 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className="glass-modal w-full max-w-sm max-h-[88vh] overflow-y-auto p-6 text-center relative flex flex-col items-center rounded-3xl modal-dialog-contain overscroll-contain"
           >
             {/* Close */}
             <button
+              type="button"
               onClick={() => setPomodoroTimer(false)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+              aria-label="Close Pomodoro Timer"
+              className="absolute top-3 right-3 min-w-[44px] min-h-[44px] sm:min-w-9 sm:min-h-9 flex items-center justify-center rounded-full bg-[var(--bg-secondary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-color)] cursor-pointer transition-colors"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4.5 h-4.5" />
             </button>
 
             <h3 className="text-md font-black text-slate-800 dark:text-slate-100 flex items-center gap-1.5 mb-6">

@@ -13,6 +13,7 @@ import { useUIStore } from '../store/useUIStore';
 import { normalizeRole, formatRoleName } from '../services/authRoles';
 import InviteTeammateModal from '../components/InviteTeammateModal';
 import { useScrollLock } from '../hooks/useScrollLock';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import LuxurySelect from '../components/common/LuxurySelect';
 
 interface TeamMember {
@@ -85,7 +86,15 @@ export default function Teams() {
   const [isViewOpen, setIsViewOpen] = useState(false);
 
   // Lock background scroll when any team modal is open
-  useScrollLock(isInviteOpen || isViewOpen || isInviteTeammateModalOpen || memberToDelete !== null || memberToStatusChange !== null);
+  const anyTeamModalOpen = isInviteOpen || isViewOpen || isInviteTeammateModalOpen || memberToDelete !== null || memberToStatusChange !== null;
+  useScrollLock(anyTeamModalOpen);
+  useEscapeKey(anyTeamModalOpen, () => {
+    if (memberToDelete !== null) setMemberToDelete(null);
+    else if (memberToStatusChange !== null) setMemberToStatusChange(null);
+    else if (isViewOpen) setIsViewOpen(false);
+    else if (isInviteOpen) setIsInviteOpen(false);
+    else if (isInviteTeammateModalOpen) setIsInviteTeammateModalOpen(false);
+  });
 
   // Profile image camera state
   const [isCameraActive, setIsCameraActive] = useState(false);
@@ -488,7 +497,7 @@ export default function Teams() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-black tracking-tight text-slate-800 dark:text-white flex items-center gap-3">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400 shadow-[0_0_12px_rgba(245,158,11,0.2)] shrink-0">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400 shrink-0">
               <Network className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2]" />
             </div>
             Team Management
@@ -506,7 +515,7 @@ export default function Teams() {
               onClick={() => setViewMode('table')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer ${
                 viewMode === 'table'
-                  ? 'bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-xs'
+                  ? 'bg-white dark:bg-[#202024] text-blue-600 dark:text-blue-400 shadow-xs'
                   : 'text-slate-500 hover:text-slate-800 dark:hover:text-white'
               }`}
             >
@@ -518,7 +527,7 @@ export default function Teams() {
               onClick={() => setViewMode('grid')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer ${
                 viewMode === 'grid'
-                  ? 'bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-xs'
+                  ? 'bg-white dark:bg-[#202024] text-blue-600 dark:text-blue-400 shadow-xs'
                   : 'text-slate-500 hover:text-slate-800 dark:hover:text-white'
               }`}
             >
@@ -530,7 +539,7 @@ export default function Teams() {
           {(isAdmin || isTeamLead) && (
             <button
               onClick={handleOpenCreate}
-              className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-xl font-bold text-xs shadow-lg shadow-blue-500/10 cursor-pointer transition-all transform hover:-translate-y-0.5 active:scale-95"
+              className="flex items-center gap-2 px-4 py-2 bg-[var(--accent-primary)] hover:opacity-90 text-white rounded-lg font-semibold text-xs shadow-sm cursor-pointer transition-all"
             >
               <UserPlus className="w-4 h-4" /> Add Employee
             </button>
@@ -539,7 +548,7 @@ export default function Teams() {
       </div>
 
       {/* Search & Filter Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white/70 dark:bg-[#0e131f]/70 backdrop-blur-md p-3 sm:p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white/70 dark:bg-[#18181B] backdrop-blur-md p-3 sm:p-4 rounded-2xl border border-slate-200/80 dark:border-[#29292D] shadow-xs">
         <div className="relative flex-1 max-w-md">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
@@ -547,7 +556,7 @@ export default function Teams() {
             placeholder="Search employee by name, email, department, designation..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700/60 rounded-xl text-xs font-semibold text-slate-800 dark:text-white placeholder:text-slate-400 outline-none focus:border-blue-500 transition-colors"
+            className="w-full pl-9 pr-4 py-2 bg-slate-50 dark:bg-[#18181B] border border-slate-200 dark:border-[#29292D] rounded-xl text-xs font-semibold text-slate-800 dark:text-white placeholder:text-slate-400 outline-none focus:border-blue-500 transition-colors"
           />
           {searchQuery && (
             <button
@@ -590,7 +599,7 @@ export default function Teams() {
 
       {/* Main View: Employee Management Table or Cards */}
       {viewMode === 'table' ? (
-        <div className="bg-white dark:bg-[#0e131f]/85 backdrop-blur-xl border border-slate-200/90 dark:border-slate-800/80 rounded-2xl shadow-xs overflow-hidden">
+        <div className="bg-white dark:bg-[#18181B] backdrop-blur-xl border border-slate-200/90 dark:border-[#29292D] rounded-2xl shadow-xs overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
@@ -636,7 +645,7 @@ export default function Teams() {
                                 alt={member.name}
                                 className="w-9 h-9 rounded-xl object-cover ring-2 ring-blue-500/10 shadow-xs"
                               />
-                              <span className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-slate-900 ${statusInfo.dotColor}`} />
+                              <span className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-[#29292D] ${statusInfo.dotColor}`} />
                             </div>
                             <div className="min-w-0">
                               <div className="font-black text-slate-800 dark:text-white truncate flex items-center gap-1.5">
@@ -802,7 +811,7 @@ export default function Teams() {
             return (
               <div 
                 key={member.id} 
-                className="bg-white dark:bg-[#0e131f]/85 border border-slate-200/90 dark:border-slate-800/80 rounded-2xl shadow-sm hover:shadow-md transition-all p-5 sm:p-6 flex flex-col justify-between min-h-[220px] relative group"
+                className="bg-white dark:bg-[#18181B] border border-slate-200/90 dark:border-[#29292D] rounded-2xl shadow-sm hover:shadow-md transition-all p-5 sm:p-6 flex flex-col justify-between min-h-[220px] relative group"
               >
                 {/* Status badge top-left */}
                 <div className="absolute top-4 left-4 z-10">
@@ -891,7 +900,7 @@ export default function Teams() {
                       alt="Avatar"
                       className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl object-cover ring-2 ring-blue-500/10"
                     />
-                    <span className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-white dark:border-slate-900 ${statusInfo.dotColor}`}></span>
+                    <span className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-white dark:border-[#29292D] ${statusInfo.dotColor}`}></span>
                   </div>
                   <div className="min-w-0 pr-12">
                     <h3 className="text-sm font-black text-slate-800 dark:text-white truncate">{member.name}</h3>
@@ -914,15 +923,15 @@ export default function Teams() {
 
                     return (
                       <div className="space-y-1.5 bg-slate-50 dark:bg-white/[0.03] p-2.5 rounded-xl border border-slate-200/70 dark:border-white/5">
-                        <div className="flex justify-between items-center text-[10px] font-black">
-                          <span className="text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1">
-                            ⚡ Workload Allocation
+                        <div className="flex justify-between items-center text-[10px] font-semibold">
+                          <span className="text-[var(--text-secondary)] uppercase tracking-wider flex items-center gap-1">
+                            Workload Allocation
                           </span>
-                          <span className={isOverallocated ? 'text-red-500 font-extrabold animate-pulse' : 'text-slate-700 dark:text-slate-200'}>
-                            {workloadPercent}% {isOverallocated ? '⚠️ Overbooked' : `(${capacityHours}h/40h)`}
+                          <span className={isOverallocated ? 'text-[var(--status-error)] font-semibold' : 'text-[var(--text-primary)]'}>
+                            {workloadPercent}% {isOverallocated ? 'Overbooked' : `(${capacityHours}h/40h)`}
                           </span>
                         </div>
-                        <div className="w-full bg-slate-200 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                        <div className="w-full bg-slate-200 dark:bg-[#202024] h-1.5 rounded-full overflow-hidden">
                           <div
                             className={`h-full rounded-full transition-all duration-500 ${
                               isOverallocated
@@ -971,13 +980,15 @@ export default function Teams() {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.9, y: 15 }}
               transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-              className="glass-panel w-full max-w-sm p-6 shadow-2xl relative border border-slate-200/50 dark:border-white/10 overflow-y-auto max-h-[90vh] modal-dialog-contain overscroll-contain"
+            className="glass-modal w-full max-w-sm p-6 relative overflow-y-auto max-h-[90vh] rounded-3xl modal-dialog-contain overscroll-contain"
             >
               <button
+                type="button"
                 onClick={closeInviteModal}
-                className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+                aria-label="Close modal"
+                className="absolute top-3 right-3 min-w-[44px] min-h-[44px] sm:min-w-8 sm:min-h-8 flex items-center justify-center rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4.5 h-4.5" />
               </button>
 
               <h2 className="text-md font-black text-slate-800 dark:text-white flex items-center gap-2 mb-4">
@@ -992,7 +1003,7 @@ export default function Teams() {
                   </div>
                 )}
                 {/* Profile Photo selector & Camera capture */}
-                <div className="flex flex-col items-center space-y-3 p-3 bg-white/5 border border-slate-200/50 dark:border-white/5 rounded-2xl">
+                <div className="flex flex-col items-center space-y-3 p-3 bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-2xl">
                   <div className="relative">
                     {isCameraActive ? (
                       <video 
@@ -1020,7 +1031,7 @@ export default function Teams() {
                     />
                     <label 
                       htmlFor="fileInput"
-                      className="px-3 py-1 bg-white/5 hover:bg-white/10 border border-slate-200/50 dark:border-white/5 text-[10px] font-black text-slate-600 dark:text-slate-300 rounded-lg cursor-pointer transition-colors"
+                      className="px-3 py-1 bg-[var(--bg-card)] hover:bg-[var(--bg-hover)] border border-[var(--border-color)] text-[10px] font-black text-[var(--text-primary)] rounded-lg cursor-pointer transition-colors"
                     >
                       Choose Photo
                     </label>
@@ -1123,7 +1134,7 @@ export default function Teams() {
                     placeholder="Jane Doe"
                     value={inviteName}
                     onChange={(e) => setInviteName(e.target.value)}
-                    className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 rounded-xl text-slate-900 dark:text-white outline-none focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 transition-all font-semibold text-xs"
+                    className="w-full px-4 py-2.5 bg-slate-50 dark:bg-[#202024] border border-slate-200 dark:border-[#29292D] rounded-xl text-slate-900 dark:text-white outline-none focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 transition-all font-semibold text-xs"
                   />
                 </div>
 
@@ -1135,7 +1146,7 @@ export default function Teams() {
                     placeholder="jane@company.com"
                     value={inviteEmail}
                     onChange={(e) => setInviteEmail(e.target.value)}
-                    className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 rounded-xl text-slate-900 dark:text-white outline-none focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 transition-all font-semibold text-xs"
+                    className="w-full px-4 py-2.5 bg-slate-50 dark:bg-[#202024] border border-slate-200 dark:border-[#29292D] rounded-xl text-slate-900 dark:text-white outline-none focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 transition-all font-semibold text-xs"
                   />
                 </div>
 
@@ -1149,12 +1160,12 @@ export default function Teams() {
                     placeholder="+1 (555) 000-0000"
                     value={invitePhone}
                     onChange={(e) => setInvitePhone(e.target.value)}
-                    className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 rounded-xl text-slate-900 dark:text-white outline-none focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 transition-all font-semibold text-xs"
+                    className="w-full px-4 py-2.5 bg-slate-50 dark:bg-[#202024] border border-slate-200 dark:border-[#29292D] rounded-xl text-slate-900 dark:text-white outline-none focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 transition-all font-semibold text-xs"
                   />
                 </div>
 
                 {!isEditMode ? (
-                  <div className="space-y-2 p-3 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-200/60 dark:border-white/5">
+                  <div className="space-y-2 p-3 bg-slate-50 dark:bg-[#202024] rounded-2xl border border-slate-200/60 dark:border-white/5">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <Mail className="w-4 h-4 text-blue-500" />
@@ -1170,7 +1181,7 @@ export default function Teams() {
                           onChange={(e) => setSpecifyPassword(e.target.checked)}
                           className="sr-only peer"
                         />
-                        <div className="w-9 h-5 bg-slate-300 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600"></div>
+                        <div className="w-9 h-5 bg-slate-300 dark:bg-[#252529] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600"></div>
                       </label>
                     </div>
 
@@ -1192,7 +1203,7 @@ export default function Teams() {
                             placeholder="Set initial password (min 6 characters)"
                             value={invitePassword}
                             onChange={(e) => setInvitePassword(e.target.value)}
-                            className="w-full pl-4 pr-10 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/60 rounded-xl text-slate-900 dark:text-white outline-none focus:border-blue-500 transition-all font-semibold text-xs"
+                            className="w-full pl-4 pr-10 py-2.5 bg-white dark:bg-[#18181B] border border-slate-200 dark:border-[#29292D] rounded-xl text-slate-900 dark:text-white outline-none focus:border-blue-500 transition-all font-semibold text-xs"
                           />
                           <button
                             type="button"
@@ -1218,7 +1229,7 @@ export default function Teams() {
                         placeholder="•••••••• (unchanged)"
                         value={invitePassword}
                         onChange={(e) => setInvitePassword(e.target.value)}
-                        className="w-full pl-4 pr-10 py-2.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 rounded-xl text-slate-900 dark:text-white outline-none focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 transition-all font-semibold text-xs"
+                        className="w-full pl-4 pr-10 py-2.5 bg-slate-50 dark:bg-[#202024] border border-slate-200 dark:border-[#29292D] rounded-xl text-slate-900 dark:text-white outline-none focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 transition-all font-semibold text-xs"
                       />
                       <button
                         type="button"
@@ -1240,7 +1251,7 @@ export default function Teams() {
                       placeholder="e.g. Lead Designer"
                       value={inviteDesignation}
                       onChange={(e) => setInviteDesignation(e.target.value)}
-                      className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 rounded-xl text-slate-900 dark:text-white outline-none focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 transition-all font-semibold text-xs"
+                      className="w-full px-4 py-2 bg-slate-50 dark:bg-[#202024] border border-slate-200 dark:border-[#29292D] rounded-xl text-slate-900 dark:text-white outline-none focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 transition-all font-semibold text-xs"
                     />
                   </div>
 
@@ -1292,7 +1303,7 @@ export default function Teams() {
                       type="number"
                       value={inviteExp}
                       onChange={(e) => setInviteExp(Number(e.target.value))}
-                      className="w-full px-4 py-2 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 rounded-xl text-slate-900 dark:text-white outline-none focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 transition-all font-semibold text-xs"
+                      className="w-full px-4 py-2 bg-slate-50 dark:bg-[#202024] border border-slate-200 dark:border-[#29292D] rounded-xl text-slate-900 dark:text-white outline-none focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 transition-all font-semibold text-xs"
                     />
                   </div>
                 </div>
@@ -1304,7 +1315,7 @@ export default function Teams() {
                     placeholder="e.g. React, Node, CSS"
                     value={inviteSkills}
                     onChange={(e) => setInviteSkills(e.target.value)}
-                    className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 rounded-xl text-slate-900 dark:text-white outline-none focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 transition-all font-semibold text-xs"
+                    className="w-full px-4 py-2.5 bg-slate-50 dark:bg-[#202024] border border-slate-200 dark:border-[#29292D] rounded-xl text-slate-900 dark:text-white outline-none focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 transition-all font-semibold text-xs"
                   />
                 </div>
 
@@ -1318,7 +1329,7 @@ export default function Teams() {
                   </button>
                   <button
                     type="submit"
-                    className="px-5 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-xl font-bold text-xs cursor-pointer shadow-lg shadow-blue-500/10 transition-colors"
+                    className="px-5 py-2 bg-[var(--accent-primary)] hover:opacity-90 text-white rounded-lg font-semibold text-xs cursor-pointer shadow-sm transition-colors"
                   >
                     {isEditMode ? 'Save Profile Changes' : (specifyPassword ? 'Create Account' : 'Send Invitation')}
                   </button>
@@ -1350,7 +1361,8 @@ export default function Teams() {
             >
               <button
                 onClick={() => setIsViewOpen(false)}
-                className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+                aria-label="Close member profile"
+                className="absolute top-4 right-4 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1362,7 +1374,7 @@ export default function Teams() {
                     alt="avatar"
                     className="w-20 h-20 rounded-2xl object-cover ring-2 ring-blue-500/20 shadow-lg"
                   />
-                  <span className="absolute bottom-0 right-0 w-4.5 h-4.5 rounded-full bg-green-500 border-4 border-slate-200 dark:border-slate-900 animate-pulse"></span>
+                  <span className="absolute bottom-0 right-0 w-4.5 h-4.5 rounded-full bg-green-500 border-4 border-slate-200 dark:border-[#29292D] animate-pulse"></span>
                 </div>
                 <div>
                   <h3 className="text-base font-black text-slate-800 dark:text-white">{viewingMember.name}</h3>
@@ -1435,7 +1447,7 @@ export default function Teams() {
               <div className="pt-2">
                 <button
                   onClick={() => setIsViewOpen(false)}
-                  className="w-full py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-xl font-bold text-xs shadow-md shadow-blue-500/10 cursor-pointer"
+                  className="w-full py-2.5 bg-[var(--accent-primary)] hover:opacity-90 text-white rounded-lg font-semibold text-xs shadow-sm cursor-pointer"
                 >
                   Close Profile
                 </button>
@@ -1460,7 +1472,7 @@ export default function Teams() {
               initial={{ opacity: 0, scale: 0.95, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
-              className="bg-white dark:bg-slate-900 w-full max-w-md relative z-10 shadow-2xl border border-slate-200/90 dark:border-slate-800 rounded-3xl p-6 space-y-4"
+              className="bg-white dark:bg-[#18181B] w-full max-w-md relative z-10 shadow-2xl border border-slate-200/90 dark:border-[#29292D] rounded-3xl p-6 space-y-4"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-start justify-between">
@@ -1555,7 +1567,7 @@ export default function Teams() {
               initial={{ opacity: 0, scale: 0.95, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
-              className="bg-white dark:bg-slate-900 w-full max-w-md relative z-10 shadow-2xl border border-slate-200/90 dark:border-slate-800 rounded-3xl p-6 space-y-4"
+              className="bg-white dark:bg-[#18181B] w-full max-w-md relative z-10 shadow-2xl border border-slate-200/90 dark:border-[#29292D] rounded-3xl p-6 space-y-4"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-start justify-between">

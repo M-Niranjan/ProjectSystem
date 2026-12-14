@@ -236,7 +236,7 @@ export default function InviteTeammateModal({ isOpen, onClose, onInviteSuccess }
         exit={{ opacity: 0, scale: 0.95, y: 12 }}
         transition={{ type: 'spring', stiffness: 450, damping: 28 }}
         onClick={(e) => e.stopPropagation()}
-        className="relative z-10 glass-panel w-full max-w-2xl bg-white/95 dark:bg-slate-900/95 border border-slate-200/80 dark:border-white/10 rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[88vh] my-auto"
+        className="relative z-10 glass-panel w-full max-w-2xl bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-2xl sm:rounded-3xl shadow-[var(--shadow-elevated)] overflow-hidden flex flex-col max-h-[88vh] my-auto"
         role="dialog"
         aria-modal="true"
         aria-labelledby="invite-teammates-title"
@@ -322,8 +322,8 @@ export default function InviteTeammateModal({ isOpen, onClose, onInviteSuccess }
                     onClick={() => setFilterTab('ALL')}
                     className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                       filterTab === 'ALL'
-                        ? 'bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-sm'
-                        : 'text-slate-500 hover:text-slate-800 dark:hover:text-white'
+                        ? 'bg-[var(--bg-card)] text-[var(--accent-primary)] shadow-2xs border border-[var(--border-color)]'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     All ({employees.length})
@@ -333,8 +333,8 @@ export default function InviteTeammateModal({ isOpen, onClose, onInviteSuccess }
                     onClick={() => setFilterTab('AVAILABLE')}
                     className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                       filterTab === 'AVAILABLE'
-                        ? 'bg-white dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 shadow-sm'
-                        : 'text-slate-500 hover:text-slate-800 dark:hover:text-white'
+                        ? 'bg-[var(--bg-card)] text-[var(--status-success)] shadow-2xs border border-[var(--border-color)]'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     Available ({availableCount})
@@ -344,8 +344,8 @@ export default function InviteTeammateModal({ isOpen, onClose, onInviteSuccess }
                     onClick={() => setFilterTab('ASSIGNED')}
                     className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                       filterTab === 'ASSIGNED'
-                        ? 'bg-white dark:bg-slate-800 text-amber-600 dark:text-amber-400 shadow-sm'
-                        : 'text-slate-500 hover:text-slate-800 dark:hover:text-white'
+                        ? 'bg-[var(--bg-card)] text-[var(--status-warning)] shadow-2xs border border-[var(--border-color)]'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     Other Teams ({otherTeamsCount})
@@ -593,7 +593,7 @@ export default function InviteTeammateModal({ isOpen, onClose, onInviteSuccess }
                   type="button"
                   disabled={inviting}
                   onClick={handleSendInvitations}
-                  className="flex-1 sm:flex-none px-5 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-xl font-bold text-xs shadow-lg shadow-blue-500/20 cursor-pointer transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+                  className="flex-1 sm:flex-none px-5 py-2.5 bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white rounded-lg font-semibold text-xs shadow-xs cursor-pointer transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
                 >
                   {inviting ? (
                     <>
@@ -621,7 +621,7 @@ export default function InviteTeammateModal({ isOpen, onClose, onInviteSuccess }
                   type="button"
                   disabled={selectedIds.size === 0 || loading}
                   onClick={() => setShowConfirmation(true)}
-                  className="flex-1 sm:flex-none px-5 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-xl font-bold text-xs shadow-lg shadow-blue-500/20 cursor-pointer transition-all flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="flex-1 sm:flex-none px-5 py-2.5 bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white rounded-lg font-semibold text-xs shadow-xs cursor-pointer transition-colors flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   <UserPlus className="w-3.5 h-3.5" />
                   Invite Selected ({selectedIds.size})

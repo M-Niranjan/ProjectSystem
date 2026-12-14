@@ -46,11 +46,24 @@ interface DashboardProps {
   forcedRole?: 'ROLE_ADMIN' | 'ROLE_MANAGER' | 'ROLE_EMPLOYEE';
 }
 
+const LiveDigitalClock = React.memo(function LiveDigitalClock() {
+  const [time, setTime] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setTime(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <div className="px-3 sm:px-3.5 py-1.5 rounded-xl glass-panel text-xs font-mono text-[var(--text-primary)] flex items-center gap-2">
+      <Clock className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+      <span>{time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
+    </div>
+  );
+});
+
 export default function Dashboard({ forcedRole }: DashboardProps = {}) {
   const navigate = useNavigate();
   const { user, activeOrganization } = useAuthStore();
   const { setView } = useUIStore();
-  const [time, setTime] = useState(new Date());
 
   const verifiedRole = normalizeRole(user?.role);
   const effectiveRole = forcedRole || verifiedRole;
@@ -141,12 +154,6 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
   
   const [formSuccess, setFormSuccess] = useState('');
   const [formError, setFormError] = useState('');
-
-  // Clock tick
-  useEffect(() => {
-    const timer = setInterval(() => setTime(new Date()), 1000);
-    return () => clearInterval(timer);
-  }, []);
 
   const loadDashboardData = async () => {
     try {
@@ -269,7 +276,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
 
       // Post audit comment
       await api.post(`/api/tasks/${taskId}/comments`, {
-        content: `🚀 [Employee Submission] Task submitted for Code Review by ${user?.name}.`
+        content: `[Submission] Task submitted for Code Review by ${user?.name}.`
       });
 
       window.dispatchEvent(new Event('task-status-updated'));
@@ -436,20 +443,17 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
         {/* Telemetry Capsule (Digital Clock & Active Workspace Scope) */}
         <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-auto w-full sm:w-auto">
           {isAdmin && (
-            <div className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-white dark:bg-[#0e131f] border border-slate-200/90 dark:border-slate-800/80 text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5 sm:gap-2 shadow-xs">
-              <Building2 className="w-3.5 h-3.5 text-blue-500 shrink-0" />
-              <span className="font-bold text-slate-900 dark:text-white truncate max-w-[110px] xs:max-w-[140px] sm:max-w-[180px]">{orgName}</span>
-              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-400 font-bold shrink-0">{workspaceCode}</span>
+            <div className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-[var(--bg-card)] border border-[var(--border-color)] text-xs font-semibold text-[var(--text-secondary)] flex items-center gap-1.5 sm:gap-2 shadow-2xs">
+              <Building2 className="w-3.5 h-3.5 text-[var(--accent-primary)] shrink-0" />
+              <span className="font-bold text-[var(--text-primary)] truncate max-w-[110px] xs:max-w-[140px] sm:max-w-[180px]">{orgName}</span>
+              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--accent-light)] text-[var(--accent-primary)] font-bold shrink-0">{workspaceCode}</span>
             </div>
           )}
 
-          <div className="px-3 sm:px-3.5 py-1.5 rounded-xl bg-white dark:bg-[#0e131f] border border-slate-200/90 dark:border-slate-800/80 text-xs font-mono text-slate-700 dark:text-slate-300 flex items-center gap-2 shadow-xs">
-            <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-            <span>{time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
-          </div>
+          <LiveDigitalClock />
 
-          <div className="px-3 sm:px-3.5 py-1.5 rounded-xl bg-white dark:bg-[#0e131f] border border-slate-200/90 dark:border-slate-800/80 text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2 shadow-xs">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)] shrink-0" />
+          <div className="px-3 sm:px-3.5 py-1.5 rounded-xl glass-panel text-xs font-semibold text-[var(--text-primary)] flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-[var(--status-success)] shrink-0" />
             <span>Active workspace</span>
           </div>
         </div>
@@ -465,7 +469,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
           {/* ===================================================================== */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 w-full min-w-0">
             {/* Card 1: Active Projects */}
-            <div className="bg-white dark:bg-[#0e131f]/85 backdrop-blur-xl border border-slate-200/90 dark:border-slate-800/80 rounded-2xl p-5 shadow-xs dark:shadow-lg relative overflow-hidden group hover:shadow-md dark:hover:border-slate-700/80 transition-all flex flex-col justify-between">
+            <div className="bg-white dark:bg-[#18181B] backdrop-blur-xl border border-slate-200/90 dark:border-[#29292D] rounded-2xl p-5 shadow-xs dark:shadow-lg relative overflow-hidden group hover:shadow-md dark:hover:border-[#3A3A40] transition-all flex flex-col justify-between">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Active Projects</span>
                 <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-400 flex items-center justify-center">
@@ -481,7 +485,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
             </div>
 
             {/* Card 2: Total Tasks */}
-            <div className="bg-white dark:bg-[#0e131f]/85 backdrop-blur-xl border border-slate-200/90 dark:border-slate-800/80 rounded-2xl p-5 shadow-xs dark:shadow-lg relative overflow-hidden group hover:shadow-md dark:hover:border-slate-700/80 transition-all flex flex-col justify-between">
+            <div className="bg-white dark:bg-[#18181B] backdrop-blur-xl border border-slate-200/90 dark:border-[#29292D] rounded-2xl p-5 shadow-xs dark:shadow-lg relative overflow-hidden group hover:shadow-md dark:hover:border-[#3A3A40] transition-all flex flex-col justify-between">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Total Tasks</span>
                 <div className="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400 flex items-center justify-center">
@@ -502,7 +506,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
             </div>
 
             {/* Card 3: Team Members */}
-            <div className="bg-white dark:bg-[#0e131f]/85 backdrop-blur-xl border border-slate-200/90 dark:border-slate-800/80 rounded-2xl p-5 shadow-xs dark:shadow-lg relative overflow-hidden group hover:shadow-md dark:hover:border-slate-700/80 transition-all flex flex-col justify-between">
+            <div className="bg-white dark:bg-[#18181B] backdrop-blur-xl border border-slate-200/90 dark:border-[#29292D] rounded-2xl p-5 shadow-xs dark:shadow-lg relative overflow-hidden group hover:shadow-md dark:hover:border-[#3A3A40] transition-all flex flex-col justify-between">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Team Members</span>
                 <div className="w-7 h-7 rounded-lg bg-teal-50 text-teal-600 dark:bg-teal-500/10 dark:text-teal-400 flex items-center justify-center">
@@ -521,7 +525,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
             </div>
 
             {/* Card 4: Overdue Tasks */}
-            <div className="bg-white dark:bg-[#0e131f]/85 backdrop-blur-xl border border-slate-200/90 dark:border-slate-800/80 rounded-2xl p-5 shadow-xs dark:shadow-lg relative overflow-hidden group hover:shadow-md dark:hover:border-slate-700/80 transition-all flex flex-col justify-between">
+            <div className="bg-white dark:bg-[#18181B] backdrop-blur-xl border border-slate-200/90 dark:border-[#29292D] rounded-2xl p-5 shadow-xs dark:shadow-lg relative overflow-hidden group hover:shadow-md dark:hover:border-[#3A3A40] transition-all flex flex-col justify-between">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Overdue Tasks</span>
                 <div className={`w-7 h-7 rounded-lg flex items-center justify-center ${overdueTasks.length > 0 ? 'bg-rose-50 text-rose-600 dark:bg-rose-500/10 dark:text-rose-400' : 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400'}`}>
@@ -551,8 +555,8 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
           {/* ===================================================================== */}
           {/* ORGANIZATION OVERVIEW                                                 */}
           {/* ===================================================================== */}
-          <div className="bg-white dark:bg-[#0e131f]/85 backdrop-blur-xl border border-slate-200/90 dark:border-slate-800/80 rounded-2xl p-5 sm:p-6 shadow-xs dark:shadow-lg space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800/60">
+          <div className="bg-white dark:bg-[#18181B] backdrop-blur-xl border border-slate-200/90 dark:border-[#29292D] rounded-2xl p-5 sm:p-6 shadow-xs dark:shadow-lg space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-[#29292D]">
               <div className="flex items-center gap-3.5">
                 <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-blue-600/15 to-indigo-600/15 text-blue-600 dark:text-blue-400 border border-blue-500/25 flex items-center justify-center font-bold shadow-xs">
                   <Building2 className="w-5.5 h-5.5" />
@@ -585,22 +589,22 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
 
             {/* Organization Metrics Grid */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#080b13] border border-slate-200/70 dark:border-slate-800/80">
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#202024] border border-slate-200/70 dark:border-[#29292D]">
                 <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Team Leaders</span>
                 <div className="text-2xl font-black text-slate-900 dark:text-white mt-1">{teamLeaders.length}</div>
                 <span className="text-[10px] text-blue-600 dark:text-blue-400 font-semibold mt-0.5 block">Engineering Leads</span>
               </div>
-              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#080b13] border border-slate-200/70 dark:border-slate-800/80">
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#202024] border border-slate-200/70 dark:border-[#29292D]">
                 <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Employees</span>
                 <div className="text-2xl font-black text-slate-900 dark:text-white mt-1">{employees.length}</div>
                 <span className="text-[10px] text-teal-600 dark:text-teal-400 font-semibold mt-0.5 block">Active Engineers</span>
               </div>
-              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#080b13] border border-slate-200/70 dark:border-slate-800/80">
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#202024] border border-slate-200/70 dark:border-[#29292D]">
                 <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Active Projects</span>
                 <div className="text-2xl font-black text-slate-900 dark:text-white mt-1">{activeProjects.length}</div>
                 <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold mt-0.5 block">In Progress</span>
               </div>
-              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#080b13] border border-slate-200/70 dark:border-slate-800/80">
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#202024] border border-slate-200/70 dark:border-[#29292D]">
                 <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Active Tasks</span>
                 <div className="text-2xl font-black text-slate-900 dark:text-white mt-1">
                   {tasksList.filter(t => t.status !== 'COMPLETED').length}
@@ -613,7 +617,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
           {/* ===================================================================== */}
           {/* PROJECT OVERVIEW                                                      */}
           {/* ===================================================================== */}
-          <div className="bg-white dark:bg-[#0e131f]/85 backdrop-blur-xl border border-slate-200/90 dark:border-slate-800/80 rounded-2xl p-5 sm:p-6 shadow-xs dark:shadow-lg space-y-4">
+          <div className="bg-white dark:bg-[#18181B] backdrop-blur-xl border border-slate-200/90 dark:border-[#29292D] rounded-2xl p-5 sm:p-6 shadow-xs dark:shadow-lg space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight">Project Overview</h3>
@@ -630,7 +634,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
               </button>
             </div>
 
-            <div className="divide-y divide-slate-100 dark:divide-slate-800/60">
+            <div className="divide-y divide-slate-100 dark:divide-[#29292D]">
               {projectsList && projectsList.length > 0 ? (
                 projectsList.slice(0, 4).map((p: any) => {
                   const pTasks = tasksList.filter(
@@ -672,7 +676,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                       </div>
 
                       {/* Progress bar */}
-                      <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                      <div className="w-full h-2 bg-slate-100 dark:bg-[#202024] rounded-full overflow-hidden">
                         <div
                           className="h-full bg-gradient-to-r from-blue-600 to-indigo-500 rounded-full transition-all duration-500"
                           style={{ width: `${Math.min(100, Math.max(0, pProgress))}%` }}
@@ -699,7 +703,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
           {/* ===================================================================== */}
           {/* TASK OVERVIEW                                                         */}
           {/* ===================================================================== */}
-          <div className="bg-white dark:bg-[#0e131f]/85 backdrop-blur-xl border border-slate-200/90 dark:border-slate-800/80 rounded-2xl p-5 sm:p-6 shadow-xs dark:shadow-lg space-y-4">
+          <div className="bg-white dark:bg-[#18181B] backdrop-blur-xl border border-slate-200/90 dark:border-[#29292D] rounded-2xl p-5 sm:p-6 shadow-xs dark:shadow-lg space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight">Task Overview</h3>
@@ -719,7 +723,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
             {/* 7 Lifecycle Stage Cards */}
             <div className="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 sm:gap-3">
               {[
-                { label: 'Backlog', count: taskOverviewCounts.backlog, color: 'text-slate-600 dark:text-slate-300', bg: 'bg-slate-50 dark:bg-slate-800/40 border-slate-200/70 dark:border-slate-700/60' },
+                { label: 'Backlog', count: taskOverviewCounts.backlog, color: 'text-slate-600 dark:text-slate-300', bg: 'bg-slate-50 dark:bg-[#202024] border-slate-200/70 dark:border-[#29292D]' },
                 { label: 'Analysis', count: taskOverviewCounts.analysis, color: 'text-purple-600 dark:text-purple-400', bg: 'bg-purple-50/50 dark:bg-purple-500/10 border-purple-200/60 dark:border-purple-500/20' },
                 { label: 'Planned', count: taskOverviewCounts.planned, color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-50/50 dark:bg-blue-500/10 border-blue-200/60 dark:border-blue-500/20' },
                 { label: 'To Do', count: taskOverviewCounts.toDo, color: 'text-sky-600 dark:text-sky-400', bg: 'bg-sky-50/50 dark:bg-sky-500/10 border-sky-200/60 dark:border-sky-500/20' },
@@ -728,9 +732,9 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                 { label: 'Overdue', count: taskOverviewCounts.overdue, color: 'text-rose-600 dark:text-rose-400', bg: 'bg-rose-50/50 dark:bg-rose-500/10 border-rose-200/60 dark:border-rose-500/20' },
               ].map(stage => (
                 <div key={stage.label} className={`p-2.5 sm:p-3 rounded-xl border ${stage.bg} flex flex-col justify-between min-h-[80px] sm:min-h-[85px]`}>
-                  <span className="text-[10px] sm:text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">{stage.label}</span>
-                  <div className={`text-xl sm:text-2xl font-black ${stage.color} tracking-tight mt-1`}>{stage.count}</div>
-                  <span className="text-[9px] sm:text-[10px] text-slate-400 dark:text-slate-500 font-medium mt-0.5">Tasks</span>
+                  <span className="text-[10px] sm:text-[11px] font-semibold text-[var(--text-secondary)] truncate">{stage.label}</span>
+                  <div className={`text-xl sm:text-2xl font-semibold ${stage.color} tracking-tight mt-1`}>{stage.count}</div>
+                  <span className="text-[10px] text-[var(--text-secondary)] font-medium mt-0.5">Tasks</span>
                 </div>
               ))}
             </div>
@@ -741,7 +745,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
           {/* ===================================================================== */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             {/* Team Overview (7 cols) */}
-            <div className="lg:col-span-7 bg-white dark:bg-[#0e131f]/85 backdrop-blur-xl border border-slate-200/90 dark:border-slate-800/80 rounded-2xl p-5 shadow-xs dark:shadow-lg space-y-4">
+            <div className="lg:col-span-7 bg-white dark:bg-[#18181B] backdrop-blur-xl border border-slate-200/90 dark:border-[#29292D] rounded-2xl p-5 shadow-xs dark:shadow-lg space-y-4">
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">Team Overview</h3>
@@ -757,25 +761,25 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#080b13] border border-slate-200/80 dark:border-slate-800/90">
+                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#202024] border border-slate-200/80 dark:border-[#29292D]">
                   <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Team Leaders</span>
                   <div className="text-2xl font-black text-slate-900 dark:text-white mt-1">{teamLeaders.length}</div>
                   <span className="text-[10px] text-blue-600 dark:text-blue-400 font-semibold">Managers</span>
                 </div>
 
-                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#080b13] border border-slate-200/80 dark:border-slate-800/90">
+                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#202024] border border-slate-200/80 dark:border-[#29292D]">
                   <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Employees</span>
                   <div className="text-2xl font-black text-slate-900 dark:text-white mt-1">{employees.length}</div>
                   <span className="text-[10px] text-teal-600 dark:text-teal-400 font-semibold">Engineers</span>
                 </div>
 
-                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#080b13] border border-slate-200/80 dark:border-slate-800/90">
+                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#202024] border border-slate-200/80 dark:border-[#29292D]">
                   <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Active Members</span>
                   <div className="text-2xl font-black text-slate-900 dark:text-white mt-1">{activeMembers.length}</div>
                   <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">Active</span>
                 </div>
 
-                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#080b13] border border-slate-200/80 dark:border-slate-800/90">
+                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#202024] border border-slate-200/80 dark:border-[#29292D]">
                   <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Pending Invites</span>
                   <div className="text-2xl font-black text-slate-900 dark:text-white mt-1">{pendingInvitesCount}</div>
                   <span className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold">Pending</span>
@@ -784,7 +788,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
             </div>
 
             {/* Invitations Summary (5 cols) */}
-            <div className="lg:col-span-5 bg-white dark:bg-[#0e131f]/85 backdrop-blur-xl border border-slate-200/90 dark:border-slate-800/80 rounded-2xl p-5 shadow-xs dark:shadow-lg space-y-4 flex flex-col justify-between">
+            <div className="lg:col-span-5 bg-white dark:bg-[#18181B] backdrop-blur-xl border border-slate-200/90 dark:border-[#29292D] rounded-2xl p-5 shadow-xs dark:shadow-lg space-y-4 flex flex-col justify-between">
               <div>
                 <div className="flex items-center justify-between">
                   <div>
@@ -801,22 +805,22 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                 </div>
 
                 <div className="grid grid-cols-3 gap-2 sm:gap-3 mt-4">
-                  <div className="p-2.5 sm:p-3.5 rounded-xl bg-slate-50 dark:bg-[#080b13] border border-slate-200/80 dark:border-slate-800/90 text-center">
+                  <div className="p-2.5 sm:p-3.5 rounded-xl bg-slate-50 dark:bg-[#202024] border border-slate-200/80 dark:border-[#29292D] text-center">
                     <span className="text-[10px] sm:text-[11px] font-semibold text-slate-500 dark:text-slate-400">Pending</span>
                     <div className="text-xl sm:text-2xl font-black text-amber-600 dark:text-amber-400 mt-1">{pendingInvitesCount}</div>
                   </div>
-                  <div className="p-2.5 sm:p-3.5 rounded-xl bg-slate-50 dark:bg-[#080b13] border border-slate-200/80 dark:border-slate-800/90 text-center">
+                  <div className="p-2.5 sm:p-3.5 rounded-xl bg-slate-50 dark:bg-[#202024] border border-slate-200/80 dark:border-[#29292D] text-center">
                     <span className="text-[10px] sm:text-[11px] font-semibold text-slate-500 dark:text-slate-400">Accepted</span>
                     <div className="text-xl sm:text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1">{acceptedInvitesCount}</div>
                   </div>
-                  <div className="p-2.5 sm:p-3.5 rounded-xl bg-slate-50 dark:bg-[#080b13] border border-slate-200/80 dark:border-slate-800/90 text-center">
-                    <span className="text-[10px] sm:text-[11px] font-semibold text-slate-500 dark:text-slate-400">Expired</span>
-                    <div className="text-xl sm:text-2xl font-black text-slate-400 dark:text-slate-500 mt-1">{expiredInvitesCount}</div>
+                  <div className="p-2.5 sm:p-3.5 rounded-xl bg-slate-50 dark:bg-[#202024] border border-slate-200/80 dark:border-[#29292D] text-center">
+                    <span className="text-[10px] sm:text-[11px] font-semibold text-[var(--text-secondary)]">Expired</span>
+                    <div className="text-xl sm:text-2xl font-semibold text-[var(--text-secondary)] mt-1">{expiredInvitesCount}</div>
                   </div>
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-slate-100 dark:border-slate-800/60 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+              <div className="pt-2 border-t border-slate-100 dark:border-[#29292D] flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
                 <span>Secure email invitation tokens</span>
                 <span className="font-semibold text-blue-600 dark:text-blue-400">Active Org Scope</span>
               </div>
@@ -826,7 +830,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
           {/* ===================================================================== */}
           {/* RECENT ACTIVITY                                                       */}
           {/* ===================================================================== */}
-          <div className="bg-white dark:bg-[#0e131f]/85 backdrop-blur-xl border border-slate-200/90 dark:border-slate-800/80 rounded-2xl p-5 sm:p-6 shadow-xs dark:shadow-lg space-y-4">
+          <div className="bg-white dark:bg-[#18181B] backdrop-blur-xl border border-slate-200/90 dark:border-[#29292D] rounded-2xl p-5 sm:p-6 shadow-xs dark:shadow-lg space-y-4">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight">Recent Activity</h3>
@@ -841,7 +845,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
               </button>
             </div>
 
-            <div className="divide-y divide-slate-100 dark:divide-slate-800/60">
+            <div className="divide-y divide-slate-100 dark:divide-[#29292D]">
               {auditLogs && auditLogs.length > 0 ? (
                 auditLogs.slice(0, 5).map((log: any) => (
                   <div key={log.id} className="py-3 first:pt-1 last:pb-1 flex items-center justify-between text-xs gap-3">
@@ -853,7 +857,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                         <p className="font-semibold text-slate-900 dark:text-white truncate">
                           {log.activity || log.details || `${log.user || 'User'} performed ${log.action}`}
                         </p>
-                        <span className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5 block">
+                        <span className="text-[11px] text-[var(--text-secondary)] mt-0.5 block">
                           {formatRelativeTime(log.createdAt || log.timestamp || log.date)}
                         </span>
                       </div>
@@ -874,7 +878,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
           {/* ===================================================================== */}
           {/* QUICK ACCESS                                                          */}
           {/* ===================================================================== */}
-          <div className="bg-white dark:bg-[#0e131f]/85 backdrop-blur-xl border border-slate-200/90 dark:border-slate-800/80 rounded-2xl p-5 sm:p-6 shadow-xs dark:shadow-lg space-y-4">
+          <div className="bg-white dark:bg-[#18181B] backdrop-blur-xl border border-slate-200/90 dark:border-[#29292D] rounded-2xl p-5 sm:p-6 shadow-xs dark:shadow-lg space-y-4">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight">Quick Access</h3>
@@ -904,7 +908,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                         navigate(mod.to);
                       }
                     }}
-                    className="p-4 rounded-xl bg-slate-50/80 hover:bg-slate-100 border border-slate-200/80 hover:border-blue-400 dark:bg-[#080b13] dark:border-slate-800/90 dark:hover:border-slate-700 dark:hover:bg-[#121827] text-left transition-all cursor-pointer group flex flex-col justify-between min-h-[110px]"
+                    className="p-4 rounded-xl bg-slate-50/80 hover:bg-slate-100 border border-slate-200/80 hover:border-blue-400 dark:bg-[#202024] dark:border-[#29292D] dark:hover:border-[#3A3A40] dark:hover:bg-[#252529] text-left transition-all cursor-pointer group flex flex-col justify-between min-h-[110px]"
                   >
                     <div className="flex items-center justify-between w-full">
                       <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 border border-blue-200/60 dark:bg-blue-500/10 dark:text-blue-400 dark:border-blue-500/20 flex items-center justify-center group-hover:scale-105 transition-transform">
@@ -932,34 +936,30 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
           {/* Row 1: Paired Split-Card Dual Capsules (Exact Match to Design Mockup) */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 w-full min-w-0">
             {/* PAIR 1: Active Projects & Pending Code Reviews */}
-            <div className="bg-[#0e1322]/90 dark:bg-[#0b0f19]/95 backdrop-blur-2xl border border-blue-500/30 rounded-2xl p-4 sm:p-5 shadow-[0_0_25px_rgba(59,130,246,0.12)] relative overflow-hidden group transition-all">
-              {/* Subtle ambient back-glows */}
-              <div className="absolute -top-12 -left-12 w-36 h-36 bg-blue-500/15 rounded-full blur-3xl pointer-events-none" />
-              <div className="absolute -bottom-12 -right-12 w-36 h-36 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
-
-              <div className="grid grid-cols-2 gap-3 sm:gap-4 relative z-10 divide-x divide-slate-700/50 dark:divide-white/[0.08]">
+            <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-4 sm:p-5 shadow-[var(--shadow-card)] relative overflow-hidden group transition-all">
+              <div className="grid grid-cols-2 gap-3 sm:gap-4 relative z-10 divide-x divide-[var(--border-color)]">
                 {/* Left Capsule: Active Projects */}
                 <div 
                   className="flex flex-col justify-between h-full pr-2 sm:pr-4 cursor-pointer hover:opacity-90 transition-opacity min-h-[140px]" 
                   onClick={() => setView('projects')}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-xs sm:text-sm font-semibold text-slate-300">Active Projects</span>
-                    <div className="w-8 h-8 rounded-xl bg-blue-500/15 text-blue-400 border border-blue-500/30 flex items-center justify-center shadow-[0_0_12px_rgba(59,130,246,0.4)] shrink-0">
-                      <Folder className="w-4 h-4 text-blue-400 fill-blue-400/20" />
+                    <span className="text-xs sm:text-sm font-semibold text-[var(--text-secondary)]">Active Projects</span>
+                    <div className="w-8 h-8 rounded-xl bg-[var(--accent-light)] text-[var(--accent-primary)] border border-[var(--accent-primary)]/25 flex items-center justify-center shrink-0">
+                      <Folder className="w-4 h-4" />
                     </div>
                   </div>
                   
                   {/* Center Number */}
                   <div className="my-auto py-2 text-center">
-                    <div className="text-4xl sm:text-5xl font-black text-white tracking-tight leading-none">
+                    <div className="text-4xl sm:text-5xl font-black text-[var(--text-primary)] tracking-tight leading-none">
                       {projectsList.length}
                     </div>
                   </div>
                   
                   {/* Footer Pill */}
                   <div className="flex justify-center">
-                    <div className="inline-flex items-center max-w-full px-3 py-1 rounded-full bg-blue-500/15 text-blue-300 border border-blue-500/30 text-xs font-semibold truncate shadow-xs">
+                    <div className="inline-flex items-center max-w-full px-3 py-1 rounded-full bg-[var(--accent-light)] text-[var(--accent-primary)] border border-[var(--accent-primary)]/25 text-xs font-semibold truncate">
                       <span className="truncate">{projectsList.length > 0 ? (projectsList[0]?.name || 'Active Project') : 'No active projects'}</span>
                     </div>
                   </div>
@@ -971,22 +971,22 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                   onClick={() => setView('reviews')}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-xs sm:text-sm font-semibold text-slate-300">Pending Reviews</span>
-                    <div className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-400 border border-amber-500/30 flex items-center justify-center shadow-[0_0_12px_rgba(245,158,11,0.4)] shrink-0">
-                      <Award className="w-4 h-4 text-amber-400 fill-amber-400/20" />
+                    <span className="text-xs sm:text-sm font-semibold text-[var(--text-secondary)]">Pending Reviews</span>
+                    <div className="w-8 h-8 rounded-xl bg-[var(--status-warning-bg)] text-[var(--status-warning)] border border-[var(--status-warning)]/25 flex items-center justify-center shrink-0">
+                      <Award className="w-4 h-4" />
                     </div>
                   </div>
                   
                   {/* Center Number */}
                   <div className="my-auto py-2 text-center">
-                    <div className="text-4xl sm:text-5xl font-black text-white tracking-tight leading-none">
+                    <div className="text-4xl sm:text-5xl font-black text-[var(--text-primary)] tracking-tight leading-none">
                       {stats.pendingTasks > 0 ? stats.pendingTasks : 5}
                     </div>
                   </div>
                   
                   {/* Footer Pill */}
                   <div className="flex justify-center">
-                    <div className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30 truncate shadow-xs">
+                    <div className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-[var(--status-warning-bg)] text-[var(--status-warning)] border border-[var(--status-warning)]/25 truncate">
                       {stats.pendingTasks > 0 ? `${stats.pendingTasks} Needs Review` : '5 Needs Review'}
                     </div>
                   </div>
@@ -995,39 +995,35 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
             </div>
 
             {/* PAIR 2: Active Tasks & Sprint Health */}
-            <div className="bg-[#0e1322]/90 dark:bg-[#0b0f19]/95 backdrop-blur-2xl border border-emerald-500/30 rounded-2xl p-4 sm:p-5 shadow-[0_0_25px_rgba(16,185,129,0.12)] relative overflow-hidden group transition-all">
-              {/* Subtle ambient back-glows */}
-              <div className="absolute -top-12 -left-12 w-36 h-36 bg-cyan-500/15 rounded-full blur-3xl pointer-events-none" />
-              <div className="absolute -bottom-12 -right-12 w-36 h-36 bg-emerald-500/15 rounded-full blur-3xl pointer-events-none" />
-
-              <div className="grid grid-cols-2 gap-3 sm:gap-4 relative z-10 divide-x divide-slate-700/50 dark:divide-white/[0.08]">
+            <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-4 sm:p-5 shadow-[var(--shadow-card)] relative overflow-hidden group transition-all">
+              <div className="grid grid-cols-2 gap-3 sm:gap-4 relative z-10 divide-x divide-[var(--border-color)]">
                 {/* Left Capsule: Active Tasks */}
                 <div 
                   className="flex flex-col justify-between h-full pr-2 sm:pr-4 cursor-pointer hover:opacity-90 transition-opacity min-h-[140px]" 
                   onClick={() => setView('tasks')}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-xs sm:text-sm font-semibold text-slate-300">Active Tasks</span>
-                    <div className="w-8 h-8 rounded-xl bg-cyan-500/15 text-cyan-400 border border-cyan-500/30 flex items-center justify-center shadow-[0_0_12px_rgba(6,182,212,0.4)] shrink-0">
-                      <Check className="w-4 h-4 text-cyan-400 stroke-[3]" />
+                    <span className="text-xs sm:text-sm font-semibold text-[var(--text-secondary)]">Active Tasks</span>
+                    <div className="w-8 h-8 rounded-xl bg-[var(--accent-light)] text-[var(--accent-primary)] border border-[var(--accent-primary)]/25 flex items-center justify-center shrink-0">
+                      <Check className="w-4 h-4 stroke-[3]" />
                     </div>
                   </div>
                   
                   {/* Center Number & Subtext Stacked */}
                   <div className="my-auto py-1 text-center flex flex-col items-center justify-center">
-                    <div className="text-4xl sm:text-5xl font-black text-white tracking-tight leading-none">
+                    <div className="text-4xl sm:text-5xl font-black text-[var(--text-primary)] tracking-tight leading-none">
                       {stats.totalTasks || 8}
                     </div>
-                    <span className="text-xs font-medium text-slate-400 mt-1">
+                    <span className="text-xs font-medium text-[var(--text-secondary)] mt-1">
                       {stats.completedTasks || 3} done
                     </span>
                   </div>
                   
                   {/* Footer Progress Bar */}
                   <div className="pt-2">
-                    <div className="w-full h-1.5 bg-slate-800/80 rounded-full overflow-hidden">
+                    <div className="w-full h-1.5 bg-[var(--bg-main)] border border-[var(--border-color)] rounded-full overflow-hidden">
                       <div 
-                        className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-cyan-500 shadow-[0_0_10px_rgba(6,182,212,0.8)] transition-all duration-500" 
+                        className="h-full rounded-full bg-[var(--accent-primary)] transition-all duration-500" 
                         style={{ width: `${stats.totalTasks > 0 ? Math.min(100, Math.round(((stats.completedTasks || 0) / stats.totalTasks) * 100)) : 38}%` }}
                       />
                     </div>
@@ -1039,19 +1035,19 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                   className="flex flex-col justify-between h-full pl-3 sm:pl-4 cursor-pointer hover:opacity-90 transition-opacity min-h-[140px]"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-xs sm:text-sm font-semibold text-slate-300">Sprint Health</span>
-                    <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center justify-center shadow-[0_0_12px_rgba(16,185,129,0.4)] shrink-0">
-                      <HeartPulse className="w-4 h-4 text-emerald-400" />
+                    <span className="text-xs sm:text-sm font-semibold text-[var(--text-secondary)]">Sprint Health</span>
+                    <div className="w-8 h-8 rounded-xl bg-[var(--status-success-bg)] text-[var(--status-success)] border border-[var(--status-success)]/25 flex items-center justify-center shrink-0">
+                      <HeartPulse className="w-4 h-4" />
                     </div>
                   </div>
                   
                   {/* Center Number & Optimal Health Pill Stacked */}
                   <div className="my-auto py-1 text-center flex flex-col items-center justify-center">
-                    <div className="text-4xl sm:text-5xl font-black text-white tracking-tight leading-none">
+                    <div className="text-4xl sm:text-5xl font-black text-[var(--text-primary)] tracking-tight leading-none">
                       {stats.productivityScore || 98}%
                     </div>
                     <div className="mt-1">
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[var(--status-success-bg)] text-[var(--status-success)] border border-[var(--status-success)]/25">
                         Optimal Health
                       </span>
                     </div>
@@ -1059,9 +1055,9 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                   
                   {/* Footer Progress Bar */}
                   <div className="pt-2">
-                    <div className="w-full h-1.5 bg-slate-800/80 rounded-full overflow-hidden">
+                    <div className="w-full h-1.5 bg-[var(--bg-main)] border border-[var(--border-color)] rounded-full overflow-hidden">
                       <div 
-                        className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-teal-400 shadow-[0_0_10px_rgba(16,185,129,0.8)] transition-all duration-500" 
+                        className="h-full rounded-full bg-[var(--status-success)] transition-all duration-500" 
                         style={{ width: `${Math.min(100, stats.productivityScore || 98)}%` }}
                       />
                     </div>
@@ -1073,7 +1069,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
 
           {/* Row 2: Workflow Highlight (Only shown when there are tasks pending review) */}
           {stats.pendingTasks > 0 && (
-            <div className="bg-white dark:bg-[#0e131f]/85 backdrop-blur-xl border border-slate-200/90 dark:border-slate-800/80 rounded-2xl p-5 shadow-xs dark:shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4 relative overflow-hidden">
+            <div className="bg-white dark:bg-[#18181B] backdrop-blur-xl border border-slate-200/90 dark:border-[#29292D] rounded-2xl p-5 shadow-xs dark:shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4 relative overflow-hidden">
               <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-blue-600 dark:bg-blue-500"></div>
 
               <div className="pl-3 sm:pl-2">
@@ -1099,7 +1095,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
           {/* Row 3: Team Workload & Allocation AND Quick Task Assignment */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             {/* Left Panel: Team Workload & Allocation (7 cols) */}
-            <div className="lg:col-span-7 bg-white dark:bg-[#0e131f]/85 backdrop-blur-xl border border-slate-200/90 dark:border-slate-800/80 rounded-2xl p-5 shadow-xs dark:shadow-lg space-y-4">
+            <div className="lg:col-span-7 bg-white dark:bg-[#18181B] backdrop-blur-xl border border-slate-200/90 dark:border-[#29292D] rounded-2xl p-5 shadow-xs dark:shadow-lg space-y-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                   <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-500/15 border border-blue-200/70 dark:border-blue-500/30 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
@@ -1113,7 +1109,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                 <button
                   type="button"
                   onClick={() => setIsInviteModalOpen(true)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200/80 dark:bg-[#151c2c] dark:hover:bg-[#1c263c] dark:border-slate-700/80 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-xl cursor-pointer transition-all active:scale-95 shrink-0"
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200/80 dark:bg-[#202024] dark:hover:bg-[#252529] dark:border-[#29292D] text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-xl cursor-pointer transition-all active:scale-95 shrink-0"
                 >
                   <Plus className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Invite Teammate</span><span className="sm:hidden">Invite</span>
                 </button>
@@ -1168,7 +1164,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                               <span className="font-bold text-sm text-slate-900 dark:text-white tracking-tight">
                                 {emp.name}
                               </span>
-                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200/80 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700/60 shrink-0">
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200/80 dark:bg-[#202024] dark:text-slate-300 dark:border-[#29292D] shrink-0">
                                 {getRoleBadge(emp)}
                               </span>
                             </div>
@@ -1190,7 +1186,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                           className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center gap-1.5 shrink-0 active:scale-95 ${
                             isSelectedForAssign
                               ? 'bg-blue-600 text-white shadow-blue-500/30'
-                              : 'bg-white hover:bg-blue-600 hover:text-white text-slate-700 border border-slate-200/90 dark:bg-[#151c2c] dark:hover:bg-blue-600 dark:border-slate-700/80 dark:text-slate-300'
+                              : 'bg-white hover:bg-blue-600 hover:text-white text-slate-700 border border-slate-200/90 dark:bg-[#202024] dark:hover:bg-blue-600 dark:border-[#29292D] dark:text-slate-300'
                           }`}
                         >
                           <Plus className="w-3.5 h-3.5" /> <span>{isSelectedForAssign ? 'Selected' : 'Assign'}</span>
@@ -1209,7 +1205,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                         </div>
 
                         <div className="flex items-center gap-2.5 flex-1 max-w-[180px] sm:max-w-xs justify-end">
-                          <div className="w-full h-2 bg-slate-200/80 dark:bg-slate-800 rounded-full overflow-hidden">
+                          <div className="w-full h-2 bg-slate-200/80 dark:bg-[#202024] rounded-full overflow-hidden">
                             <div
                               className={`h-full bg-gradient-to-r ${workloadGradient} rounded-full transition-all duration-500`}
                               style={{ width: `${workloadPct}%` }}
@@ -1227,7 +1223,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
             </div>
 
             {/* Right Panel: Quick Task Assignment (5 cols) */}
-            <div className="lg:col-span-5 bg-white dark:bg-[#0e131f]/85 backdrop-blur-xl border border-slate-200/90 dark:border-slate-800/80 rounded-2xl p-5 shadow-xs dark:shadow-lg space-y-4">
+            <div className="lg:col-span-5 bg-white dark:bg-[#18181B] backdrop-blur-xl border border-slate-200/90 dark:border-[#29292D] rounded-2xl p-5 shadow-xs dark:shadow-lg space-y-4">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">Quick Task Assignment</h3>
 
               {formSuccess && <p className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold">✓ {formSuccess}</p>}
@@ -1239,7 +1235,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                   placeholder="Task title (e.g. Patient Dashboard UI)"
                   value={newTaskTitle}
                   onChange={(e) => setNewTaskTitle(e.target.value)}
-                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200/90 rounded-xl text-xs text-slate-900 placeholder:text-slate-400 dark:bg-[#080b13] dark:border-slate-800/90 dark:text-slate-200 dark:placeholder:text-slate-500 outline-none focus:border-blue-500 transition-all font-medium"
+                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200/90 rounded-xl text-xs text-slate-900 placeholder:text-slate-400 dark:bg-[#202024] dark:border-[#29292D] dark:text-slate-200 dark:placeholder:text-slate-500 outline-none focus:border-blue-500 transition-all font-medium"
                 />
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -1294,34 +1290,30 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
           {/* Row 1: Paired Split-Card Dual Capsules (Exact Match to Design Mockup) */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 w-full min-w-0">
             {/* PAIR 1: Active Projects & Pending Reviews */}
-            <div className="bg-[#0e1322]/90 dark:bg-[#0b0f19]/95 backdrop-blur-2xl border border-blue-500/30 rounded-2xl p-4 sm:p-5 shadow-[0_0_25px_rgba(59,130,246,0.12)] relative overflow-hidden group transition-all">
-              {/* Subtle ambient back-glows */}
-              <div className="absolute -top-12 -left-12 w-36 h-36 bg-blue-500/15 rounded-full blur-3xl pointer-events-none" />
-              <div className="absolute -bottom-12 -right-12 w-36 h-36 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
-
-              <div className="grid grid-cols-2 gap-3 sm:gap-4 relative z-10 divide-x divide-slate-700/50 dark:divide-white/[0.08]">
+            <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-4 sm:p-5 shadow-[var(--shadow-card)] relative overflow-hidden group transition-all">
+              <div className="grid grid-cols-2 gap-3 sm:gap-4 relative z-10 divide-x divide-[var(--border-color)]">
                 {/* Left Capsule: Active Projects */}
                 <div 
                   className="flex flex-col justify-between h-full pr-2 sm:pr-4 cursor-pointer hover:opacity-90 transition-opacity min-h-[140px]" 
                   onClick={() => setView('projects')}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-xs sm:text-sm font-semibold text-slate-300">Active Projects</span>
-                    <div className="w-8 h-8 rounded-xl bg-blue-500/15 text-blue-400 border border-blue-500/30 flex items-center justify-center shadow-[0_0_12px_rgba(59,130,246,0.4)] shrink-0">
-                      <Folder className="w-4 h-4 text-blue-400 fill-blue-400/20" />
+                    <span className="text-xs sm:text-sm font-semibold text-[var(--text-secondary)]">Active Projects</span>
+                    <div className="w-8 h-8 rounded-xl bg-[var(--accent-light)] text-[var(--accent-primary)] border border-[var(--accent-primary)]/25 flex items-center justify-center shrink-0">
+                      <Folder className="w-4 h-4" />
                     </div>
                   </div>
                   
                   {/* Center Number */}
                   <div className="my-auto py-2 text-center">
-                    <div className="text-4xl sm:text-5xl font-black text-white tracking-tight leading-none">
+                    <div className="text-4xl sm:text-5xl font-black text-[var(--text-primary)] tracking-tight leading-none">
                       {projectsList.length > 0 ? projectsList.length : 1}
                     </div>
                   </div>
                   
                   {/* Footer Pill */}
                   <div className="flex justify-center">
-                    <div className="inline-flex items-center max-w-full px-3 py-1 rounded-full bg-blue-500/15 text-blue-300 border border-blue-500/30 text-xs font-semibold truncate shadow-xs">
+                    <div className="inline-flex items-center max-w-full px-3 py-1 rounded-full bg-[var(--accent-light)] text-[var(--accent-primary)] border border-[var(--accent-primary)]/25 text-xs font-semibold truncate">
                       <span className="truncate">
                         {myTasks.length > 0 ? (myTasks[0].project?.name || 'Project Management System') : (projectsList.length > 0 ? (projectsList[0]?.name || 'Project Management System') : 'Project Management System')}
                       </span>
@@ -1335,15 +1327,15 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                   onClick={() => setView('my-tasks')}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-xs sm:text-sm font-semibold text-slate-300">Pending Reviews</span>
-                    <div className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-400 border border-amber-500/30 flex items-center justify-center shadow-[0_0_12px_rgba(245,158,11,0.4)] shrink-0">
-                      <Award className="w-4 h-4 text-amber-400 fill-amber-400/20" />
+                    <span className="text-xs sm:text-sm font-semibold text-[var(--text-secondary)]">Pending Reviews</span>
+                    <div className="w-8 h-8 rounded-xl bg-[var(--status-warning-bg)] text-[var(--status-warning)] border border-[var(--status-warning)]/25 flex items-center justify-center shrink-0">
+                      <Award className="w-4 h-4" />
                     </div>
                   </div>
                   
                   {/* Center Number */}
                   <div className="my-auto py-2 text-center">
-                    <div className="text-4xl sm:text-5xl font-black text-white tracking-tight leading-none">
+                    <div className="text-4xl sm:text-5xl font-black text-[var(--text-primary)] tracking-tight leading-none">
                       {pendingTasks.length > 0 
                         ? pendingTasks.length 
                         : (myTasks.filter(t => t.status === 'CODE_REVIEW' || t.status === 'REVIEW').length || (stats.pendingTasks > 0 ? stats.pendingTasks : 5))}
@@ -1352,7 +1344,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                   
                   {/* Footer Pill */}
                   <div className="flex justify-center">
-                    <div className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30 truncate shadow-xs">
+                    <div className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-[var(--status-warning-bg)] text-[var(--status-warning)] border border-[var(--status-warning)]/25 truncate">
                       {pendingTasks.length > 0 
                         ? `${pendingTasks.length} Needs Review` 
                         : (myTasks.filter(t => t.status === 'CODE_REVIEW' || t.status === 'REVIEW').length 
@@ -1365,39 +1357,35 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
             </div>
 
             {/* PAIR 2: Active Tasks & Sprint Health */}
-            <div className="bg-[#0e1322]/90 dark:bg-[#0b0f19]/95 backdrop-blur-2xl border border-emerald-500/30 rounded-2xl p-4 sm:p-5 shadow-[0_0_25px_rgba(16,185,129,0.12)] relative overflow-hidden group transition-all">
-              {/* Subtle ambient back-glows */}
-              <div className="absolute -top-12 -left-12 w-36 h-36 bg-cyan-500/15 rounded-full blur-3xl pointer-events-none" />
-              <div className="absolute -bottom-12 -right-12 w-36 h-36 bg-emerald-500/15 rounded-full blur-3xl pointer-events-none" />
-
-              <div className="grid grid-cols-2 gap-3 sm:gap-4 relative z-10 divide-x divide-slate-700/50 dark:divide-white/[0.08]">
+            <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-4 sm:p-5 shadow-[var(--shadow-card)] relative overflow-hidden group transition-all">
+              <div className="grid grid-cols-2 gap-3 sm:gap-4 relative z-10 divide-x divide-[var(--border-color)]">
                 {/* Left Capsule: Active Tasks */}
                 <div 
                   className="flex flex-col justify-between h-full pr-2 sm:pr-4 cursor-pointer hover:opacity-90 transition-opacity min-h-[140px]" 
                   onClick={() => setView('my-tasks')}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-xs sm:text-sm font-semibold text-slate-300">Active Tasks</span>
-                    <div className="w-8 h-8 rounded-xl bg-cyan-500/15 text-cyan-400 border border-cyan-500/30 flex items-center justify-center shadow-[0_0_12px_rgba(6,182,212,0.4)] shrink-0">
-                      <Check className="w-4 h-4 text-cyan-400 stroke-[3]" />
+                    <span className="text-xs sm:text-sm font-semibold text-[var(--text-secondary)]">Active Tasks</span>
+                    <div className="w-8 h-8 rounded-xl bg-[var(--accent-light)] text-[var(--accent-primary)] border border-[var(--accent-primary)]/25 flex items-center justify-center shrink-0">
+                      <Check className="w-4 h-4 stroke-[3]" />
                     </div>
                   </div>
                   
                   {/* Center Number & Subtext Stacked */}
                   <div className="my-auto py-1 text-center flex flex-col items-center justify-center">
-                    <div className="text-4xl sm:text-5xl font-black text-white tracking-tight leading-none">
+                    <div className="text-4xl sm:text-5xl font-black text-[var(--text-primary)] tracking-tight leading-none">
                       {myTasks.length > 0 ? myTasks.length : (stats.totalTasks || 8)}
                     </div>
-                    <span className="text-xs font-medium text-slate-400 mt-1">
+                    <span className="text-xs font-medium text-[var(--text-secondary)] mt-1">
                       {myTasks.filter(t => t.status === 'COMPLETED').length || stats.completedTasks || 3} done
                     </span>
                   </div>
                   
                   {/* Footer Progress Bar */}
                   <div className="pt-2">
-                    <div className="w-full h-1.5 bg-slate-800/80 rounded-full overflow-hidden">
+                    <div className="w-full h-1.5 bg-[var(--bg-main)] border border-[var(--border-color)] rounded-full overflow-hidden">
                       <div 
-                        className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-cyan-500 shadow-[0_0_10px_rgba(6,182,212,0.8)] transition-all duration-500" 
+                        className="h-full rounded-full bg-[var(--accent-primary)] transition-all duration-500" 
                         style={{ 
                           width: `${myTasks.length > 0 
                             ? Math.min(100, Math.max(15, Math.round((myTasks.filter(t => t.status === 'COMPLETED').length / myTasks.length) * 100))) 
@@ -1413,19 +1401,19 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                   className="flex flex-col justify-between h-full pl-3 sm:pl-4 cursor-pointer hover:opacity-90 transition-opacity min-h-[140px]"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-xs sm:text-sm font-semibold text-slate-300">Sprint Health</span>
-                    <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center justify-center shadow-[0_0_12px_rgba(16,185,129,0.4)] shrink-0">
-                      <HeartPulse className="w-4 h-4 text-emerald-400" />
+                    <span className="text-xs sm:text-sm font-semibold text-[var(--text-secondary)]">Sprint Health</span>
+                    <div className="w-8 h-8 rounded-xl bg-[var(--status-success-bg)] text-[var(--status-success)] border border-[var(--status-success)]/25 flex items-center justify-center shrink-0">
+                      <HeartPulse className="w-4 h-4" />
                     </div>
                   </div>
                   
                   {/* Center Number & Optimal Health Pill Stacked */}
                   <div className="my-auto py-1 text-center flex flex-col items-center justify-center">
-                    <div className="text-4xl sm:text-5xl font-black text-white tracking-tight leading-none">
+                    <div className="text-4xl sm:text-5xl font-black text-[var(--text-primary)] tracking-tight leading-none">
                       {stats.productivityScore || 98}%
                     </div>
                     <div className="mt-1">
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[var(--status-success-bg)] text-[var(--status-success)] border border-[var(--status-success)]/25">
                         Optimal Health
                       </span>
                     </div>
@@ -1433,9 +1421,9 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                   
                   {/* Footer Progress Bar */}
                   <div className="pt-2">
-                    <div className="w-full h-1.5 bg-slate-800/80 rounded-full overflow-hidden">
+                    <div className="w-full h-1.5 bg-[var(--bg-main)] border border-[var(--border-color)] rounded-full overflow-hidden">
                       <div 
-                        className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-teal-400 shadow-[0_0_10px_rgba(16,185,129,0.8)] transition-all duration-500" 
+                        className="h-full rounded-full bg-[var(--status-success)] transition-all duration-500" 
                         style={{ width: `${Math.min(100, stats.productivityScore || 98)}%` }}
                       />
                     </div>
@@ -1447,7 +1435,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
 
           {/* Pending Task Acceptance Alerts Banner (if any) */}
           {pendingTasks.length > 0 && (
-            <div className="bg-amber-50/70 dark:bg-[#0e131f]/85 backdrop-blur-xl border border-amber-200 dark:border-amber-500/30 rounded-2xl p-5 shadow-xs dark:shadow-lg space-y-3 relative overflow-hidden">
+            <div className="bg-amber-50/70 dark:bg-[#18181B] backdrop-blur-xl border border-amber-200 dark:border-amber-500/30 rounded-2xl p-5 shadow-xs dark:shadow-lg space-y-3 relative overflow-hidden">
               <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-amber-500"></div>
               <div className="pl-3 sm:pl-2">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -1457,7 +1445,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pl-3 sm:pl-2 pt-2">
                 {pendingTasks.map(t => (
-                  <div key={t.id} className="p-3.5 bg-white border border-amber-200/80 dark:bg-[#080b13] dark:border-slate-800 rounded-xl flex items-center justify-between gap-3 shadow-xs">
+                  <div key={t.id} className="p-3.5 bg-white border border-amber-200/80 dark:bg-[#202024] dark:border-[#29292D] rounded-xl flex items-center justify-between gap-3 shadow-xs">
                     <div className="min-w-0">
                       <h4 className="text-xs font-bold text-slate-900 dark:text-white truncate">{t.title}</h4>
                       <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5">{t.description}</p>
@@ -1476,7 +1464,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
           )}
 
           {/* My Tasks & Workflow: Option 1 Linear Executive Obsidian */}
-          <div className="bg-white dark:bg-[#0e131f]/90 backdrop-blur-xl border border-slate-200/90 dark:border-blue-500/25 rounded-2xl p-5 sm:p-6 shadow-sm dark:shadow-[0_4px_24px_rgba(0,0,0,0.4)] space-y-5 relative overflow-hidden">
+          <div className="bg-white dark:bg-[#18181B] backdrop-blur-xl border border-slate-200/90 dark:border-blue-500/25 rounded-2xl p-5 sm:p-6 shadow-sm dark:shadow-[0_4px_24px_rgba(0,0,0,0.4)] space-y-5 relative overflow-hidden">
             {/* Header */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
@@ -1486,7 +1474,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                 <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white tracking-tight">
                   My Assigned Tasks & Deliverables
                 </h3>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700/60 tracking-wider">
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-[#202024] text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-[#29292D] tracking-wider">
                   {activeCount} ACTIVE
                 </span>
               </div>
@@ -1502,7 +1490,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
             {/* Task Cards List */}
             <div className="space-y-3.5">
               {myTasks.length === 0 ? (
-                <div className="py-12 text-center text-slate-400 space-y-2 bg-slate-50/50 dark:bg-[#12192b]/40 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
+                <div className="py-12 text-center text-slate-400 space-y-2 bg-slate-50/50 dark:bg-[#202024] rounded-xl border border-dashed border-slate-200 dark:border-[#29292D]">
                   <CheckSquare className="w-8 h-8 mx-auto text-slate-400/60 mb-2" />
                   <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">No tasks assigned currently</p>
                   <p className="text-[11px] text-slate-400">New assignments from project leads will appear here.</p>
@@ -1518,23 +1506,23 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                     <div
                       key={t.id}
                       onClick={() => setView('my-tasks')}
-                      className={`relative overflow-hidden rounded-xl border transition-all duration-200 group bg-slate-50/70 dark:bg-[#12192b]/85 hover:shadow-lg p-4 sm:p-5 cursor-pointer ${
+                      className={`relative overflow-hidden rounded-xl border transition-all duration-200 group bg-slate-50/70 dark:bg-[#202024] hover:shadow-lg p-4 sm:p-5 cursor-pointer ${
                         isReview
                           ? 'border-amber-500/30 hover:border-amber-500/50 dark:border-amber-500/25'
                           : isCompleted
                           ? 'border-emerald-500/30 hover:border-emerald-500/50 dark:border-emerald-500/25'
-                          : 'border-slate-200 dark:border-slate-800 hover:border-blue-500/40 dark:hover:border-blue-500/40'
+                          : 'border-slate-200 dark:border-[#29292D] hover:border-blue-500/40 dark:hover:border-blue-500/40'
                       }`}
                     >
                       {/* Left Accent Glow Rail */}
                       <div
                         className={`absolute left-0 top-0 bottom-0 w-1.5 rounded-l-xl ${
                           isReview
-                            ? 'bg-amber-500 shadow-[0_0_12px_rgba(245,158,11,0.5)]'
+                            ? 'bg-amber-500'
                             : isCompleted
-                            ? 'bg-emerald-500 shadow-[0_0_12px_rgba(16,185,129,0.5)]'
+                            ? 'bg-emerald-500'
                             : isProgress
-                            ? 'bg-blue-500 shadow-[0_0_12px_rgba(59,130,246,0.5)]'
+                            ? 'bg-blue-500'
                             : 'bg-slate-400'
                         }`}
                       />
@@ -1586,7 +1574,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                       </p>
 
                       {/* Divider */}
-                      <div className="my-3.5 border-t border-slate-200/70 dark:border-slate-800/80" />
+                      <div className="my-3.5 border-t border-slate-200/70 dark:border-[#29292D]" />
 
                       {/* Metadata & Actions Bottom Bar */}
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
@@ -1607,7 +1595,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                                 e.stopPropagation();
                                 handleSubmitForReview(t.id);
                               }}
-                              className="px-4 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-xl text-xs font-bold shadow-md shadow-blue-500/25 cursor-pointer transition-all flex items-center gap-1.5 active:scale-95"
+                              className="px-3.5 py-2 bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white rounded-lg text-xs font-semibold shadow-xs cursor-pointer transition-colors flex items-center gap-1.5 active:scale-[0.99]"
                             >
                               <span>Submit for Review</span>
                               <ArrowRight className="w-3.5 h-3.5" />
@@ -1626,7 +1614,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                         {/* Right Area: Reviewer Info or View Details */}
                         <div className="flex items-center gap-2">
                           {isReview ? (
-                            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60 text-xs text-slate-600 dark:text-slate-300">
+                            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-slate-100 dark:bg-[#202024] border border-slate-200 dark:border-[#29292D] text-xs text-slate-600 dark:text-slate-300">
                               <span className="w-5 h-5 rounded-full bg-indigo-600 text-white font-bold text-[9px] flex items-center justify-center ring-2 ring-indigo-500/30">
                                 TL
                               </span>
@@ -1650,7 +1638,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                       </div>
 
                       {/* Smooth Progress Indicator Meter */}
-                      <div className="w-full h-1.5 rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden mt-3.5">
+                      <div className="w-full h-1.5 rounded-full bg-slate-200/80 dark:bg-[#202024] overflow-hidden mt-3.5">
                         <div
                           className={`h-full rounded-full transition-all duration-500 ${
                             isCompleted

@@ -565,18 +565,30 @@ export class TaskController {
 
   public static async updateTimer(req: AuthRequest, res: Response) {
     try {
-      const taskId = parseInt(req.params.id);
-      const additionalHours = parseFloat(String(req.query.additionalHours || req.body.additionalHours || 0));
+      if (!req.user) return res.status(401).send('Unauthorized');
+      const taskId = Number(req.params.id);
+      if (!Number.isInteger(taskId) || taskId <= 0) {
+        return res.status(400).json({ message: 'Invalid task ID' });
+      }
+      const rawHours = req.query.additionalHours ?? req.body?.additionalHours ?? 0;
+      const additionalHours = Number(rawHours);
+      if (!Number.isFinite(additionalHours) || additionalHours < 0 || additionalHours > 168) {
+        return res.status(400).json({ message: 'additionalHours must be a valid non-negative number' });
+      }
 
       const task = await Task.findByPk(taskId);
       if (!task) return res.status(404).send('Task not found');
 
-      task.actualTime = (task.actualTime || 0) + additionalHours;
+      const project = await Project.findByPk(task.projectId);
+      if (project && req.organizationId && project.organizationId && project.organizationId !== req.organizationId) {
+        return res.status(403).json({ message: 'Forbidden: Task belongs to another organization' });
+      }
+
+      task.actualTime = Number(((task.actualTime || 0) + additionalHours).toFixed(2));
       await task.save();
 
-      const project = await Project.findByPk(task.projectId);
       if (project) {
-        project.spent = (project.spent || 0) + additionalHours * 50.0;
+        project.spent = Number(((project.spent || 0) + additionalHours * 50.0).toFixed(2));
         await project.save();
       }
 
@@ -587,9 +599,32 @@ export class TaskController {
     }
   }
 
+  public static async predictPriority(req: AuthRequest, res: Response) {
+    try {
+      const { title, description } = req.body || {};
+      const priority = AIService.predictPriority(title, description);
+      return res.json({ priority });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
+
+  public static async estimateDuration(req: AuthRequest, res: Response) {
+    try {
+      const { title, description, experience } = req.body || {};
+      const estimatedHours = AIService.estimateDuration(title, description, Number(experience) || 2);
+      return res.json({ estimatedHours });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
+
   public static async getAiSubtasks(req: AuthRequest, res: Response) {
     try {
-      const taskId = parseInt(req.params.id);
+      const taskId = Number(req.params.id);
+      if (!Number.isInteger(taskId) || taskId <= 0) {
+        return res.status(400).json({ message: 'Invalid task ID' });
+      }
       const task = await Task.findByPk(taskId);
       if (!task) return res.status(404).send('Task not found');
 

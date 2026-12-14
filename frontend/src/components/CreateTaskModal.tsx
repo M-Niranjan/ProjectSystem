@@ -5,6 +5,7 @@ import { useUIStore } from '../store/useUIStore';
 import api from '../services/api';
 import { dispatchNotificationAlert } from '../services/notificationService';
 import { useScrollLock } from '../hooks/useScrollLock';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import LuxurySelect from './common/LuxurySelect';
 
 export default function CreateTaskModal() {
@@ -12,6 +13,7 @@ export default function CreateTaskModal() {
 
   // Lock background scroll when Create Task modal is open
   useScrollLock(taskModalOpen);
+  useEscapeKey(taskModalOpen, () => setTaskModalOpen(false));
 
   const [title, setTitle] = useState('');
   const [titleError, setTitleError] = useState<string | null>(null);
@@ -161,19 +163,13 @@ export default function CreateTaskModal() {
         });
       }
       window.dispatchEvent(new Event('task-created'));
+      showToast(isTaskEditMode ? `Task "${title}" updated.` : `Task "${title}" created.`, 'success');
       setTaskModalOpen(false);
       resetForm();
-    } catch (err) {
-      console.error('Failed to save task, running simulated save.', err);
-      dispatchNotificationAlert({
-        title: 'Task Assigned by Team Leader',
-        message: `Team Leader created task "${title}".`,
-        type: 'TASK_ASSIGNED',
-        recipientId: 'ALL'
-      });
-      window.dispatchEvent(new Event('task-created'));
-      setTaskModalOpen(false);
-      resetForm();
+    } catch (err: any) {
+      console.error('Failed to save task:', err);
+      const errMsg = err?.response?.data?.message || err?.response?.data || 'Unable to save task. Please try again.';
+      showToast(typeof errMsg === 'string' ? errMsg : 'Unable to save task.', 'error');
     } finally {
       setLoading(false);
     }
@@ -200,18 +196,20 @@ export default function CreateTaskModal() {
           ></motion.div>
 
           <motion.div
-            initial={{ opacity: 0, scale: 0.9, y: 15 }}
+            initial={{ opacity: 0, scale: 0.94, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.9, y: 15 }}
-            transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-            className="glass-panel w-full max-w-md max-h-[88vh] overflow-y-auto p-4 sm:p-6 shadow-2xl relative border border-slate-200/50 dark:border-white/10 z-50 rounded-2xl sm:rounded-3xl modal-dialog-contain overscroll-contain"
+            exit={{ opacity: 0, scale: 0.94, y: 12 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className="glass-modal w-full max-w-md max-h-[88vh] overflow-y-auto p-4 sm:p-6 relative z-50 rounded-2xl sm:rounded-3xl modal-dialog-contain overscroll-contain"
           >
             <button
+              type="button"
               onClick={() => setTaskModalOpen(false)}
-              className="absolute top-3.5 right-3.5 sm:top-4 sm:right-4 p-1.5 rounded-full bg-slate-100 dark:bg-white/10 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+              className="absolute top-3 right-3 sm:top-4 sm:right-4 min-w-[44px] min-h-[44px] sm:min-w-9 sm:min-h-9 flex items-center justify-center rounded-full bg-[var(--bg-secondary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-color)] cursor-pointer transition-colors"
               title="Close"
+              aria-label="Close modal"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4.5 h-4.5" />
             </button>
 
             <h2 className="text-md font-black text-slate-800 dark:text-white flex items-center gap-2 mb-4">
@@ -398,8 +396,8 @@ export default function CreateTaskModal() {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[10px] font-black uppercase text-slate-500 dark:text-slate-400 tracking-wider flex items-center gap-1">
-                    ⚡ Resource Allocation %
+                  <label className="text-[10px] font-semibold uppercase text-[var(--text-secondary)] tracking-wider flex items-center gap-1">
+                    Resource Allocation %
                   </label>
                   <input
                     type="number"
@@ -418,14 +416,14 @@ export default function CreateTaskModal() {
                 <button
                   type="button"
                   onClick={() => setTaskModalOpen(false)}
-                  className="px-4 py-2 border border-slate-200/50 dark:border-white/5 rounded-xl hover:bg-white/10 text-slate-500 dark:text-slate-400 font-bold text-xs cursor-pointer transition-colors"
+                  className="min-h-[42px] px-4 py-2 bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-xl hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-bold text-xs cursor-pointer transition-colors"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={loading}
-                  className="px-5 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-bold text-xs cursor-pointer shadow-md shadow-blue-500/20 transition-all active:scale-98 disabled:opacity-50"
+                  className="min-h-[42px] px-5 py-2 bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white rounded-xl font-bold text-xs cursor-pointer shadow-sm transition-all active:scale-98 disabled:opacity-50"
                 >
                   {loading ? 'Saving...' : (isTaskEditMode ? 'Save Changes' : 'Create Task')}
                 </button>

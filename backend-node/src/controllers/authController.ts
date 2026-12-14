@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { User, Role } from '../models/User';
@@ -8,6 +9,7 @@ import { FirebaseAdminService, FieldValue, firebaseFirestore } from '../config/f
 
 const JWT_SECRET = process.env.JWT_SECRET || '404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970';
 const JWT_EXPIRATION = process.env.JWT_EXPIRATION || '86400000';
+const resolveJwtExpiresIn = (val: string): string => (/^\d+$/.test(val.trim()) ? `${Math.floor(Number(val) / 1000)}s` : val);
 
 export class AuthController {
   public static async register(req: Request, res: Response) {
@@ -213,11 +215,18 @@ export class AuthController {
       const token = jwt.sign(
         { id: user.id, uid: resolvedUid, email: user.email, role: activeOrgRole || user.role, name: user.name, organizationId: activeOrgId },
         JWT_SECRET,
-        { expiresIn: `${parseInt(JWT_EXPIRATION) / 1000}s` }
+        { expiresIn: resolveJwtExpiresIn(JWT_EXPIRATION) as any }
       );
 
-      const userObj = user.toJSON();
+      const userObj: any = user.toJSON();
       delete userObj.password;
+      delete userObj.otp;
+      delete userObj.otpExpiresAt;
+      if (typeof userObj.preferences === 'string') {
+        try {
+          userObj.preferences = JSON.parse(userObj.preferences);
+        } catch {}
+      }
 
       return res.json({
         accessToken: token,
@@ -595,46 +604,70 @@ export class AuthController {
       }
 
       const uid = req.user.uid || String(req.user.id);
-      let memberships = await FirebaseAdminService.getUserOrgMemberships(uid, req.user.email);
+      let memberships: any[] = [];
+      try {
+        memberships = await FirebaseAdminService.getUserOrgMemberships(uid, req.user.email);
+      } catch (_fsErr) {
+        memberships = [];
+      }
       if (!memberships || memberships.length === 0) {
-        const defaultOrg = await FirebaseAdminService.ensureDefaultOrganization();
         const canonicalRole = req.user.role === Role.ROLE_ADMIN ? 'admin' : req.user.role === Role.ROLE_MANAGER ? 'teamLeader' : 'employee';
-        await FirebaseAdminService.addOrgMemberDoc(defaultOrg.id, {
-          userId: uid,
-          userEmail: req.user.email,
-          userName: req.user.name || req.user.email.split('@')[0],
-          role: canonicalRole,
-          roleCode: req.user.role,
-          status: 'active',
-        });
-        memberships = [{
-          organizationId: defaultOrg.id,
-          organizationName: defaultOrg.name || 'Default Organization',
-          organizationCode: defaultOrg.code || 'default',
-          role: canonicalRole,
-          roleCode: req.user.role,
-          status: 'active',
-        }];
+        try {
+          const defaultOrg = await FirebaseAdminService.ensureDefaultOrganization();
+          await FirebaseAdminService.addOrgMemberDoc(defaultOrg.id, {
+            userId: uid,
+            userEmail: req.user.email,
+            userName: req.user.name || req.user.email.split('@')[0],
+            role: canonicalRole,
+            roleCode: req.user.role,
+            status: 'active',
+          });
+          memberships = [{
+            organizationId: defaultOrg.id,
+            organizationName: defaultOrg.name || 'Default Organization',
+            organizationCode: defaultOrg.code || 'default',
+            role: canonicalRole,
+            roleCode: req.user.role,
+            status: 'active',
+          }];
+        } catch (_fallbackErr) {
+          memberships = [{
+            organizationId: 'org_default',
+            organizationName: 'Default Organization',
+            organizationCode: 'default',
+            role: canonicalRole,
+            roleCode: req.user.role,
+            status: 'active',
+          }];
+        }
       }
 
       let user = null;
       try {
         if (typeof req.user.id === 'number') {
           user = await User.findByPk(req.user.id, {
-            attributes: { exclude: ['password'] },
+            attributes: { exclude: ['password', 'otp', 'otpExpiresAt'] },
           });
         }
       } catch (dbErr) {
         console.warn('Database error in me lookup:', dbErr);
       }
 
-      const baseUserData = user ? user.toJSON() : {
+      const baseUserData: any = user ? user.toJSON() : {
         id: req.user.id,
         email: req.user.email,
         name: req.user.name || (req.user.email ? req.user.email.split('@')[0] : 'User'),
         role: req.user.role,
         status: 'active',
       };
+      delete baseUserData.password;
+      delete baseUserData.otp;
+      delete baseUserData.otpExpiresAt;
+      if (typeof baseUserData.preferences === 'string') {
+        try {
+          baseUserData.preferences = JSON.parse(baseUserData.preferences);
+        } catch {}
+      }
 
       return res.json({
         ...baseUserData,
@@ -662,8 +695,8 @@ export class AuthController {
         return res.status(404).json({ message: 'No account found with this email address.' });
       }
 
-      // Generate secure 6-digit OTP
-      const generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
+      // Generate cryptographically secure 6-digit OTP
+      const generatedOtp = String(crypto.randomInt(100000, 1000000));
       const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes validity
 
       user.otp = generatedOtp;

@@ -235,10 +235,15 @@ export class ProjectController {
 
   public static async toggleFavorite(req: AuthRequest, res: Response) {
     try {
-      const id = parseInt(req.params.id);
-      const project = await Project.findByPk(id);
+      if (!req.user) return res.status(401).send('Unauthorized');
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) return res.status(400).send('Invalid project ID');
 
+      const project = await Project.findByPk(id);
       if (!project) return res.status(404).send('Project not found');
+      if (req.organizationId && project.organizationId && project.organizationId !== req.organizationId) {
+        return res.status(403).send('Forbidden: Project belongs to another organization');
+      }
 
       project.isFavorite = !project.isFavorite;
       await project.save();
@@ -254,39 +259,70 @@ export class ProjectController {
     try {
       if (!req.user) return res.status(401).send('Unauthorized');
 
-      const id = parseInt(req.params.id);
-      const { email } = req.query;
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) return res.status(400).send('Invalid project ID');
+
+      const queryEmail = req.query.email ? String(req.query.email).trim() : '';
+      const bodyEmails: string[] = Array.isArray(req.body)
+        ? req.body
+        : Array.isArray(req.body?.invitedEmails)
+        ? req.body.invitedEmails
+        : req.body?.email
+        ? [String(req.body.email)]
+        : [];
+      const emailsToAdd = Array.from(
+        new Set([...(queryEmail ? [queryEmail] : []), ...bodyEmails].map((e) => e.trim().toLowerCase()).filter(Boolean))
+      );
+
+      if (emailsToAdd.length === 0) {
+        return res.status(400).send('At least one member email is required');
+      }
 
       const project = await Project.findByPk(id);
       if (!project) return res.status(404).send('Project not found');
+      if (req.organizationId && project.organizationId && project.organizationId !== req.organizationId) {
+        return res.status(403).send('Forbidden: Project belongs to another organization');
+      }
 
       if (project.ownerId !== req.user.id && req.user.role !== Role.ROLE_ADMIN) {
         return res.status(403).send('Only owner can add members');
       }
 
-      const userToAdd = await User.findOne({ where: { email: String(email).trim().toLowerCase() } });
-      if (!userToAdd) return res.status(404).send(`User not found with email: ${email}`);
-
-      await (project as any).addMember(userToAdd);
-
-      // Targeted notification to added member
       const targetOrgId = project.organizationId || req.organizationId || 'org_default';
-      await NotificationService.sendNotification({
-        recipientUid: (userToAdd as any).uid || String(userToAdd.id),
-        recipientId: userToAdd.id,
-        recipientEmail: userToAdd.email,
-        senderUid: req.firebaseUid || String(req.user.id),
-        senderName: req.user.name || 'Project Lead',
-        organizationId: targetOrgId,
-        type: 'PROJECT_MEMBER_ADDED',
-        title: 'Added to Project',
-        message: `You have been added to project "${project.name}" by ${req.user.name || 'Project Lead'}.`,
-        entityId: project.id,
-        entityType: 'project',
-        projectId: project.id,
-        actionUrl: `/projects?projectId=${project.id}`,
-        eventId: `PROJECT_${project.id}_MEMBER_ADD_${userToAdd.id}`,
-      });
+      let addedCount = 0;
+
+      for (const emailAddr of emailsToAdd) {
+        const userToAdd = await User.findOne({ where: { email: emailAddr } });
+        if (!userToAdd) {
+          if (emailsToAdd.length === 1) {
+            return res.status(404).send(`User not found with email: ${emailAddr}`);
+          }
+          continue;
+        }
+        await (project as any).addMember(userToAdd);
+        addedCount++;
+
+        await NotificationService.sendNotification({
+          recipientUid: (userToAdd as any).uid || String(userToAdd.id),
+          recipientId: userToAdd.id,
+          recipientEmail: userToAdd.email,
+          senderUid: req.firebaseUid || String(req.user.id),
+          senderName: req.user.name || 'Project Lead',
+          organizationId: targetOrgId,
+          type: 'PROJECT_MEMBER_ADDED',
+          title: 'Added to Project',
+          message: `You have been added to project "${project.name}" by ${req.user.name || 'Project Lead'}.`,
+          entityId: project.id,
+          entityType: 'project',
+          projectId: project.id,
+          actionUrl: `/projects?projectId=${project.id}`,
+          eventId: `PROJECT_${project.id}_MEMBER_ADD_${userToAdd.id}`,
+        });
+      }
+
+      if (addedCount === 0 && emailsToAdd.length > 0) {
+        return res.status(404).send('No matching workspace users found for provided email(s)');
+      }
 
       const updatedProject = await Project.findByPk(id, {
         include: [

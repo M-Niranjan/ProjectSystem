@@ -348,7 +348,10 @@ export class NotificationController {
     try {
       if (!req.user) return res.status(401).json({ message: 'Unauthorized' });
 
-      const { fcmToken } = req.body;
+      const { fcmToken } = req.body || {};
+      if (!fcmToken) {
+        return res.json({ success: true, message: 'No device token provided.' });
+      }
       const callerUid = req.firebaseUid || req.user.uid || String(req.user.id);
 
       await FirebaseAdminService.removeUserDeviceToken(callerUid, fcmToken);
@@ -441,6 +444,9 @@ export class NotificationController {
 
       // Handle organization broadcast when recipient is specified as 'ALL'
       if (recipientId === 'ALL' || recipientUid === 'ALL') {
+        if (!isPrivileged) {
+          return res.status(403).json({ message: 'Only Administrators and Team Leaders can broadcast to all workspace members.' });
+        }
         const memberMap = new Map<string, { uid?: string; id?: number; email?: string }>();
 
         try {
@@ -453,18 +459,19 @@ export class NotificationController {
           }
         } catch (_fsErr) {}
 
-        try {
-          const sqlUsers = await User.findAll({ where: { status: { [Op.ne]: 'deactivated' } } });
-          for (const u of sqlUsers) {
-            const key = (u.email || '').toLowerCase().trim();
-            const existing = memberMap.get(key);
-            if (existing) {
-              existing.id = u.id;
-            } else if (key) {
-              memberMap.set(key, { id: u.id, email: u.email });
+        // Only enrich SQLite IDs for users already verified in this organization's memberMap
+        if (memberMap.size > 0) {
+          try {
+            const sqlUsers = await User.findAll({ where: { status: { [Op.ne]: 'deactivated' } } });
+            for (const u of sqlUsers) {
+              const key = (u.email || '').toLowerCase().trim();
+              const existing = memberMap.get(key);
+              if (existing) {
+                existing.id = u.id;
+              }
             }
-          }
-        } catch (_sqlErr) {}
+          } catch (_sqlErr) {}
+        }
 
         const members = Array.from(memberMap.values());
         if (members.length > 0) {

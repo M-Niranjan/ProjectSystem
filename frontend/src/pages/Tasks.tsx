@@ -13,6 +13,7 @@ import {
   Check,
   Eye,
   Pencil,
+  X,
   LayoutGrid,
   List,
   UserCheck,
@@ -31,6 +32,7 @@ import { useUIStore } from '../store/useUIStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { formatRoleName } from '../services/authRoles';
 import { useScrollLock } from '../hooks/useScrollLock';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
 
 interface Task {
@@ -95,6 +97,7 @@ export default function Tasks() {
 
   // Lock background scroll when assigning task modal is open
   useScrollLock(assigningTaskId !== null);
+  useEscapeKey(assigningTaskId !== null, () => setAssigningTaskId(null));
 
   // Row actions menu state
   const [activeMenuTaskId, setActiveMenuTaskId] = useState<number | null>(null);
@@ -206,7 +209,7 @@ export default function Tasks() {
 
   const handleStatusChange = async (taskId: number, newStatus: string) => {
     if (newStatus === 'COMPLETED' && user?.role === 'ROLE_EMPLOYEE') {
-      showToastMsg('🔒 Access Denied: Employees cannot mark tasks as COMPLETED. Please submit your task for REVIEW for Team Leader approval.', 'error');
+      showToastMsg('Access Denied: Employees cannot mark tasks as COMPLETED. Submit your task for REVIEW for Team Leader approval.', 'error');
       return;
     }
 
@@ -389,14 +392,14 @@ export default function Tasks() {
     const norm = status.toUpperCase().replace(/\s+/g, '_');
     if (norm === 'IN_PROGRESS') {
       return (
-        <span className="inline-flex items-center px-3 py-1 rounded-full text-[10px] font-extrabold tracking-wider uppercase bg-amber-500/15 text-amber-300 border border-amber-500/30 shadow-[0_0_8px_rgba(245,158,11,0.2)]">
+        <span className="inline-flex items-center px-3 py-1 rounded-full text-[10px] font-extrabold tracking-wider uppercase bg-amber-500/15 text-amber-300 border border-amber-500/30">
           IN PROGRESS
         </span>
       );
     }
     if (norm === 'COMPLETED') {
       return (
-        <span className="inline-flex items-center px-3 py-1 rounded-full text-[10px] font-extrabold tracking-wider uppercase bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shadow-[0_0_8px_rgba(16,185,129,0.2)]">
+        <span className="inline-flex items-center px-3 py-1 rounded-full text-[10px] font-extrabold tracking-wider uppercase bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
           COMPLETED
         </span>
       );
@@ -438,7 +441,7 @@ export default function Tasks() {
   return (
     <div className="space-y-4 sm:space-y-5 pb-20 lg:pb-12 w-full min-w-0">
       {/* ==================== OPTION 1: OBSIDIAN CYBER-GLASS & FLOATING COMMAND HUB ==================== */}
-      <div className="bg-white/95 dark:bg-[#0a0f1d]/90 backdrop-blur-2xl border border-slate-200/90 dark:border-blue-500/20 rounded-3xl p-5 sm:p-6 shadow-xl space-y-5 dark:shadow-[0_20px_40px_-15px_rgba(0,0,0,0.7),0_0_25px_-5px_rgba(59,130,246,0.12)]">
+      <div className="bg-white/95 dark:bg-[#18181B] backdrop-blur-2xl border border-slate-200/90 dark:border-blue-500/20 rounded-3xl p-5 sm:p-6 shadow-xl space-y-5 dark:shadow-[0_20px_40px_-15px_rgba(0,0,0,0.7),0_0_25px_-5px_rgba(59,130,246,0.12)]">
         
         {/* Tier 1: Title & Actions Hero Row */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -447,7 +450,7 @@ export default function Tasks() {
               <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
                 Workspace Tasks
               </h1>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30 shadow-[0_0_12px_rgba(59,130,246,0.15)]">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30">
                 <span className="relative flex h-2 w-2">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
                   <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
@@ -468,7 +471,7 @@ export default function Tasks() {
                 className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all border ${
                   groupByAssignee
                     ? 'bg-blue-600 text-white border-blue-500 shadow-md shadow-blue-500/20 font-bold'
-                    : 'bg-slate-100 dark:bg-slate-900/80 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                    : 'bg-slate-100 dark:bg-[#18181B] text-slate-700 dark:text-slate-300 border-slate-200 dark:border-[#29292D] hover:border-slate-300 dark:hover:border-[#3A3A40]'
                 }`}
                 title="Group Tasks by Assignee"
               >
@@ -481,12 +484,12 @@ export default function Tasks() {
             {user?.role !== 'ROLE_EMPLOYEE' && (
               <div
                 onClick={() => setShowMyTasksOnly(!showMyTasksOnly)}
-                className="flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer select-none hover:border-blue-500/30 transition-all"
+                className="flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#18181B] border border-slate-200 dark:border-[#29292D] text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer select-none hover:border-blue-500/30 transition-all"
               >
                 <span>My Tasks Only</span>
                 <div
                   className={`w-9 h-5 rounded-full transition-colors duration-200 relative p-0.5 inline-flex items-center ${
-                    showMyTasksOnly ? 'bg-blue-600' : 'bg-slate-300 dark:bg-slate-700'
+                    showMyTasksOnly ? 'bg-blue-600' : 'bg-slate-300 dark:bg-[#252529]'
                   }`}
                 >
                   <span
@@ -512,7 +515,7 @@ export default function Tasks() {
         </div>
 
         {/* Tier 2: Unified Command Bar & Floating Filter Dock */}
-        <div className="bg-slate-100/90 dark:bg-[#070b14]/90 border border-slate-200/90 dark:border-white/[0.08] rounded-2xl p-2.5 sm:p-3 flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3 shadow-inner">
+        <div className="bg-slate-100/90 dark:bg-[#111113] border border-slate-200/90 dark:border-white/[0.08] rounded-2xl p-2.5 sm:p-3 flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3 shadow-inner">
           
           {/* Left: Search Input with ⌘K / Ctrl+K badge */}
           <div className="relative w-full xl:w-80 shrink-0">
@@ -523,49 +526,53 @@ export default function Tasks() {
               placeholder="Search tasks by title, tag, or assignee..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-10 pr-12 py-2 bg-white dark:bg-[#090d18] border border-slate-200 dark:border-slate-800 rounded-xl text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:border-blue-500/80 transition-all font-medium"
+              className="w-full pl-10 pr-12 py-2 bg-white dark:bg-[#18181B] border border-slate-200 dark:border-[#29292D] rounded-xl text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:border-blue-500/80 transition-all font-medium"
             />
-            <span className="absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-[10px] font-mono text-slate-500 dark:text-slate-400 pointer-events-none hidden sm:inline-block">
+            <span className="absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#202024] border border-slate-200 dark:border-[#29292D] text-[10px] font-mono text-slate-500 dark:text-slate-400 pointer-events-none hidden sm:inline-block">
               ⌘K
             </span>
           </div>
 
-          {/* Middle: Project Selector Pill + Live Status Chips */}
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar custom-scrollbar py-0.5 max-w-full">
+          {/* Middle: Project Selector Pill + Live Status Chips (Project selector outside overflow-x-auto so dropdown never clips) */}
+          <div className="flex flex-wrap lg:flex-nowrap items-center gap-2 py-0.5 max-w-full">
             
             {/* Project Selector Pill Dropdown */}
             <div className="relative shrink-0">
               <button
+                type="button"
                 onClick={() => setIsProjectDropdownOpen(!isProjectDropdownOpen)}
-                className="px-3.5 py-2 rounded-xl bg-white dark:bg-[#090d18] border border-slate-200 dark:border-slate-800 hover:border-blue-500/40 text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2 whitespace-nowrap shadow-xs transition-all cursor-pointer"
+                aria-expanded={isProjectDropdownOpen}
+                className="min-h-[38px] px-3.5 py-2 rounded-xl bg-[var(--bg-card)] border border-[var(--border-color)] hover:border-[var(--border-glass-highlight)] text-xs font-bold text-[var(--text-primary)] flex items-center gap-2 whitespace-nowrap shadow-xs transition-all cursor-pointer"
               >
-                <div className="w-4 h-4 rounded-md bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-[10px] text-blue-400 font-bold shrink-0">
-                  <FolderGit2 className="w-2.5 h-2.5 text-blue-400" />
+                <div className="w-4 h-4 rounded-md bg-[var(--accent-light)] border border-[var(--accent-primary)]/30 flex items-center justify-center text-[10px] text-[var(--accent-primary)] font-bold shrink-0">
+                  <FolderGit2 className="w-2.5 h-2.5" />
                 </div>
                 <span className="truncate max-w-[150px]">
                   {projectsList.find(p => p.id === activeProjectId)?.name || 'All Projects'}
                 </span>
-                <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
               </button>
 
               {isProjectDropdownOpen && (
-                <div className="absolute left-0 mt-2 w-64 bg-white/95 dark:bg-[#0b0f19]/95 border border-slate-200 dark:border-blue-500/30 rounded-xl shadow-2xl z-50 py-1.5 backdrop-blur-2xl">
+                <div className="absolute left-0 mt-2 w-64 glass-dropdown rounded-xl z-50 py-1.5">
                   <button
+                    type="button"
                     onClick={() => {
                       setActiveProjectId(null);
                       setIsProjectDropdownOpen(false);
                     }}
                     className={`w-full text-left px-4 py-2 text-xs font-semibold flex items-center gap-2 cursor-pointer ${
                       activeProjectId === null
-                        ? 'bg-blue-50 dark:bg-blue-600/20 text-blue-600 dark:text-blue-400 border-l-2 border-blue-500 font-bold'
-                        : 'text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-white'
+                        ? 'bg-[var(--bg-active-nav)] text-[var(--accent-primary)] border-l-2 border-[var(--accent-primary)] font-bold'
+                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
                     }`}
                   >
-                    <FolderGit2 className="w-3.5 h-3.5 text-blue-400" />
+                    <FolderGit2 className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
                     <span>All Projects ({projectsList.length})</span>
                   </button>
                   {projectsList.map(p => (
                     <button
+                      type="button"
                       key={p.id}
                       onClick={() => {
                         setActiveProjectId(p.id);
@@ -573,11 +580,11 @@ export default function Tasks() {
                       }}
                       className={`w-full text-left px-4 py-2 text-xs font-semibold flex items-center gap-2 cursor-pointer ${
                         activeProjectId === p.id
-                          ? 'bg-blue-50 dark:bg-blue-600/20 text-blue-600 dark:text-blue-400 border-l-2 border-blue-500 font-bold'
-                          : 'text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-white'
+                          ? 'bg-[var(--bg-active-nav)] text-[var(--accent-primary)] border-l-2 border-[var(--accent-primary)] font-bold'
+                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
                       }`}
                     >
-                      <FolderGit2 className="w-3.5 h-3.5 text-blue-400" />
+                      <FolderGit2 className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
                       <span className="truncate">{p.name}</span>
                     </button>
                   ))}
@@ -586,7 +593,7 @@ export default function Tasks() {
             </div>
 
             {/* Live Status Chips */}
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full shrink-0 py-0.5">
               {[
                 { id: 'ALL', label: `All (${tasks.length})` },
                 ...(backlogCount > 0 ? [{ id: 'BACKLOG', label: `Backlog (${backlogCount})` }] : []),
@@ -602,8 +609,8 @@ export default function Tasks() {
                     onClick={() => setStatusFilter(tab.id)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap border ${
                       isActive
-                        ? 'bg-blue-500/20 text-blue-600 dark:text-blue-400 border-blue-500/40 shadow-[0_0_15px_rgba(59,130,246,0.25)] font-extrabold'
-                        : 'bg-white dark:bg-[#090d18] text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800/80 hover:text-slate-900 dark:hover:text-white hover:border-slate-300 dark:hover:border-slate-700'
+                        ? 'bg-blue-500/20 text-blue-600 dark:text-blue-400 border-blue-500/40 font-extrabold'
+                        : 'bg-white dark:bg-[#18181B] text-slate-600 dark:text-slate-400 border-slate-200 dark:border-[#29292D] hover:text-slate-900 dark:hover:text-white hover:border-slate-300 dark:hover:border-[#3A3A40]'
                     }`}
                   >
                     {tab.label}
@@ -614,7 +621,7 @@ export default function Tasks() {
           </div>
 
           {/* Right: Segmented View Switcher */}
-          <div className="flex items-center gap-1 bg-white dark:bg-[#090d18] p-1 rounded-xl border border-slate-200 dark:border-slate-800 shrink-0 self-end xl:self-auto">
+          <div className="flex items-center gap-1 bg-white dark:bg-[#18181B] p-1 rounded-xl border border-slate-200 dark:border-[#29292D] shrink-0 self-end xl:self-auto">
             <button
               onClick={() => { setIsGridView(false); setGroupByAssignee(false); }}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all ${
@@ -647,7 +654,7 @@ export default function Tasks() {
 
       {/* TEAM LEADER ASSIGNEE TRACKER */}
       {isTeamLeader && (
-        <div className="bg-white/90 dark:bg-[#0e131f]/80 backdrop-blur-xl border border-slate-200/90 dark:border-slate-800/80 rounded-2xl p-4 px-5 shadow-xs dark:shadow-lg space-y-3">
+        <div className="bg-white/90 dark:bg-[#18181B] backdrop-blur-xl border border-slate-200/90 dark:border-[#29292D] rounded-2xl p-4 px-5 shadow-xs dark:shadow-lg space-y-3">
           <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 tracking-wider uppercase">
             TEAM LEAD ASSIGNEE TRACKER
           </div>
@@ -658,8 +665,8 @@ export default function Tasks() {
               onClick={() => setAssigneeFilter('ALL')}
               className={`px-5 py-2 rounded-full text-xs font-semibold transition-all cursor-pointer ${
                 assigneeFilter === 'ALL'
-                  ? 'bg-white dark:bg-[#1c2438] text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700/80 shadow-xs'
-                  : 'bg-slate-50 dark:bg-[#111624] text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800/80 hover:text-slate-900 dark:hover:text-slate-200'
+                  ? 'bg-white dark:bg-[#252A38] text-slate-900 dark:text-white border border-slate-300 dark:border-[#29292D] shadow-xs'
+                  : 'bg-slate-50 dark:bg-[#202024] text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-[#29292D] hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
               All Members
@@ -669,8 +676,8 @@ export default function Tasks() {
               onClick={() => setAssigneeFilter(assigneeFilter === 'UNASSIGNED' ? 'ALL' : 'UNASSIGNED')}
               className={`px-5 py-2 rounded-full text-xs font-medium transition-all cursor-pointer ${
                 assigneeFilter === 'UNASSIGNED'
-                  ? 'bg-amber-50 dark:bg-[#1c2438] text-amber-800 dark:text-white border border-amber-300 dark:border-amber-500/50 shadow-xs'
-                  : 'bg-slate-50 dark:bg-[#111624] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800/80 hover:border-slate-300 dark:hover:border-slate-700'
+                  ? 'bg-amber-50 dark:bg-[#252A38] text-amber-800 dark:text-white border border-amber-300 dark:border-amber-500/50 shadow-xs'
+                  : 'bg-slate-50 dark:bg-[#202024] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#29292D] hover:border-slate-300 dark:hover:border-[#3A3A40]'
               }`}
             >
               Unassigned
@@ -689,19 +696,19 @@ export default function Tasks() {
                   onClick={() => setAssigneeFilter(isSelected ? 'ALL' : String(member.id))}
                   className={`flex items-center gap-3 px-3.5 py-1.5 rounded-full border transition-all cursor-pointer ${
                     isSelected
-                      ? 'bg-blue-50 dark:bg-[#1c2438] border-blue-400 dark:border-blue-500/60 shadow-xs'
-                      : 'bg-slate-50 dark:bg-[#111624] border-slate-200 dark:border-slate-800/80 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-100 dark:hover:bg-[#141b2c]'
+                      ? 'bg-blue-50 dark:bg-[#252A38] border-blue-400 dark:border-blue-500/60 shadow-xs'
+                      : 'bg-slate-50 dark:bg-[#202024] border-slate-200 dark:border-[#29292D] hover:border-slate-300 dark:hover:border-[#3A3A40] hover:bg-slate-100 dark:hover:bg-[#252529]'
                   }`}
                 >
                   <img
                     src={resolveAvatar(member.profilePhoto, member.name, (member as any).gender)}
                     alt={member.name}
-                    className="w-8 h-8 rounded-full object-cover border border-slate-200 dark:border-slate-700/80 shrink-0"
+                    className="w-8 h-8 rounded-full object-cover border border-slate-200 dark:border-[#29292D] shrink-0"
                   />
                   <div className="text-left">
                     <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5 leading-tight">
                       <span>{member.name}</span>
-                      <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block shadow-[0_0_6px_rgba(16,185,129,0.8)]" />
+                      <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" />
                     </div>
                     <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium leading-tight mt-0.5">
                       {memberTaskCount} tasks
@@ -719,14 +726,14 @@ export default function Tasks() {
         /* ================= GROUP BY ASSIGNEE WORKLOAD VIEW ================= */
         <div className="space-y-6">
           {/* Unassigned Workload Group */}
-          <div className="glass-panel p-5 border border-amber-500/30 rounded-2xl space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-amber-500/20">
+          <div className="glass-panel p-5 border border-[var(--status-warning)]/30 rounded-xl space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-[var(--status-warning)]/20">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-500 flex items-center justify-center font-black">
-                  ⚠️
+                <div className="w-8 h-8 rounded-lg bg-[var(--status-warning-bg)] text-[var(--status-warning)] flex items-center justify-center font-semibold">
+                  <AlertCircle className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-black text-amber-600 dark:text-amber-400">
+                  <h3 className="text-sm font-semibold text-[var(--status-warning)]">
                     Unassigned Tasks ({tasks.filter(t => !t.assignee).length})
                   </h3>
                   <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
@@ -740,7 +747,7 @@ export default function Tasks() {
               {tasks.filter(t => !t.assignee).map(task => (
                 <div
                   key={task.id}
-                  className="p-4 bg-white/70 dark:bg-slate-900/70 border border-amber-500/20 rounded-2xl space-y-3 shadow-xs hover:border-amber-500/40 transition-all"
+                  className="p-4 bg-white/70 dark:bg-[#18181B] border border-amber-500/20 rounded-2xl space-y-3 shadow-xs hover:border-amber-500/40 transition-all"
                 >
                   <div className="flex justify-between items-start">
                     <span className="text-[9px] font-black px-2 py-0.5 rounded uppercase bg-amber-500/10 text-amber-500 border border-amber-500/20">
@@ -755,9 +762,10 @@ export default function Tasks() {
                   </div>
 
                   {/* Reassign Button */}
-                  <div className="pt-2 border-t border-slate-200/50 dark:border-white/5 flex items-center justify-between">
-                    <span className="text-[10px] font-bold text-blue-500 truncate max-w-[120px]">
-                      📁 {task.project?.name || 'General'}
+                  <div className="pt-2 border-t border-[var(--border-color)] flex items-center justify-between">
+                    <span className="text-[10px] font-semibold text-[var(--accent-primary)] truncate max-w-[120px] flex items-center gap-1">
+                      <FolderGit2 className="w-3 h-3 shrink-0" />
+                      <span className="truncate">{task.project?.name || 'General'}</span>
                     </span>
                     <button
                       onClick={() => setAssigningTaskId(task.id)}
@@ -808,7 +816,7 @@ export default function Tasks() {
                     <div
                       key={task.id}
                       onClick={() => openTaskDetail(task)}
-                      className="p-4 bg-white/60 dark:bg-slate-900/60 border border-slate-200/60 dark:border-white/5 rounded-2xl space-y-3 shadow-xs hover:border-blue-500/30 cursor-pointer transition-all"
+                      className="p-4 bg-white/60 dark:bg-[#18181B] border border-slate-200/60 dark:border-white/5 rounded-2xl space-y-3 shadow-xs hover:border-blue-500/30 cursor-pointer transition-all"
                     >
                       <div className="flex justify-between items-start">
                         <span className={`text-[9px] font-black px-2 py-0.5 rounded uppercase ${
@@ -826,9 +834,10 @@ export default function Tasks() {
                         <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 line-clamp-2 mt-0.5">{task.description}</p>
                       </div>
 
-                      <div className="pt-2 border-t border-slate-200/50 dark:border-white/5 flex items-center justify-between">
-                        <span className="text-[10px] font-bold text-blue-500 truncate max-w-[120px]">
-                          📁 {task.project?.name || 'General'}
+                      <div className="pt-2 border-t border-[var(--border-color)] flex items-center justify-between">
+                        <span className="text-[10px] font-semibold text-[var(--accent-primary)] truncate max-w-[120px] flex items-center gap-1">
+                          <FolderGit2 className="w-3 h-3 shrink-0" />
+                          <span className="truncate">{task.project?.name || 'General'}</span>
                         </span>
                         {isTeamLeader && (
                           <button
@@ -889,10 +898,11 @@ export default function Tasks() {
                   </div>
                 </div>
 
-                <div className="mt-4 pt-3.5 border-t border-slate-200/10 dark:border-white/5 space-y-3">
-                  <div className="flex items-center justify-between text-[10px] font-bold text-slate-400">
-                    <span className="text-blue-500 flex items-center gap-1 font-black truncate max-w-[150px]">
-                      📁 {task.project ? (task.project.name || task.project.title || 'General') : 'General'}
+                <div className="mt-4 pt-3.5 border-t border-[var(--border-color)] space-y-3">
+                  <div className="flex items-center justify-between text-[10px] font-semibold text-[var(--text-muted)]">
+                    <span className="text-[var(--accent-primary)] flex items-center gap-1 font-semibold truncate max-w-[150px]">
+                      <FolderGit2 className="w-3 h-3 shrink-0" />
+                      <span className="truncate">{task.project ? (task.project.name || task.project.title || 'General') : 'General'}</span>
                     </span>
                     <span className="flex items-center gap-1 flex-shrink-0">
                       <Calendar className="w-3 h-3" /> {formatDisplayDate(task.dueDate)}
@@ -926,11 +936,11 @@ export default function Tasks() {
         )
       ) : (
         /* ================= OPTION 2 TABLE LIST VIEW ================= */
-        <div className="bg-white dark:bg-[#0e131f]/70 backdrop-blur-xl border border-slate-200/90 dark:border-slate-800/80 rounded-2xl shadow-xs dark:shadow-xl w-full">
+        <div className="bg-white dark:bg-[#18181B] backdrop-blur-xl border border-slate-200/90 dark:border-[#29292D] rounded-2xl shadow-xs dark:shadow-xl w-full">
           <div className="overflow-x-auto w-full custom-scrollbar min-h-[340px] pb-16">
             <table className="w-full text-left text-xs border-collapse min-w-[850px]">
               <thead>
-                <tr className="border-b border-slate-200/90 dark:border-slate-800/80 bg-slate-50/90 dark:bg-slate-900/40 text-[11px] font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider">
+                <tr className="border-b border-slate-200/90 dark:border-[#29292D] bg-slate-50/90 dark:bg-[#18181B] text-[11px] font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider">
                   <th className="py-3.5 px-4 w-24">ID</th>
                   <th className="py-3.5 px-4">Task Name</th>
                   <th className="py-3.5 px-4 w-44">Assignee</th>
@@ -940,7 +950,7 @@ export default function Tasks() {
                   <th className="py-3.5 px-4 w-24 text-right pr-6">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-medium text-slate-700 dark:text-slate-300">
+              <tbody className="divide-y divide-slate-100 dark:divide-[#29292D] font-medium text-slate-700 dark:text-slate-300">
                 {filteredTasks.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="py-14 text-center text-slate-400 font-medium">
@@ -954,7 +964,7 @@ export default function Tasks() {
                     return (
                       <tr
                         key={task.id}
-                        className="hover:bg-slate-50/80 dark:hover:bg-[#141b2c]/60 transition-colors group cursor-pointer"
+                        className="hover:bg-slate-50/80 dark:hover:bg-[#252529] transition-colors group cursor-pointer"
                         onClick={() => openTaskDetail(task)}
                       >
                         <td className="py-3.5 px-4 text-slate-500 dark:text-slate-400 font-mono text-xs">
@@ -983,13 +993,13 @@ export default function Tasks() {
                         >
                           {task.assignee ? (
                             <div className="flex items-center -space-x-1.5" title={task.assignee.name}>
-                              <div className="w-6 h-6 rounded-full bg-purple-600 text-white font-bold text-[10px] flex items-center justify-center ring-2 ring-white dark:ring-[#0e131f] shadow-xs shrink-0">
+                              <div className="w-6 h-6 rounded-full bg-purple-600 text-white font-bold text-[10px] flex items-center justify-center ring-2 ring-white dark:ring-[#18181B] shadow-xs shrink-0">
                                 {initial}
                               </div>
                               <img
                                 src={resolveAvatar(task.assignee.profilePhoto, task.assignee.name, (task.assignee as any).gender)}
                                 alt={task.assignee.name}
-                                className="w-6 h-6 rounded-full object-cover ring-2 ring-white dark:ring-[#0e131f] shadow-xs shrink-0"
+                                className="w-6 h-6 rounded-full object-cover ring-2 ring-white dark:ring-[#18181B] shadow-xs shrink-0"
                               />
                             </div>
                           ) : (
@@ -1048,7 +1058,7 @@ export default function Tasks() {
                               {/* Interactive Luxury Dropdown Menu */}
                               {activeMenuTaskId === task.id && (
                                 <div
-                                  className={`absolute right-0 ${openUpwards ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} w-52 bg-white dark:bg-[#0b0f19] backdrop-blur-2xl border border-slate-200 dark:border-blue-500/30 rounded-xl shadow-2xl z-[100] py-1.5 text-left divide-y divide-slate-100 dark:divide-slate-800/60 animate-in fade-in zoom-in-95 duration-100`}
+                                  className={`absolute right-0 ${openUpwards ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} w-52 bg-white dark:bg-[#18181B] backdrop-blur-2xl border border-slate-200 dark:border-blue-500/30 rounded-xl shadow-2xl z-[100] py-1.5 text-left divide-y divide-slate-100 dark:divide-[#29292D] animate-in fade-in zoom-in-95 duration-100`}
                                   onClick={(e) => e.stopPropagation()}
                                 >
                                   <div className="py-1">
@@ -1115,17 +1125,19 @@ export default function Tasks() {
       {/* Quick Team Member Re-assignment Modal Popover */}
       {assigningTaskId !== null && createPortal(
         <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4 touch-none overscroll-contain select-none">
-          <div className="w-full max-w-sm max-h-[88vh] overflow-y-auto p-5 border rounded-3xl border-slate-200 dark:border-slate-800 shadow-2xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white space-y-4 modal-dialog-contain overscroll-contain">
-            <div className="flex items-center justify-between border-b border-slate-200/50 dark:border-white/10 pb-3">
+          <div className="w-full max-w-sm max-h-[88vh] overflow-y-auto p-5 rounded-3xl glass-modal text-[var(--text-primary)] space-y-4 modal-dialog-contain overscroll-contain">
+            <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-3">
               <div className="flex items-center gap-2">
-                <UserPlus className="w-5 h-5 text-blue-500" />
+                <UserPlus className="w-5 h-5 text-[var(--accent-primary)]" />
                 <h3 className="text-sm font-black tracking-tight">Assign Task to Teammate</h3>
               </div>
               <button
+                type="button"
                 onClick={() => setAssigningTaskId(null)}
-                className="p-1 text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-lg cursor-pointer"
+                aria-label="Close modal"
+                className="min-w-[44px] min-h-[44px] sm:min-w-8 sm:min-h-8 flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] rounded-lg cursor-pointer transition-colors"
               >
-                ✕
+                <X className="w-4 h-4" />
               </button>
             </div>
 
@@ -1135,10 +1147,11 @@ export default function Tasks() {
 
             <div className="max-h-60 overflow-y-auto space-y-1.5 pr-1">
               <button
+                type="button"
                 onClick={() => handleReassignTask(assigningTaskId, null)}
-                className="w-full flex items-center justify-between p-2.5 rounded-2xl border border-dashed border-amber-500/40 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 text-xs font-black transition-all cursor-pointer"
+                className="w-full flex items-center justify-between p-2.5 rounded-lg border border-dashed border-[var(--status-warning)]/40 text-[var(--status-warning)] hover:bg-[var(--status-warning-bg)] text-xs font-semibold transition-colors cursor-pointer"
               >
-                <span>⚠️ Mark as Unassigned</span>
+                <span>Mark as Unassigned</span>
               </button>
 
               {teamMembers.map((member) => (

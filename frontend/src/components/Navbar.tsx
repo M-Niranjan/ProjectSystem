@@ -435,12 +435,12 @@ export default function Navbar() {
     <header className={`fixed top-0 right-0 left-0 z-20 h-14 glass-navbar flex flex-nowrap items-center justify-between gap-2 sm:gap-4 px-2.5 sm:px-4 print:hidden ${sidebarExpanded ? 'lg:pl-[286px]' : 'lg:pl-[92px]'} pl-2.5 sm:pl-4 transition-all duration-200 ease-in-out`}>
       {/* Left: Navigation Drawer Trigger & Active Organization Switcher */}
       <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-shrink-0">
-        <button
-          onClick={toggleSidebar}
-          className="lg:hidden w-9 h-9 flex items-center justify-center rounded-xl bg-slate-100/90 dark:bg-white/[0.07] hover:bg-slate-200/80 dark:hover:bg-white/[0.12] text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-white/[0.09] active:scale-95 transition-all shadow-xs cursor-pointer flex-shrink-0"
-          title="Toggle Navigation Menu"
-          aria-label="Toggle Navigation Menu"
-        >
+            <button
+              onClick={toggleSidebar}
+              className="lg:hidden w-10 h-10 flex items-center justify-center rounded-xl bg-[var(--bg-secondary)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] border border-[var(--border-color)] active:scale-95 transition-all cursor-pointer flex-shrink-0"
+              title="Toggle Navigation Menu"
+              aria-label="Toggle Navigation Menu"
+            >
           <Menu className="w-4.5 h-4.5 stroke-[2.2]" />
         </button>
 
@@ -450,36 +450,35 @@ export default function Navbar() {
             <button
               ref={orgButtonRef}
               onClick={() => setShowOrgDropdown(!showOrgDropdown)}
-              className="h-9 px-2.5 sm:px-3 flex items-center gap-2 rounded-full bg-slate-100/90 dark:bg-white/[0.06] border border-slate-200/90 dark:border-white/[0.09] hover:border-indigo-500/40 dark:hover:border-indigo-400/40 text-slate-800 dark:text-slate-200 text-xs font-semibold transition-all cursor-pointer shadow-xs max-w-[150px] xs:max-w-[200px] sm:max-w-[240px] lg:max-w-[340px]"
+              className="h-9 px-2.5 sm:px-3 flex items-center gap-2 rounded-full bg-[var(--bg-secondary)] border border-[var(--border-color)] hover:border-[var(--border-glass-highlight)] text-[var(--text-primary)] text-xs font-semibold transition-all cursor-pointer max-w-[150px] xs:max-w-[200px] sm:max-w-[240px] lg:max-w-[340px]"
               title={`Organization: ${activeOrganization.organizationName} (Workspace: ${activeOrganization.organizationCode || activeOrganization.organizationId})`}
             >
-              <div className="w-5.5 h-5.5 rounded-full bg-indigo-500/15 dark:bg-indigo-500/25 border border-indigo-500/30 text-indigo-600 dark:text-indigo-400 flex items-center justify-center flex-shrink-0 shadow-xs">
+              <div className="w-5.5 h-5.5 rounded-full bg-[var(--accent-light)] border border-[var(--accent-primary)]/25 text-[var(--accent-primary)] flex items-center justify-center flex-shrink-0">
                 <Building2 className="w-3.5 h-3.5 stroke-[2.2]" />
               </div>
               <span className="truncate text-xs font-semibold tracking-tight">{activeOrganization.organizationName}</span>
-              {/* Subtle Live Sync Pulse Beacon */}
-              <span className="w-2 h-2 rounded-full bg-emerald-500 ring-4 ring-emerald-500/20 animate-pulse flex-shrink-0" title="Live Auto-Sync Active" />
-              <span className="hidden lg:inline-flex items-center font-mono text-[10px] uppercase font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 px-1.5 py-0.5 rounded border border-indigo-500/20 flex-shrink-0">
+              <span className="w-2 h-2 rounded-full bg-[var(--status-success)] animate-pulse flex-shrink-0" title="Live Auto-Sync Active" />
+              <span className="hidden lg:inline-flex items-center font-mono text-[10px] uppercase font-bold text-[var(--accent-primary)] bg-[var(--accent-light)] px-1.5 py-0.5 rounded border border-[var(--accent-primary)]/20 flex-shrink-0">
                 Workspace: {activeOrganization.organizationCode || activeOrganization.organizationId}
               </span>
               {orgMemberships && orgMemberships.length > 1 && (
-                <ChevronDown className={`w-3 h-3 text-slate-400 flex-shrink-0 transition-transform ${showOrgDropdown ? 'rotate-180 text-indigo-500' : ''}`} />
+                <ChevronDown className={`w-3 h-3 text-[var(--text-muted)] flex-shrink-0 transition-transform ${showOrgDropdown ? 'rotate-180 text-[var(--accent-primary)]' : ''}`} />
               )}
             </button>
 
             {showOrgDropdown && (
               <div
                 ref={orgDropdownRef}
-                className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-72 max-w-[calc(100vw-1.5rem)] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-2.5 shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-150"
+                className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-72 max-w-[calc(100vw-1.5rem)] glass-dropdown rounded-2xl p-2.5 z-50 animate-in fade-in zoom-in-95 duration-150"
               >
-                <div className="px-3 py-2 border-b border-zinc-100 dark:border-zinc-800/80 mb-1.5">
-                  <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Current Workspace</p>
-                  <p className="text-xs font-bold text-slate-900 dark:text-white truncate mt-0.5">{activeOrganization.organizationName}</p>
-                  <p className="text-[11px] font-mono text-blue-600 dark:text-blue-400 mt-0.5">Workspace: {activeOrganization.organizationCode || activeOrganization.organizationId}</p>
+                <div className="px-3 py-2 border-b border-[var(--border-color)] mb-1.5">
+                  <p className="text-[10px] font-black uppercase tracking-wider text-[var(--text-muted)]">Current Workspace</p>
+                  <p className="text-xs font-bold text-[var(--text-primary)] truncate mt-0.5">{activeOrganization.organizationName}</p>
+                  <p className="text-[11px] font-mono text-[var(--accent-primary)] mt-0.5">Workspace: {activeOrganization.organizationCode || activeOrganization.organizationId}</p>
                 </div>
 
                 <div className="px-3 py-1">
-                  <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Switch Workspace</p>
+                  <p className="text-[10px] font-black uppercase tracking-wider text-[var(--text-muted)]">Switch Workspace</p>
                 </div>
 
                 <div className="max-h-56 overflow-y-auto space-y-1">
@@ -496,32 +495,32 @@ export default function Navbar() {
                         }}
                         className={`w-full text-left px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${
                           isActive
-                            ? 'bg-blue-500/15 border border-blue-500/30 text-blue-600 dark:text-blue-300 font-bold'
-                            : 'hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
+                            ? 'bg-[var(--bg-active-nav)] border border-[var(--accent-primary)]/30 text-[var(--accent-primary)] font-bold'
+                            : 'hover:bg-[var(--bg-hover)] text-[var(--text-primary)]'
                         }`}
                       >
                         <div className="min-w-0 pr-2">
                           <p className="font-bold truncate">{org.organizationName}</p>
                           <div className="flex items-center gap-1.5 mt-0.5">
-                            <span className="font-mono text-[9px] uppercase px-1 py-0.2 rounded bg-slate-200 dark:bg-white/10 text-slate-600 dark:text-slate-400">
+                            <span className="font-mono text-[9px] uppercase px-1 py-0.2 rounded bg-[var(--bg-secondary)] border border-[var(--border-color)] text-[var(--text-secondary)]">
                               {org.organizationCode || org.organizationId}
                             </span>
-                            <span className="text-[10px] text-slate-400 uppercase tracking-wider">{org.role}</span>
+                            <span className="text-[10px] text-[var(--text-muted)] uppercase tracking-wider">{org.role}</span>
                           </div>
                         </div>
-                        {isActive && <Check className="w-3.5 h-3.5 text-blue-500 flex-shrink-0" />}
+                        {isActive && <Check className="w-3.5 h-3.5 text-[var(--accent-primary)] flex-shrink-0" />}
                       </button>
                     );
                   })}
                 </div>
 
-                <div className="mt-1.5 pt-1.5 border-t border-zinc-100 dark:border-zinc-800/80">
+                <div className="mt-1.5 pt-1.5 border-t border-[var(--border-color)]">
                   <button
                     onClick={() => {
                       setShowOrgDropdown(false);
                       useAuthStore.setState({ activeOrganizationId: null });
                     }}
-                    className="w-full text-left px-3 py-1.5 rounded-lg text-xs font-bold text-blue-600 dark:text-blue-400 hover:bg-blue-500/10 transition-colors cursor-pointer flex items-center justify-between"
+                    className="w-full text-left px-3 py-1.5 rounded-lg text-xs font-bold text-[var(--accent-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer flex items-center justify-between"
                   >
                     <span>All Workspaces</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -537,14 +536,14 @@ export default function Navbar() {
       <div className="hidden sm:flex lg:hidden items-center gap-1.5 flex-shrink-0">
         <button
           onClick={triggerSearchPalette}
-          className="w-9 h-9 flex items-center justify-center rounded-full bg-slate-100/90 dark:bg-white/[0.06] border border-slate-200/80 dark:border-white/[0.09] hover:bg-slate-200/70 dark:hover:bg-white/[0.12] text-slate-600 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 active:scale-95 transition-all cursor-pointer flex-shrink-0 shadow-xs"
+          className="w-9 h-9 flex items-center justify-center rounded-full bg-[var(--bg-secondary)] border border-[var(--border-color)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--accent-primary)] active:scale-95 transition-all cursor-pointer flex-shrink-0"
           title="Search Workspace (3SK)"
         >
           <Search className="w-3.5 h-3.5" />
         </button>
         <button
           onClick={() => setVoiceOverlay(true)}
-          className="w-9 h-9 flex items-center justify-center rounded-full bg-slate-100/90 dark:bg-white/[0.06] border border-slate-200/80 dark:border-white/[0.09] hover:bg-slate-200/70 dark:hover:bg-white/[0.12] text-slate-600 dark:text-slate-400 hover:text-cyan-600 dark:hover:text-cyan-400 active:scale-95 transition-all cursor-pointer flex-shrink-0 shadow-xs"
+          className="w-9 h-9 flex items-center justify-center rounded-full bg-[var(--bg-secondary)] border border-[var(--border-color)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--accent-primary)] active:scale-95 transition-all cursor-pointer flex-shrink-0"
           title="Voice command palette"
         >
           <Mic className="w-3.5 h-3.5" />
@@ -555,20 +554,20 @@ export default function Navbar() {
       <div className="hidden lg:flex items-center gap-2 flex-1 max-w-sm xl:max-w-md min-w-0 mx-3">
         <div 
           onClick={triggerSearchPalette}
-          className="w-full h-9 items-center justify-between gap-2 px-3.5 bg-slate-100/80 dark:bg-white/[0.05] border border-slate-200/80 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/20 rounded-full text-slate-600 dark:text-slate-400 text-xs cursor-pointer transition-all select-none shadow-xs flex"
+          className="w-full h-9 items-center justify-between gap-2 px-3.5 bg-[var(--bg-secondary)] border border-[var(--border-color)] hover:border-[var(--border-glass-highlight)] hover:bg-[var(--bg-hover)] rounded-full text-[var(--text-secondary)] text-xs cursor-pointer transition-all select-none flex"
         >
           <div className="flex items-center gap-2 truncate">
-            <Search className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 flex-shrink-0" />
-            <span className="truncate text-xs text-slate-600 dark:text-slate-400 font-normal">Search workspace...</span>
+            <Search className="w-3.5 h-3.5 text-[var(--text-muted)] flex-shrink-0" />
+            <span className="truncate text-xs text-[var(--text-secondary)] font-normal">Search workspace...</span>
           </div>
-          <kbd className="hidden xl:inline-block px-2 py-0.5 text-[10px] bg-slate-200/80 dark:bg-white/10 text-slate-600 dark:text-slate-300 rounded-full font-mono border border-slate-300/60 dark:border-white/10">
+          <kbd className="hidden xl:inline-block px-2 py-0.5 text-[10px] bg-[var(--bg-card)] text-[var(--text-secondary)] rounded-full font-mono border border-[var(--border-color)]">
             3SK
           </kbd>
         </div>
 
         <button
           onClick={() => setVoiceOverlay(true)}
-          className="w-9 h-9 items-center justify-center rounded-full bg-slate-100/90 dark:bg-white/[0.06] border border-slate-200/80 dark:border-white/[0.09] hover:bg-slate-200/70 dark:hover:bg-white/[0.12] text-slate-600 dark:text-slate-400 hover:text-cyan-600 dark:hover:text-cyan-400 active:scale-95 transition-all cursor-pointer flex-shrink-0 flex shadow-xs"
+          className="w-9 h-9 items-center justify-center rounded-full bg-[var(--bg-secondary)] border border-[var(--border-color)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--accent-primary)] active:scale-95 transition-all cursor-pointer flex-shrink-0 flex"
           title="Voice command palette"
         >
           <Mic className="w-3.5 h-3.5" />
@@ -582,7 +581,7 @@ export default function Navbar() {
             <button
               ref={quickCreateButtonRef}
               onClick={() => setShowQuickCreate(!showQuickCreate)}
-              className="h-9 px-3.5 flex items-center justify-center gap-1.5 bg-teal-500/15 hover:bg-teal-500/25 text-teal-700 dark:text-teal-300 border border-teal-500/30 dark:border-teal-500/40 hover:border-teal-400 rounded-full font-semibold text-xs shadow-xs active:scale-95 transition-all cursor-pointer flex-shrink-0"
+              className="h-9 px-3.5 flex items-center justify-center gap-1.5 bg-[var(--bg-active-nav)] hover:bg-[var(--accent-primary)] text-[var(--accent-primary)] hover:text-white border border-[var(--accent-primary)]/30 rounded-full font-semibold text-xs active:scale-95 transition-all cursor-pointer flex-shrink-0"
               title="Create new project or task"
             >
               <Plus className="w-3.5 h-3.5 flex-shrink-0" />
@@ -592,24 +591,24 @@ export default function Navbar() {
             {showQuickCreate && (
               <div 
                 ref={quickCreateRef}
-                className="absolute right-0 mt-2 w-48 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg py-1 shadow-lg z-50"
+                className="absolute right-0 mt-2 w-48 glass-dropdown rounded-xl py-1 z-50 animate-in fade-in zoom-in-95 duration-150"
               >
                 <button
                   onClick={() => triggerQuickAction('project')}
-                  className="w-full text-left px-3 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs text-zinc-800 dark:text-zinc-200 transition-colors cursor-pointer flex items-center gap-2"
+                  className="w-full text-left px-3 py-1.5 hover:bg-[var(--bg-hover)] text-xs text-[var(--text-primary)] transition-colors cursor-pointer flex items-center gap-2"
                 >
                   Create Project
                 </button>
                 <button
                   onClick={() => triggerQuickAction('task')}
-                  className="w-full text-left px-3 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs text-zinc-800 dark:text-zinc-200 transition-colors cursor-pointer flex items-center gap-2"
+                  className="w-full text-left px-3 py-1.5 hover:bg-[var(--bg-hover)] text-xs text-[var(--text-primary)] transition-colors cursor-pointer flex items-center gap-2"
                 >
                   Create Task
                 </button>
-                <div className="border-t border-zinc-200 dark:border-zinc-800 my-1"></div>
+                <div className="border-t border-[var(--border-color)] my-1"></div>
                 <button
                   onClick={() => setPomodoroTimer(true)}
-                  className="w-full text-left px-3 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-medium text-indigo-600 dark:text-indigo-400 transition-colors cursor-pointer flex items-center gap-2"
+                  className="w-full text-left px-3 py-1.5 hover:bg-[var(--bg-hover)] text-xs font-medium text-[var(--accent-primary)] transition-colors cursor-pointer flex items-center gap-2"
                 >
                   Focus Timer
                 </button>
@@ -623,17 +622,17 @@ export default function Navbar() {
           <LiveRefreshControl />
         </div>
 
-        {/* Apple iOS Theme Toggle (Visible on Mobile & Desktop) */}
+        {/* Theme Toggle (Visible on Mobile & Desktop) */}
         <button
           onClick={toggleTheme}
-          className="w-9 h-9 flex items-center justify-center rounded-full bg-slate-100/90 dark:bg-white/[0.07] border border-slate-200/80 dark:border-white/[0.09] hover:bg-slate-200/70 dark:hover:bg-white/[0.12] text-slate-700 dark:text-slate-200 active:scale-95 transition-all shadow-xs cursor-pointer flex-shrink-0"
-          title={darkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
+          className="w-9 h-9 flex items-center justify-center rounded-full bg-[var(--bg-secondary)] border border-[var(--border-color)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] active:scale-95 transition-all cursor-pointer flex-shrink-0"
+          title={darkMode ? "Switch to Pearl Platinum (Light)" : "Switch to Obsidian Black (Dark)"}
           aria-label="Toggle Theme"
         >
           {darkMode ? (
-            <Sun className="w-4.5 h-4.5 text-amber-400 animate-in spin-in-180 duration-200" />
+            <Sun className="w-4.5 h-4.5 text-[var(--status-warning)]" />
           ) : (
-            <Moon className="w-4.5 h-4.5 text-indigo-600 animate-in spin-in-180 duration-200" />
+            <Moon className="w-4.5 h-4.5 text-[var(--accent-primary)]" />
           )}
         </button>
 
@@ -642,7 +641,7 @@ export default function Navbar() {
           <button
             ref={languagesButtonRef}
             onClick={() => setShowLanguages(!showLanguages)}
-            className="w-9 h-9 flex items-center justify-center rounded-full bg-slate-100/90 dark:bg-white/[0.06] border border-slate-200/80 dark:border-white/[0.09] hover:bg-slate-200/70 dark:hover:bg-white/[0.12] text-slate-700 dark:text-slate-300 active:scale-95 transition-all cursor-pointer font-medium text-xs flex-shrink-0 shadow-xs"
+            className="w-9 h-9 flex items-center justify-center rounded-full bg-[var(--bg-secondary)] border border-[var(--border-color)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] active:scale-95 transition-all cursor-pointer font-medium text-xs flex-shrink-0"
             title="Language"
           >
             <Globe className="w-4 h-4" />
@@ -650,7 +649,7 @@ export default function Navbar() {
           {showLanguages && (
             <div 
               ref={languagesRef}
-              className="absolute right-0 mt-2 w-28 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg py-1 shadow-lg z-50"
+              className="absolute right-0 mt-2 w-28 glass-dropdown rounded-xl py-1 z-50 animate-in fade-in zoom-in-95 duration-150"
             >
               {languages.map((lang) => (
                 <button
@@ -659,10 +658,10 @@ export default function Navbar() {
                     setLanguage(lang);
                     setShowLanguages(false);
                   }}
-                  className="w-full text-left px-3 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-800 dark:text-zinc-200 transition-colors cursor-pointer flex items-center justify-between"
+                  className="w-full text-left px-3 py-1.5 hover:bg-[var(--bg-hover)] text-xs font-medium text-[var(--text-primary)] transition-colors cursor-pointer flex items-center justify-between"
                 >
                   {lang}
-                  {activeLanguage === lang && <Check className="w-3.5 h-3.5 text-indigo-600" />}
+                  {activeLanguage === lang && <Check className="w-3.5 h-3.5 text-[var(--accent-primary)]" />}
                 </button>
               ))}
             </div>
@@ -676,10 +675,10 @@ export default function Navbar() {
               setView('communication');
               navigate('/messages');
             }}
-            className={`relative w-9 h-9 flex items-center justify-center rounded-full transition-all active:scale-95 cursor-pointer flex-shrink-0 shadow-xs ${
+            className={`relative w-9 h-9 flex items-center justify-center rounded-full transition-all active:scale-95 cursor-pointer flex-shrink-0 ${
               location.pathname === '/messages'
-                ? 'bg-blue-500/20 border border-blue-500/50 text-blue-600 dark:text-blue-400 ring-2 ring-blue-500/20'
-                : 'bg-slate-100/90 dark:bg-white/[0.07] border border-slate-200/80 dark:border-white/[0.09] hover:bg-slate-200/70 dark:hover:bg-white/[0.12] text-slate-700 dark:text-slate-200'
+                ? 'bg-[var(--bg-active-nav)] border border-[var(--accent-primary)]/40 text-[var(--accent-primary)]'
+                : 'bg-[var(--bg-secondary)] border border-[var(--border-color)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
             title={totalChatUnreads > 0 ? `Chat (${totalChatUnreads} unread messages)` : "Open Chat"}
             aria-label="Open Chat"
@@ -696,16 +695,17 @@ export default function Navbar() {
           <button
             ref={notificationButtonRef}
             onClick={() => setShowNotifications(!showNotifications)}
-            className={`relative w-9 h-9 flex items-center justify-center rounded-full transition-all active:scale-95 cursor-pointer flex-shrink-0 shadow-xs ${
+            className={`relative w-9 h-9 flex items-center justify-center rounded-full transition-all active:scale-95 cursor-pointer flex-shrink-0 ${
               showNotifications
-                ? 'bg-blue-500/20 border border-blue-500/50 text-blue-600 dark:text-blue-400 ring-2 ring-blue-500/20'
-                : 'bg-slate-100/90 dark:bg-white/[0.07] border border-slate-200/80 dark:border-white/[0.09] hover:bg-slate-200/70 dark:hover:bg-white/[0.12] text-slate-700 dark:text-slate-200'
+                ? 'bg-[var(--bg-active-nav)] border border-[var(--accent-primary)]/40 text-[var(--accent-primary)]'
+                : 'bg-[var(--bg-secondary)] border border-[var(--border-color)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
             title="Notifications Center"
+            aria-label="Notifications Center"
           >
             <Bell className="w-4 h-4" />
             {totalNavbarBadge > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 bg-gradient-to-r from-rose-500 to-red-600 text-white rounded-full text-[9px] font-bold flex items-center justify-center ring-2 ring-white dark:ring-[#07080c] shadow-xs animate-in fade-in zoom-in-75">
+              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 bg-[var(--status-error)] text-white rounded-full text-[9px] font-bold flex items-center justify-center ring-2 ring-[var(--bg-header)] animate-in fade-in zoom-in-75">
                 {totalNavbarBadge > 99 ? '99+' : totalNavbarBadge}
               </span>
             )}
@@ -714,14 +714,14 @@ export default function Navbar() {
           {showNotifications && (
             <div 
               ref={notificationsRef}
-              className="fixed sm:absolute top-14 sm:top-full left-2 right-2 sm:left-auto sm:right-0 mt-1.5 sm:mt-2 w-auto sm:w-[380px] max-w-[420px] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-2xl z-50 overflow-hidden rounded-2xl animate-in fade-in zoom-in-95 duration-150"
+              className="fixed sm:absolute top-14 sm:top-full left-2 right-2 sm:left-auto sm:right-0 mt-1.5 sm:mt-2 w-auto sm:w-[380px] max-w-[420px] glass-dropdown z-50 overflow-hidden rounded-2xl animate-in fade-in zoom-in-95 duration-150"
             >
               {/* Header */}
-              <div className="px-3.5 py-2.5 bg-zinc-50 dark:bg-zinc-900/90 border-b border-zinc-200 dark:border-zinc-800/80 flex items-center justify-between gap-2">
+              <div className="px-3.5 py-2.5 bg-[var(--bg-secondary)] border-b border-[var(--border-color)] flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100">Notifications</span>
+                  <span className="text-xs font-bold text-[var(--text-primary)]">Notifications</span>
                   {unreadCount > 0 && (
-                    <span className="px-1.5 py-0.5 text-[10px] font-bold bg-blue-500/15 text-blue-600 dark:text-blue-400 rounded-full">
+                    <span className="px-1.5 py-0.5 text-[10px] font-bold bg-[var(--accent-light)] text-[var(--accent-primary)] rounded-full">
                       {unreadCount} unread
                     </span>
                   )}
@@ -737,7 +737,7 @@ export default function Navbar() {
                         showToast("Notification permission requested.", "info");
                       }
                     }}
-                    className="text-[10px] font-semibold px-2 py-0.8 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 rounded-md cursor-pointer transition-colors"
+                    className="text-[10px] font-semibold px-2 py-0.8 bg-[var(--accent-light)] hover:opacity-85 text-[var(--accent-primary)] rounded-md cursor-pointer transition-colors"
                     title="Enable push alerts on mobile & desktop"
                   >
                     Enable Push
@@ -746,7 +746,7 @@ export default function Navbar() {
                   {unreadCount > 0 && (
                     <button 
                       onClick={markAllAsRead}
-                      className="text-[10px] font-semibold px-2 py-0.8 bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 rounded-md cursor-pointer transition-colors flex items-center gap-1"
+                      className="text-[10px] font-semibold px-2 py-0.8 bg-[var(--bg-card)] hover:bg-[var(--bg-hover)] border border-[var(--border-color)] text-[var(--text-secondary)] rounded-md cursor-pointer transition-colors flex items-center gap-1"
                       title="Mark all notifications as read"
                     >
                       <CheckCheck className="w-3 h-3" />
@@ -757,13 +757,13 @@ export default function Navbar() {
               </div>
 
               {/* Filter Tabs */}
-              <div className="flex items-center px-3 py-1.5 border-b border-zinc-100 dark:border-zinc-800/60 bg-zinc-50/50 dark:bg-zinc-950/40 gap-1.5">
+              <div className="flex items-center px-3 py-1.5 border-b border-[var(--border-color)] bg-[var(--bg-secondary)] gap-1.5">
                 <button
                   onClick={() => setNotifFilter('all')}
                   className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
                     notifFilter === 'all'
-                      ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-xs'
-                      : 'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'
+                      ? 'bg-[var(--bg-card)] text-[var(--text-primary)] border border-[var(--border-color)] shadow-2xs'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   All ({notifications.length})
@@ -772,8 +772,8 @@ export default function Navbar() {
                   onClick={() => setNotifFilter('unread')}
                   className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
                     notifFilter === 'unread'
-                      ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-xs'
-                      : 'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'
+                      ? 'bg-[var(--bg-card)] text-[var(--text-primary)] border border-[var(--border-color)] shadow-2xs'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   Unread ({unreadCount})
@@ -781,38 +781,38 @@ export default function Navbar() {
               </div>
 
               {/* Notification List Panel */}
-              <div className="max-h-[380px] overflow-y-auto divide-y divide-zinc-100 dark:divide-zinc-800/80">
+              <div className="max-h-[380px] overflow-y-auto divide-y divide-[var(--border-color)]">
                 {notificationsLoading ? (
                   <div className="p-8 text-center space-y-2">
-                    <RefreshCw className="w-5 h-5 text-blue-500 animate-spin mx-auto" />
-                    <p className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Loading notifications...</p>
+                    <RefreshCw className="w-5 h-5 text-[var(--accent-primary)] animate-spin mx-auto" />
+                    <p className="text-xs text-[var(--text-secondary)] font-medium">Loading notifications...</p>
                   </div>
                 ) : notificationsError ? (
                   <div className="p-6 text-center space-y-2">
-                    <AlertCircle className="w-6 h-6 text-rose-500 mx-auto" />
-                    <p className="text-xs text-zinc-600 dark:text-zinc-300 font-semibold">{notificationsError}</p>
+                    <AlertCircle className="w-6 h-6 text-[var(--status-error)] mx-auto" />
+                    <p className="text-xs text-[var(--text-primary)] font-semibold">{notificationsError}</p>
                     <button
                       onClick={() => fetchNotificationsFallback()}
-                      className="px-3 py-1 text-xs bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-semibold cursor-pointer"
+                      className="px-3 py-1 text-xs bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white rounded-lg font-semibold cursor-pointer"
                     >
                       Retry
                     </button>
                   </div>
                 ) : displayedNotifications.length === 0 ? (
                   <div className="p-8 text-center space-y-2">
-                    <div className="w-10 h-10 rounded-full bg-emerald-500/15 text-emerald-500 flex items-center justify-center mx-auto">
+                    <div className="w-10 h-10 rounded-full bg-[var(--status-success-bg)] text-[var(--status-success)] flex items-center justify-center mx-auto">
                       <Sparkles className="w-5 h-5" />
                     </div>
-                    <p className="text-xs font-bold text-zinc-800 dark:text-zinc-200">You're all caught up!</p>
-                    <p className="text-[11px] text-zinc-400">No new notifications at this time.</p>
+                    <p className="text-xs font-bold text-[var(--text-primary)]">You're all caught up!</p>
+                    <p className="text-[11px] text-[var(--text-muted)]">No new notifications at this time.</p>
                   </div>
                 ) : (
                   <>
                     {/* TODAY SECTION */}
                     {todayList.length > 0 && (
                       <div>
-                        <div className="px-3.5 py-1.5 bg-zinc-100/60 dark:bg-zinc-950/60 sticky top-0 z-10">
-                          <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Today</p>
+                        <div className="px-3.5 py-1.5 bg-[var(--bg-secondary)] sticky top-0 z-10 border-b border-[var(--border-color)]">
+                          <p className="text-[10px] font-black uppercase tracking-wider text-[var(--text-muted)]">Today</p>
                         </div>
                         {todayList.map((n) => renderNotificationCard(n))}
                       </div>
@@ -821,8 +821,8 @@ export default function Navbar() {
                     {/* OLDER SECTION */}
                     {olderList.length > 0 && (
                       <div>
-                        <div className="px-3.5 py-1.5 bg-zinc-100/60 dark:bg-zinc-950/60 sticky top-0 z-10">
-                          <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Older</p>
+                        <div className="px-3.5 py-1.5 bg-[var(--bg-secondary)] sticky top-0 z-10 border-b border-[var(--border-color)]">
+                          <p className="text-[10px] font-black uppercase tracking-wider text-[var(--text-muted)]">Older</p>
                         </div>
                         {olderList.map((n) => renderNotificationCard(n))}
                       </div>
@@ -836,7 +836,7 @@ export default function Navbar() {
 
         {user && (
           <div className="relative flex items-center gap-1.5 sm:gap-2 pl-0.5 sm:pl-1 flex-shrink-0">
-            <div className="h-5 w-px bg-slate-200 dark:bg-white/[0.08] flex-shrink-0" />
+            <div className="h-5 w-px bg-[var(--border-color)] flex-shrink-0" />
             <button
               ref={profileButtonRef}
               onClick={() => {
@@ -846,7 +846,7 @@ export default function Navbar() {
               }}
               className={`w-9 h-9 flex items-center justify-center rounded-full cursor-pointer transition-all flex-shrink-0 relative ${
                 activeView === 'profile'
-                  ? 'ring-2 ring-indigo-500 bg-indigo-500/10'
+                  ? 'ring-2 ring-[var(--accent-primary)] bg-[var(--accent-light)]'
                   : 'hover:opacity-90 active:scale-95'
               }`}
               title="My Profile (About)"
@@ -855,38 +855,38 @@ export default function Navbar() {
               <img
                 src={resolveAvatar(user.profilePhoto, user.name, user.gender)}
                 alt="Avatar"
-                className="w-9 h-9 rounded-full object-cover ring-1.5 ring-slate-200/90 dark:ring-white/20 hover:scale-105 transition-transform shadow-xs"
+                className="w-9 h-9 rounded-full object-cover ring-1.5 ring-[var(--border-color)] hover:scale-105 transition-transform"
               />
-              <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#07080c]" />
+              <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-[var(--status-success)] ring-2 ring-[var(--bg-header)]" />
             </button>
 
             {showProfileDropdown && (
               <div
                 ref={profileDropdownRef}
-                className="absolute right-0 top-11 w-72 max-w-[calc(100vw-1.5rem)] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-2.5 shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-150"
+                className="absolute right-0 top-11 w-72 max-w-[calc(100vw-1.5rem)] glass-dropdown rounded-2xl p-2.5 z-50 animate-in fade-in zoom-in-95 duration-150"
               >
                 {/* User Header */}
-                <div className="px-3 py-2 border-b border-zinc-100 dark:border-zinc-800/80 mb-2 flex items-center gap-2.5">
+                <div className="px-3 py-2 border-b border-[var(--border-color)] mb-2 flex items-center gap-2.5">
                   <img
                     src={resolveAvatar(user.profilePhoto, user.name, user.gender)}
                     alt="Avatar"
-                    className="w-9 h-9 rounded-full object-cover ring-1 ring-slate-200 dark:ring-white/10"
+                    className="w-9 h-9 rounded-full object-cover ring-1 ring-[var(--border-color)]"
                   />
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{user.name}</p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{user.email}</p>
+                    <p className="text-xs font-bold text-[var(--text-primary)] truncate">{user.name}</p>
+                    <p className="text-[11px] text-[var(--text-secondary)] truncate">{user.email}</p>
                   </div>
                 </div>
 
                 {/* Current Workspace Section */}
                 {activeOrganization && (
-                  <div className="px-3 py-2 bg-slate-50 dark:bg-white/[0.03] rounded-xl border border-slate-100 dark:border-white/5 mb-2">
-                    <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Current Workspace</p>
-                    <p className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate mt-0.5 flex items-center gap-1.5">
-                      <Building2 className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                  <div className="px-3 py-2 bg-[var(--bg-secondary)] rounded-xl border border-[var(--border-color)] mb-2">
+                    <p className="text-[10px] font-black uppercase tracking-wider text-[var(--text-muted)]">Current Workspace</p>
+                    <p className="text-xs font-bold text-[var(--text-primary)] truncate mt-0.5 flex items-center gap-1.5">
+                      <Building2 className="w-3.5 h-3.5 text-[var(--accent-primary)] shrink-0" />
                       {activeOrganization.organizationName}
                     </p>
-                    <p className="text-[10px] font-mono text-blue-600 dark:text-blue-400 mt-0.5">
+                    <p className="text-[10px] font-mono text-[var(--accent-primary)] mt-0.5">
                       Workspace: {activeOrganization.organizationCode || activeOrganization.organizationId}
                     </p>
                   </div>
@@ -895,7 +895,7 @@ export default function Navbar() {
                 {/* Switch Workspace Section */}
                 {orgMemberships && orgMemberships.length > 1 && (
                   <div className="mb-2">
-                    <p className="px-3 text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">Switch Workspace</p>
+                    <p className="px-3 text-[10px] font-black uppercase tracking-wider text-[var(--text-muted)] mb-1">Switch Workspace</p>
                     <div className="max-h-40 overflow-y-auto space-y-1">
                       {orgMemberships.map((org) => {
                         const isActive = org.organizationId === activeOrganizationId;
@@ -910,12 +910,12 @@ export default function Navbar() {
                             }}
                             className={`w-full text-left px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${
                               isActive
-                                ? 'bg-blue-500/10 text-blue-600 dark:text-blue-300 font-bold'
-                                : 'hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
+                                ? 'bg-[var(--bg-active-nav)] text-[var(--accent-primary)] font-bold'
+                                : 'hover:bg-[var(--bg-hover)] text-[var(--text-primary)]'
                             }`}
                           >
                             <span className="truncate">{org.organizationName}</span>
-                            <span className="font-mono text-[9px] uppercase px-1 py-0.2 rounded bg-slate-200 dark:bg-white/10 text-slate-500 shrink-0">
+                            <span className="font-mono text-[9px] uppercase px-1 py-0.2 rounded bg-[var(--bg-secondary)] border border-[var(--border-color)] text-[var(--text-muted)] shrink-0">
                               {org.organizationCode || org.organizationId}
                             </span>
                           </button>
@@ -926,15 +926,15 @@ export default function Navbar() {
                 )}
 
                 {/* Links */}
-                <div className="pt-1.5 border-t border-zinc-100 dark:border-zinc-800/80 space-y-1">
+                <div className="pt-1.5 border-t border-[var(--border-color)] space-y-1">
                   <button
                     onClick={() => {
                       setShowProfileDropdown(false);
                       setView('profile');
                     }}
-                    className="w-full text-left px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-zinc-800 flex items-center gap-2 cursor-pointer transition-colors"
+                    className="w-full text-left px-3 py-1.5 rounded-lg text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-hover)] flex items-center gap-2 cursor-pointer transition-colors"
                   >
-                    <UserIcon className="w-3.5 h-3.5 text-slate-400" />
+                    <UserIcon className="w-3.5 h-3.5 text-[var(--text-muted)]" />
                     <span>My Profile</span>
                   </button>
 
@@ -943,9 +943,9 @@ export default function Navbar() {
                       setShowProfileDropdown(false);
                       setSignOutModalOpen(true);
                     }}
-                    className="w-full text-left px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 flex items-center gap-2 cursor-pointer transition-colors"
+                    className="w-full text-left px-3 py-1.5 rounded-lg text-xs font-semibold text-[var(--status-error)] hover:bg-[var(--status-error-bg)] flex items-center gap-2 cursor-pointer transition-colors"
                   >
-                    <LogOut className="w-3.5 h-3.5 text-rose-500" />
+                    <LogOut className="w-3.5 h-3.5 text-[var(--status-error)]" />
                     <span>Sign Out</span>
                   </button>
                 </div>
@@ -957,19 +957,19 @@ export default function Navbar() {
 
       {declineModal.isOpen && declineModal.task && createPortal(
         <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 touch-none overscroll-contain select-none">
-          <div className="w-full max-w-md max-h-[88vh] overflow-y-auto p-5 space-y-4 border rounded-xl border-zinc-200 dark:border-zinc-800 shadow-xl bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 modal-dialog-contain overscroll-contain">
+          <div className="w-full max-w-md max-h-[88vh] overflow-y-auto p-5 space-y-4 border rounded-xl border-[var(--border-color)] shadow-[var(--shadow-elevated)] bg-[var(--bg-elevated)] text-[var(--text-primary)] modal-dialog-contain overscroll-contain">
             <div className="space-y-1">
               <h2 className="text-sm font-bold flex items-center gap-2">
                 Decline Task Assignment
               </h2>
-              <p className="text-xs text-zinc-500">
-                Task: <strong className="text-zinc-800 dark:text-zinc-200">"{declineModal.task.title}"</strong>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Task: <strong className="text-[var(--text-primary)]">"{declineModal.task.title}"</strong>
               </p>
             </div>
 
             <div className="space-y-3">
               <div className="space-y-1.5">
-                <label className="text-[11px] font-medium text-zinc-500">
+                <label className="text-[11px] font-medium text-[var(--text-secondary)]">
                   Decline Reason:
                 </label>
                 <textarea
@@ -977,24 +977,24 @@ export default function Navbar() {
                   value={declineReasonText}
                   onChange={(e) => setDeclineReasonText(e.target.value)}
                   placeholder="Provide details of why you cannot accept this task assignment..."
-                  className="w-full px-3 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg text-zinc-800 dark:text-zinc-100 text-xs resize-none"
+                  className="w-full px-3 py-2 bg-[var(--bg-input)] border border-[var(--border-color)] rounded-lg text-[var(--text-primary)] text-xs resize-none"
                 />
               </div>
               
               <div className="flex justify-between items-center pt-1">
                 <button
                   onClick={() => setDeclineModal({ isOpen: false, notification: null, task: null })}
-                  className="px-3 py-1.5 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-lg text-xs font-medium cursor-pointer"
+                  className="px-3 py-1.5 bg-[var(--bg-secondary)] hover:bg-[var(--bg-hover)] border border-[var(--border-color)] text-[var(--text-primary)] rounded-lg text-xs font-medium cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   disabled={!declineReasonText.trim()}
                   onClick={confirmDeclineFromNotification}
-                  className={`px-3 py-1.5 text-white rounded-lg text-xs font-medium ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium ${
                     declineReasonText.trim()
-                      ? 'bg-rose-600 hover:bg-rose-500 cursor-pointer'
-                      : 'bg-zinc-300 dark:bg-zinc-800 text-zinc-500 cursor-not-allowed'
+                      ? 'bg-[var(--status-error)] text-white hover:opacity-90 cursor-pointer'
+                      : 'bg-[var(--bg-secondary)] text-[var(--text-muted)] cursor-not-allowed'
                   }`}
                 >
                   Decline Task
@@ -1016,53 +1016,49 @@ export default function Navbar() {
         onClick={() => handleNotificationItemClick(n)}
         className={`p-3 transition-colors cursor-pointer flex items-start gap-3 group relative ${
           isUnread 
-            ? 'bg-blue-50/40 dark:bg-blue-950/20 hover:bg-blue-50/70 dark:hover:bg-blue-950/35' 
-            : 'hover:bg-zinc-50 dark:hover:bg-zinc-800/40'
+            ? 'bg-[var(--bg-active-nav)]/45 hover:bg-[var(--bg-active-nav)]/75' 
+            : 'hover:bg-[var(--bg-hover)]'
         }`}
       >
-        {/* Unread Status Pill */}
         {isUnread && (
-          <span className="absolute left-1 top-4 w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0" />
+          <span className="absolute left-1 top-4 w-1.5 h-1.5 rounded-full bg-[var(--accent-primary)] shrink-0" />
         )}
 
-        {/* Icon */}
         {renderNotificationIcon(n.type, n.priority)}
 
-        {/* Content */}
         <div className="flex-1 min-w-0 pr-1">
           <div className="flex items-center justify-between gap-1">
-            <p className={`text-xs truncate ${isUnread ? 'font-bold text-zinc-900 dark:text-white' : 'font-medium text-zinc-700 dark:text-zinc-300'}`}>
+            <p className={`text-xs truncate ${isUnread ? 'font-bold text-[var(--text-primary)]' : 'font-medium text-[var(--text-secondary)]'}`}>
               {n.title}
             </p>
-            <span className="text-[10px] text-zinc-400 shrink-0 font-medium">
+            <span className="text-[10px] text-[var(--text-muted)] shrink-0 font-medium">
               {formatRelativeTime(n.createdAt)}
             </span>
           </div>
 
-          <p className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-0.5 line-clamp-2 leading-relaxed">
+          <p className="text-[11px] text-[var(--text-secondary)] mt-0.5 line-clamp-2 leading-relaxed">
             {n.message}
           </p>
 
           {n.senderName && (
-            <p className="text-[10px] text-zinc-400 mt-1 flex items-center gap-1 font-mono">
+            <p className="text-[10px] text-[var(--text-muted)] mt-1 flex items-center gap-1 font-mono">
               <span>from {n.senderName}</span>
             </p>
           )}
 
-          {/* Quick Actions for Task Assigned */}
           {n.type === 'TASK_ASSIGNED' && (
             <div className="flex items-center gap-1.5 mt-2" onClick={(e) => e.stopPropagation()}>
               <button
                 onClick={(e) => handleNotificationAction(n, 'accept', e)}
                 disabled={processingIds.has(n.id)}
-                className="px-2.5 py-1 rounded-md text-[10px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer shadow-xs transition-colors"
+                className="px-2.5 py-1 rounded-md text-[10px] font-bold bg-[var(--status-success)] text-white cursor-pointer hover:opacity-90 transition-opacity"
               >
                 Accept
               </button>
               <button
                 onClick={(e) => handleNotificationAction(n, 'decline', e)}
                 disabled={processingIds.has(n.id)}
-                className="px-2.5 py-1 rounded-md text-[10px] font-bold bg-rose-600 hover:bg-rose-500 text-white cursor-pointer shadow-xs transition-colors"
+                className="px-2.5 py-1 rounded-md text-[10px] font-bold bg-[var(--status-error)] text-white cursor-pointer hover:opacity-90 transition-opacity"
               >
                 Decline
               </button>
@@ -1070,18 +1066,17 @@ export default function Navbar() {
           )}
         </div>
 
-        {/* Action Controls */}
         <div className="flex flex-col items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" onClick={(e) => e.stopPropagation()}>
           <button
             onClick={() => isUnread ? markAsRead(n.id) : markAsUnread(n.id)}
-            className="p-1 rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-200/50 dark:hover:bg-zinc-800 transition-colors"
+            className="p-1 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
             title={isUnread ? 'Mark as read' : 'Mark as unread'}
           >
             {isUnread ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
           </button>
           <button
             onClick={() => deleteNotification(n.id)}
-            className="p-1 rounded-md text-zinc-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
+            className="p-1 rounded-md text-[var(--text-muted)] hover:text-[var(--status-error)] hover:bg-[var(--status-error-bg)] transition-colors"
             title="Delete notification"
           >
             <Trash2 className="w-3.5 h-3.5" />

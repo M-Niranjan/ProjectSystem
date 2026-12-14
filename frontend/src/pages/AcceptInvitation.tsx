@@ -112,7 +112,7 @@ export default function AcceptInvitation() {
   };
 
   return (
-    <div className="min-h-screen relative flex items-center justify-center p-4 sm:p-6 overflow-y-auto bg-slate-50 dark:bg-[#07090e]">
+    <div className="min-h-screen relative flex items-center justify-center p-4 sm:p-6 overflow-y-auto bg-[var(--bg-main)]">
       {/* Background Architectural Blueprint Grid */}
       <div className="blueprint-grid-overlay" aria-hidden="true" />
 
@@ -122,10 +122,10 @@ export default function AcceptInvitation() {
           type="button"
           onClick={toggleTheme}
           className="p-2 px-3 sm:px-3.5 rounded-2xl glass-panel text-slate-700 dark:text-slate-200 hover:scale-105 transition-all cursor-pointer shadow-lg flex items-center gap-2 text-xs font-bold"
-          title="Toggle Light / Dark Theme"
+          title={darkMode ? 'Switch to Pearl Platinum' : 'Switch to Obsidian Black'}
         >
-          {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-blue-600" />}
-          <span className="hidden xs:inline">{darkMode ? 'Dark' : 'Light'}</span>
+          {darkMode ? <Sun className="w-4 h-4 text-[var(--status-warning)]" /> : <Moon className="w-4 h-4 text-[var(--accent-primary)]" />}
+          <span className="hidden xs:inline">{darkMode ? 'Obsidian' : 'Pearl'}</span>
         </button>
       </div>
 

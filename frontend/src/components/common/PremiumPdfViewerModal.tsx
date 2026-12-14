@@ -513,12 +513,12 @@ export default function PremiumPdfViewerModal({
         exit={{ opacity: 0, scale: 0.96, y: 14 }}
         transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
         onClick={(e) => e.stopPropagation()}
-        className="relative z-10 w-full max-w-5xl h-[92vh] sm:h-[88vh] bg-white dark:bg-[#0e131f] border border-slate-300 dark:border-slate-800 rounded-2xl sm:rounded-3xl shadow-[0_25px_60px_-12px_rgba(0,0,0,0.25)] dark:shadow-2xl overflow-hidden flex flex-col my-auto text-slate-900 dark:text-white ring-1 ring-black/5 dark:ring-white/5"
+        className="relative z-10 w-full max-w-5xl h-[92vh] sm:h-[88vh] bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-2xl sm:rounded-3xl shadow-[var(--shadow-elevated)] overflow-hidden flex flex-col my-auto text-[var(--text-primary)]"
         role="dialog"
         aria-modal="true"
       >
         {/* Header Bar */}
-        <div className="px-4 py-3 sm:px-6 sm:py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0 bg-gradient-to-r from-slate-50 via-white to-slate-50 dark:from-slate-900/90 dark:via-slate-900/90 dark:to-slate-900/90 backdrop-blur-md">
+        <div className="px-4 py-3 sm:px-6 sm:py-3.5 border-b border-[var(--border-color)] flex items-center justify-between gap-3 shrink-0 bg-[var(--bg-header)]">
           {/* File Title & Status */}
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-red-50 dark:bg-red-500/15 border border-red-200 dark:border-red-500/30 flex items-center justify-center text-red-600 dark:text-red-500 shrink-0 shadow-sm">
@@ -606,28 +606,28 @@ export default function PremiumPdfViewerModal({
         </div>
 
         {/* Responsive Controls Toolbar */}
-        <div className="px-3 sm:px-6 py-2 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 shrink-0 bg-slate-50 dark:bg-slate-900/50 text-xs">
+        <div className="px-3 sm:px-6 py-2 border-b border-[var(--border-color)] flex flex-wrap items-center justify-between gap-2 shrink-0 bg-[var(--bg-secondary)] text-xs">
           {/* Page Navigation Controls */}
           <div className="flex items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               disabled={currentPage <= 1 || loading}
               onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-              className="p-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              className="p-1.5 rounded-lg bg-[var(--bg-card)] border border-[var(--border-color)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
               title="Previous Page"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
             </button>
 
-            <span className="font-bold text-slate-700 dark:text-slate-200 text-[11px] whitespace-nowrap px-1">
-              Page <strong className="text-blue-600 dark:text-blue-400">{currentPage}</strong> of {totalPages}
+            <span className="font-bold text-[var(--text-primary)] text-[11px] whitespace-nowrap px-1">
+              Page <strong className="text-[var(--accent-primary)]">{currentPage}</strong> of {totalPages}
             </span>
 
             <button
               type="button"
               disabled={currentPage >= totalPages || loading}
               onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-              className="p-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              className="p-1.5 rounded-lg bg-[var(--bg-card)] border border-[var(--border-color)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
               title="Next Page"
             >
               <ChevronRight className="w-3.5 h-3.5" />
@@ -640,7 +640,7 @@ export default function PremiumPdfViewerModal({
               type="button"
               disabled={scale <= 0.6 || loading}
               onClick={() => setScale(s => Math.max(0.5, parseFloat((s - 0.2).toFixed(2))))}
-              className="p-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              className="p-1.5 rounded-lg bg-[var(--bg-card)] border border-[var(--border-color)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
               title="Zoom Out"
             >
               <ZoomOut className="w-3.5 h-3.5" />
@@ -649,7 +649,7 @@ export default function PremiumPdfViewerModal({
             <button
               type="button"
               onClick={() => setScale(1.0)}
-              className="px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold text-[10px] text-slate-700 dark:text-slate-200 hover:bg-slate-50 cursor-pointer min-w-[48px] text-center"
+              className="px-2 py-1 rounded-lg bg-[var(--bg-card)] border border-[var(--border-color)] font-bold text-[10px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer min-w-[48px] text-center"
               title="Reset Zoom to 100%"
             >
               {Math.round(scale * 100)}%
@@ -659,7 +659,7 @@ export default function PremiumPdfViewerModal({
               type="button"
               disabled={scale >= 2.5 || loading}
               onClick={() => setScale(s => Math.min(2.5, parseFloat((s + 0.2).toFixed(2))))}
-              className="p-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              className="p-1.5 rounded-lg bg-[var(--bg-card)] border border-[var(--border-color)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
               title="Zoom In"
             >
               <ZoomIn className="w-3.5 h-3.5" />
@@ -668,7 +668,7 @@ export default function PremiumPdfViewerModal({
             <button
               type="button"
               onClick={handleFitToWidth}
-              className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold text-[10px] hover:bg-slate-50 cursor-pointer hidden sm:flex items-center gap-1"
+              className="px-2.5 py-1 rounded-lg bg-[var(--bg-card)] border border-[var(--border-color)] text-[var(--text-primary)] font-bold text-[10px] hover:bg-[var(--bg-hover)] cursor-pointer hidden sm:flex items-center gap-1"
               title="Fit Document to Viewport Width"
             >
               <Expand className="w-3 h-3" /> Fit
@@ -677,7 +677,7 @@ export default function PremiumPdfViewerModal({
             <button
               type="button"
               onClick={() => setRotation(r => (r + 90) % 360)}
-              className="p-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 cursor-pointer"
+              className="p-1.5 rounded-lg bg-[var(--bg-card)] border border-[var(--border-color)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
               title="Rotate 90 degrees"
             >
               <RotateCw className="w-3.5 h-3.5" />
@@ -689,8 +689,8 @@ export default function PremiumPdfViewerModal({
               onClick={() => setViewMode(m => m === 'canvas' ? 'native' : 'canvas')}
               className={`px-2.5 py-1 rounded-lg border font-bold text-[10px] transition-all cursor-pointer flex items-center gap-1.5 ${
                 viewMode === 'native'
-                  ? 'bg-blue-600 text-white border-blue-500 shadow-sm'
-                  : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50'
+                  ? 'bg-[var(--accent-primary)] text-white border-[var(--accent-primary)] shadow-2xs'
+                  : 'bg-[var(--bg-card)] border-[var(--border-color)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
               }`}
               title="Toggle between Canvas Render and Native Browser Viewer"
             >
@@ -703,7 +703,7 @@ export default function PremiumPdfViewerModal({
         {/* Document Content Viewport */}
         <div
           ref={containerRef}
-          className="flex-1 overflow-auto bg-gradient-to-b from-slate-100 to-slate-200 dark:from-[#07090e] dark:to-[#0a0d14] p-3 sm:p-6 flex items-start justify-center touch-pan-y overscroll-contain select-auto relative min-h-0"
+          className="flex-1 overflow-auto bg-[var(--bg-main)] p-3 sm:p-6 flex items-start justify-center touch-pan-y overscroll-contain select-auto relative min-h-0"
         >
           {loading ? (
             /* Loading State */
@@ -778,9 +778,9 @@ export default function PremiumPdfViewerModal({
                 animate={{ x: 0, opacity: 1 }}
                 exit={{ x: '100%', opacity: 0 }}
                 transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-                className="absolute top-0 right-0 bottom-0 w-80 max-w-full bg-white dark:bg-[#111726] border-l border-slate-200 dark:border-slate-800 z-30 shadow-2xl flex flex-col p-5 overflow-y-auto"
+                className="absolute top-0 right-0 bottom-0 w-80 max-w-full bg-[var(--bg-elevated)] border-l border-[var(--border-color)] z-30 shadow-[var(--shadow-elevated)] flex flex-col p-5 overflow-y-auto"
               >
-                <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
+                <div className="flex items-center justify-between pb-3 border-b border-[var(--border-color)]">
                   <div className="flex items-center gap-2 font-bold text-sm text-slate-900 dark:text-white">
                     <Info className="w-4 h-4 text-blue-500" />
                     <span>Document Information</span>
@@ -867,7 +867,7 @@ export default function PremiumPdfViewerModal({
         </div>
 
         {/* Footer Info Strip */}
-        <div className="px-4 py-2.5 sm:px-6 sm:py-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400 bg-gradient-to-r from-slate-50 via-white to-slate-50 dark:from-slate-900/90 dark:via-slate-900/90 dark:to-slate-900/90 shrink-0">
+        <div className="px-4 py-2.5 sm:px-6 sm:py-3 border-t border-[var(--border-color)] flex items-center justify-between text-[11px] font-bold text-[var(--text-secondary)] bg-[var(--bg-header)] shrink-0">
           <span className="flex items-center gap-1.5 truncate">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
             <span className="truncate">End-to-End Enterprise PDF Verified</span>

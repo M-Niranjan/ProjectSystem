@@ -368,7 +368,7 @@ export default function MessageComposer({
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={`px-2.5 sm:px-3.5 py-2 sm:py-2.5 border-t border-white/[0.06] shrink-0 bg-[#0b141a]/95 sm:bg-[#111b21]/95 backdrop-blur-md relative transition-all select-none ${
+      className={`px-2.5 sm:px-3.5 py-2 sm:py-2.5 border-t border-[var(--border-color)] shrink-0 bg-[var(--bg-main)] sm:bg-[var(--bg-card)] backdrop-blur-md relative transition-all select-none ${
         isDraggingOver ? 'ring-2 ring-blue-500 bg-blue-500/10' : ''
       }`}
     >
@@ -387,20 +387,20 @@ export default function MessageComposer({
             initial={{ opacity: 0, height: 0, y: 5 }}
             animate={{ opacity: 1, height: 'auto', y: 0 }}
             exit={{ opacity: 0, height: 0, y: 5 }}
-            className="mb-2 px-3 py-1.5 bg-[#1f2c34]/95 backdrop-blur-xl border-l-4 border-l-blue-500 border-y border-r border-white/10 rounded-xl flex items-center justify-between text-xs text-blue-400 font-medium shadow-md"
+            className="mb-2 px-3 py-1.5 bg-[var(--bg-elevated)] backdrop-blur-xl border-l-4 border-l-blue-500 border-y border-r border-[var(--border-color)] rounded-xl flex items-center justify-between text-xs text-blue-400 font-medium shadow-md"
           >
             <div className="flex items-center gap-2 truncate">
               <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 bg-blue-500/20 rounded text-blue-400">
                 Replying to {replyToMessage.sender.name}
               </span>
-              <span className="truncate italic text-[#d1d7db] font-normal">
+              <span className="truncate italic text-[var(--text-secondary)] font-normal">
                 "{replyToMessage.content}"
               </span>
             </div>
             <button
               type="button"
               onClick={onClearReply}
-              className="p-1 hover:bg-white/10 rounded-full cursor-pointer transition-colors text-[#8696a0] hover:text-white"
+              className="p-1 hover:bg-white/10 rounded-full cursor-pointer transition-colors text-[var(--text-muted)] hover:text-[var(--text-primary)]"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -415,20 +415,20 @@ export default function MessageComposer({
             initial={{ opacity: 0, height: 0, y: 5 }}
             animate={{ opacity: 1, height: 'auto', y: 0 }}
             exit={{ opacity: 0, height: 0, y: 5 }}
-            className="mb-2 px-3 py-1.5 bg-[#1f2c34]/95 backdrop-blur-xl border-l-4 border-l-amber-500 border-y border-r border-white/10 rounded-xl flex items-center justify-between text-xs text-amber-400 font-medium shadow-md"
+            className="mb-2 px-3 py-1.5 bg-[var(--bg-elevated)] backdrop-blur-xl border-l-4 border-l-amber-500 border-y border-r border-[var(--border-color)] rounded-xl flex items-center justify-between text-xs text-amber-400 font-medium shadow-md"
           >
             <div className="flex items-center gap-2">
               <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 bg-amber-500/20 rounded">
                 Editing Message
               </span>
-              <span className="text-[11px] text-[#8696a0] font-normal">
+              <span className="text-[11px] text-[var(--text-muted)] font-normal">
                 (Press Esc to cancel)
               </span>
             </div>
             <button
               type="button"
               onClick={onClearEdit}
-              className="p-1 hover:bg-white/10 rounded-full cursor-pointer transition-colors text-[#8696a0] hover:text-white"
+              className="p-1 hover:bg-white/10 rounded-full cursor-pointer transition-colors text-[var(--text-muted)] hover:text-[var(--text-primary)]"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -438,7 +438,7 @@ export default function MessageComposer({
 
       {/* Attached File Preview Chip */}
       {attachedFile && (
-        <div className="mb-2 p-1.5 pr-3 bg-[#1f2c34]/95 backdrop-blur-xl border border-blue-500/40 rounded-2xl flex items-center justify-between text-xs font-semibold text-blue-400 w-fit max-w-sm shadow-md animate-in fade-in">
+        <div className="mb-2 p-1.5 pr-3 bg-[var(--bg-elevated)] backdrop-blur-xl border border-blue-500/40 rounded-2xl flex items-center justify-between text-xs font-semibold text-blue-400 w-fit max-w-sm shadow-md animate-in fade-in">
           <div className="flex items-center gap-2.5 min-w-0">
             {attachedFile.name.match(/\.(png|jpe?g|webp|gif|svg|bmp)$/i) || attachedFile.url.startsWith('data:image/') ? (
               <img
@@ -452,8 +452,8 @@ export default function MessageComposer({
               </div>
             )}
             <div className="flex flex-col min-w-0">
-              <span className="truncate max-w-[200px] text-[#d1d7db] text-xs font-medium">{attachedFile.name}</span>
-              <span className="text-[10px] text-[#8696a0] font-mono">
+              <span className="truncate max-w-[200px] text-[var(--text-secondary)] text-xs font-medium">{attachedFile.name}</span>
+              <span className="text-[10px] text-[var(--text-muted)] font-mono">
                 {attachedFile.size > 1024 * 1024
                   ? `${(attachedFile.size / (1024 * 1024)).toFixed(1)} MB`
                   : `${Math.round(attachedFile.size / 1024)} KB`}
@@ -463,7 +463,7 @@ export default function MessageComposer({
           <button
             type="button"
             onClick={() => setAttachedFile(null)}
-            className="ml-3 p-1 hover:bg-white/10 rounded-full cursor-pointer text-[#8696a0] hover:text-rose-400 transition-colors"
+            className="ml-3 p-1 hover:bg-white/10 rounded-full cursor-pointer text-[var(--text-muted)] hover:text-rose-400 transition-colors"
             title="Remove file"
           >
             <X className="w-3.5 h-3.5" />
@@ -473,7 +473,7 @@ export default function MessageComposer({
 
       {/* Upload Progress Bar */}
       {uploadProgress !== null && (
-        <div className="mb-2 w-full bg-[#111b21] rounded-full h-1 overflow-hidden">
+        <div className="mb-2 w-full bg-[var(--bg-card)] rounded-full h-1 overflow-hidden">
           <div
             className="bg-blue-500 h-full transition-all duration-300"
             style={{ width: `${uploadProgress}%` }}
@@ -483,8 +483,8 @@ export default function MessageComposer({
 
       {/* @Mention Suggestion Dropdown */}
       {showMentionMenu && filteredContacts.length > 0 && (
-        <div className="absolute left-4 bottom-16 w-60 bg-[#1f2c34] border border-white/10 rounded-2xl p-1.5 shadow-2xl z-50 max-h-40 overflow-y-auto space-y-0.5 backdrop-blur-xl">
-          <p className="text-[10px] font-bold uppercase text-[#8696a0] px-2 py-0.5 tracking-wider">
+        <div className="absolute left-4 bottom-16 w-60 bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-2xl p-1.5 shadow-2xl z-50 max-h-40 overflow-y-auto space-y-0.5 backdrop-blur-xl">
+          <p className="text-[10px] font-bold uppercase text-[var(--text-muted)] px-2 py-0.5 tracking-wider">
             Mention Teammate
           </p>
           {filteredContacts.map((c) => (
@@ -492,7 +492,7 @@ export default function MessageComposer({
               key={c.id}
               type="button"
               onClick={() => insertMention(c.name)}
-              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-xl hover:bg-white/5 text-xs font-medium text-[#d1d7db] cursor-pointer transition-colors text-left"
+              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-xl hover:bg-white/5 text-xs font-medium text-[var(--text-secondary)] cursor-pointer transition-colors text-left"
             >
               <span className="w-5 h-5 rounded-full bg-blue-600 text-white font-black text-[10px] flex items-center justify-center">
                 {c.name.charAt(0)}
@@ -522,19 +522,19 @@ export default function MessageComposer({
       {/* MODE 1: Active Voice Recording Mode */}
       {isRecording ? (
         <div className="flex gap-2 items-center">
-          <div className="flex-1 flex items-center justify-between px-4 py-2 bg-[#1f2c34]/95 backdrop-blur-xl border border-rose-500/40 rounded-full shadow-[0_2px_8px_rgba(0,0,0,0.3)] min-h-[46px]">
+          <div className="flex-1 flex items-center justify-between px-4 py-2 bg-[var(--bg-elevated)] backdrop-blur-xl border border-rose-500/40 rounded-full shadow-[0_2px_8px_rgba(0,0,0,0.3)] min-h-[46px]">
             <div className="flex items-center gap-3">
               <span className="w-3 h-3 rounded-full bg-rose-500 animate-ping" />
               <span className="text-sm font-mono font-bold text-rose-400">
                 {formatSeconds(recordingSeconds)}
               </span>
-              <span className="text-xs text-[#8696a0] hidden sm:inline">Recording voice note...</span>
+              <span className="text-xs text-[var(--text-muted)] hidden sm:inline">Recording voice note...</span>
             </div>
 
             <button
               type="button"
               onClick={handleDiscardVoice}
-              className="p-1.5 rounded-full text-[#8696a0] hover:text-rose-400 hover:bg-white/5 transition-colors cursor-pointer"
+              className="p-1.5 rounded-full text-[var(--text-muted)] hover:text-rose-400 hover:bg-white/5 transition-colors cursor-pointer"
               title="Discard recording"
             >
               <Trash2 className="w-4 h-4" />
@@ -554,7 +554,7 @@ export default function MessageComposer({
       ) : audioPreviewUrl ? (
         /* MODE 2: Voice Note Preview & Send Mode */
         <div className="flex gap-2 items-center">
-          <div className="flex-1 flex items-center justify-between gap-3 px-3.5 py-2 bg-[#1f2c34]/95 backdrop-blur-xl border border-blue-500/40 rounded-full shadow-[0_2px_8px_rgba(0,0,0,0.3)] min-h-[46px]">
+          <div className="flex-1 flex items-center justify-between gap-3 px-3.5 py-2 bg-[var(--bg-elevated)] backdrop-blur-xl border border-blue-500/40 rounded-full shadow-[0_2px_8px_rgba(0,0,0,0.3)] min-h-[46px]">
             <audio
               ref={previewAudioRef}
               src={audioPreviewUrl}
@@ -591,9 +591,9 @@ export default function MessageComposer({
                     setPreviewCurrentTime(val);
                     if (previewAudioRef.current) previewAudioRef.current.currentTime = val;
                   }}
-                  className="w-full h-1 bg-[#202c33] rounded-lg accent-blue-500 cursor-pointer"
+                  className="w-full h-1 bg-[var(--bg-elevated)] rounded-lg accent-blue-500 cursor-pointer"
                 />
-                <div className="flex justify-between text-[10px] text-[#8696a0] font-mono mt-0.5">
+                <div className="flex justify-between text-[10px] text-[var(--text-muted)] font-mono mt-0.5">
                   <span>{formatSeconds(previewCurrentTime)}</span>
                   <span>{formatSeconds(previewDuration || recordingSeconds)}</span>
                 </div>
@@ -603,7 +603,7 @@ export default function MessageComposer({
             <button
               type="button"
               onClick={handleDiscardVoice}
-              className="p-1.5 rounded-full text-[#8696a0] hover:text-rose-400 hover:bg-white/5 transition-colors cursor-pointer shrink-0"
+              className="p-1.5 rounded-full text-[var(--text-muted)] hover:text-rose-400 hover:bg-white/5 transition-colors cursor-pointer shrink-0"
               title="Delete voice note"
             >
               <Trash2 className="w-4 h-4" />
@@ -627,13 +627,13 @@ export default function MessageComposer({
         /* MODE 3: Normal Text & Attachment Composer - VARIANT 1 WHATSAPP GLASS PILL */
         <div className="flex gap-2 items-end">
           {/* WhatsApp Floating Stadium Capsule */}
-          <div className="flex-1 flex items-end bg-[#1f2c34]/95 backdrop-blur-xl border border-white/10 hover:border-white/15 focus-within:border-blue-500/60 focus-within:ring-1 focus-within:ring-blue-500/30 rounded-[24px] sm:rounded-full px-2 py-1 shadow-[0_2px_8px_rgba(0,0,0,0.3)] transition-all min-h-[46px]">
+          <div className="flex-1 flex items-end bg-[var(--bg-elevated)] backdrop-blur-xl border border-[var(--border-color)] hover:border-white/15 focus-within:border-blue-500/60 focus-within:ring-1 focus-within:ring-blue-500/30 rounded-[24px] sm:rounded-full px-2 py-1 shadow-[0_2px_8px_rgba(0,0,0,0.3)] transition-all min-h-[46px]">
             {/* Emoji Button */}
             <div className="relative shrink-0 mb-0.5">
               <button
                 type="button"
                 onClick={() => setShowEmojiPicker(!showEmojiPicker)}
-                className="w-9 h-9 rounded-full flex items-center justify-center transition-all cursor-pointer hover:bg-white/5 active:scale-95 text-[#8696a0] hover:text-[#d1d7db]"
+                className="w-9 h-9 rounded-full flex items-center justify-center transition-all cursor-pointer hover:bg-white/5 active:scale-95 text-[var(--text-muted)] hover:text-[var(--text-secondary)]"
                 title="Insert Emoji"
               >
                 <Smile className="w-5 h-5" />
@@ -655,7 +655,7 @@ export default function MessageComposer({
               type="button"
               onClick={() => fileInputRef.current?.click()}
               className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 mb-0.5 transition-all cursor-pointer hover:bg-white/5 active:scale-95 ${
-                attachedFile ? 'text-blue-400' : 'text-[#8696a0] hover:text-[#d1d7db]'
+                attachedFile ? 'text-blue-400' : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
               }`}
               title="Attach Document or Image (or Drag & Drop)"
             >
@@ -671,7 +671,7 @@ export default function MessageComposer({
                 onChange={handleTextChange}
                 onKeyDown={handleKeyDown}
                 placeholder={placeholder}
-                className="w-full bg-transparent border-0 outline-none text-[#e9edef] placeholder:text-[#8696a0] font-normal text-sm sm:text-[15px] leading-5 resize-none px-2 py-1 max-h-32 min-h-[24px]"
+                className="w-full bg-transparent border-0 outline-none text-[var(--text-primary)] placeholder:text-[var(--text-muted)] font-normal text-sm sm:text-[15px] leading-5 resize-none px-2 py-1 max-h-32 min-h-[24px]"
               />
             </div>
           </div>

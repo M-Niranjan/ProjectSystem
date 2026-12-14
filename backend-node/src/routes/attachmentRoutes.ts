@@ -1,12 +1,16 @@
 import { Router } from 'express';
 import { AttachmentController } from '../controllers/attachmentController';
-import { authenticateToken, optionalAuthenticateToken } from '../middleware/auth';
+import { authenticateToken } from '../middleware/auth';
+import { resolveOrganization } from '../middleware/orgContext';
 import { upload } from '../middleware/upload';
 
 const router = Router();
 
-router.post('/upload', optionalAuthenticateToken, upload.single('file'), AttachmentController.uploadFile);
-router.get('/task/:taskId', authenticateToken, AttachmentController.getTaskAttachments);
-router.get('/project/:projectId', authenticateToken, AttachmentController.getProjectAttachments);
+router.use(authenticateToken);
+router.use(resolveOrganization);
+
+router.post('/upload', upload.single('file'), AttachmentController.uploadFile);
+router.get('/task/:taskId', AttachmentController.getTaskAttachments);
+router.get('/project/:projectId', AttachmentController.getProjectAttachments);
 
 export default router;

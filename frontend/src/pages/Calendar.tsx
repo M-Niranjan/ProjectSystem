@@ -299,21 +299,18 @@ export default function Calendar() {
 
   return (
     <div className="space-y-4 sm:space-y-6 pb-24 max-w-7xl mx-auto w-full px-2 sm:px-4">
-      {/* Top Bar: Title, Project Selector, Directives Info */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white/40 dark:bg-slate-900/50 backdrop-blur-xl p-3.5 sm:p-5 rounded-2xl border border-slate-200/60 dark:border-white/10 shadow-sm">
+      {/* Top Bar: Title & Project Selector */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 glass-panel p-3.5 sm:p-5">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-500 to-cyan-400 flex items-center justify-center text-white shadow-md shadow-indigo-500/20">
+          <div className="w-10 h-10 rounded-lg bg-[var(--accent-light)] border border-[var(--border-glass-highlight)] flex items-center justify-center text-[var(--accent-primary)]">
             <CalendarIcon className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-800 dark:text-white flex items-center gap-2">
+            <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--text-primary)] flex items-center gap-2">
               Project Schedule
-              <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border border-cyan-500/20">
-                <Sparkles className="w-3 h-3" /> Interactive
-              </span>
             </h1>
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Interactive deadlines, sprint planning & drag-and-drop rescheduling.
+            <p className="text-xs font-medium text-[var(--text-secondary)]">
+              Deadlines, sprint timeline, and task scheduling.
             </p>
           </div>
         </div>
@@ -342,27 +339,27 @@ export default function Calendar() {
       </div>
 
       {/* Unified Executive Header Controls (Resolves 3-tier stacking) */}
-      <div className="bg-white/60 dark:bg-slate-900/60 backdrop-blur-xl p-3 sm:p-4 rounded-2xl border border-slate-200/60 dark:border-white/10 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="bg-white/60 dark:bg-[#18181B] backdrop-blur-xl p-3 sm:p-4 rounded-2xl border border-slate-200/60 dark:border-white/10 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
         {/* Navigation & Month Title Capsule */}
         <div className="flex items-center justify-between sm:justify-start gap-2 sm:gap-3">
-          <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200/50 dark:border-white/5">
+          <div className="flex items-center gap-1 bg-slate-100 dark:bg-[#202024] p-1 rounded-xl border border-slate-200/50 dark:border-white/5">
             <button
               onClick={handlePrev}
               title="Previous"
-              className="p-1.5 sm:p-2 rounded-lg hover:bg-white dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors"
+              className="p-1.5 sm:p-2 rounded-lg hover:bg-white dark:hover:bg-[#252529] text-slate-700 dark:text-slate-200 transition-colors"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
             <button
               onClick={handleToday}
-              className="px-2.5 sm:px-3 py-1 text-xs font-bold rounded-lg hover:bg-white dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors"
+              className="px-2.5 sm:px-3 py-1 text-xs font-bold rounded-lg hover:bg-white dark:hover:bg-[#252529] text-slate-700 dark:text-slate-200 transition-colors"
             >
               Today
             </button>
             <button
               onClick={handleNext}
               title="Next"
-              className="p-1.5 sm:p-2 rounded-lg hover:bg-white dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors"
+              className="p-1.5 sm:p-2 rounded-lg hover:bg-white dark:hover:bg-[#252529] text-slate-700 dark:text-slate-200 transition-colors"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -377,13 +374,13 @@ export default function Calendar() {
         {/* View Switchers & Agenda Toggle */}
         <div className="flex items-center justify-between md:justify-end gap-2">
           {/* Mobile view switch (Matrix + Agenda vs Full Grid) */}
-          <div className="flex md:hidden items-center bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200/50 dark:border-white/5 w-full sm:w-auto justify-center">
+          <div className="flex md:hidden items-center bg-slate-100 dark:bg-[#202024] p-1 rounded-xl border border-slate-200/50 dark:border-white/5 w-full sm:w-auto justify-center">
             <button
               onClick={() => setMobileMode('matrix')}
-              className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+              className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
                 mobileMode === 'matrix'
-                  ? 'bg-gradient-to-r from-indigo-500 to-cyan-500 text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-[var(--accent-primary)] text-white shadow-xs'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               <ListTodo className="w-3.5 h-3.5" />
@@ -391,10 +388,10 @@ export default function Calendar() {
             </button>
             <button
               onClick={() => setMobileMode('grid')}
-              className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+              className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
                 mobileMode === 'grid'
-                  ? 'bg-gradient-to-r from-indigo-500 to-cyan-500 text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-[var(--accent-primary)] text-white shadow-xs'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               <LayoutGrid className="w-3.5 h-3.5" />
@@ -403,7 +400,7 @@ export default function Calendar() {
           </div>
 
           {/* Desktop/Tablet View Switcher */}
-          <div className="hidden md:flex items-center bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200/50 dark:border-white/5">
+          <div className="hidden md:flex items-center bg-slate-100 dark:bg-[#202024] p-1 rounded-xl border border-slate-200/50 dark:border-white/5">
             <button
               onClick={() => handleChangeView('dayGridMonth')}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
@@ -443,7 +440,7 @@ export default function Calendar() {
             className={`hidden md:flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
               showSideAgenda
                 ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/30'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-white/5 hover:text-slate-900 dark:hover:text-white'
+                : 'bg-slate-100 dark:bg-[#202024] text-slate-600 dark:text-slate-400 border-slate-200 dark:border-white/5 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
             {showSideAgenda ? <PanelRightClose className="w-4 h-4" /> : <PanelRight className="w-4 h-4" />}
@@ -459,7 +456,7 @@ export default function Calendar() {
           {/* Mobile Option 1: Touch Matrix + Deliverables Deck (Approved Android Mobile Design 1) */}
           <div className={`md:hidden ${mobileMode === 'matrix' ? 'block' : 'hidden'} space-y-4`}>
             {/* Touch-Friendly Month Matrix */}
-            <div className="bg-white/70 dark:bg-slate-900/70 backdrop-blur-xl p-4 rounded-2xl border border-slate-200/60 dark:border-white/10 shadow-sm">
+            <div className="bg-white/70 dark:bg-[#18181B] backdrop-blur-xl p-4 rounded-2xl border border-slate-200/60 dark:border-white/10 shadow-sm">
               {/* Day Name Header Row */}
               <div className="grid grid-cols-7 text-center mb-2.5">
                 {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((dayName, idx) => (
@@ -492,7 +489,7 @@ export default function Calendar() {
                           : isToday
                           ? 'bg-indigo-50 dark:bg-indigo-900/30 border border-indigo-400/50 text-indigo-600 dark:text-indigo-400 font-black'
                           : day.isCurrentMonth
-                          ? 'bg-white/60 dark:bg-slate-800/40 text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 font-bold'
+                          ? 'bg-white/60 dark:bg-[#202024] text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#252529] font-bold'
                           : 'bg-transparent text-slate-300 dark:text-slate-600 font-medium'
                       }`}
                     >
@@ -522,7 +519,7 @@ export default function Calendar() {
             </div>
 
             {/* Mobile Deliverables Deck for Selected Day */}
-            <div className="bg-white/70 dark:bg-slate-900/70 backdrop-blur-xl p-4 sm:p-5 rounded-2xl border border-slate-200/60 dark:border-white/10 shadow-sm space-y-3">
+            <div className="bg-white/70 dark:bg-[#18181B] backdrop-blur-xl p-4 sm:p-5 rounded-2xl border border-slate-200/60 dark:border-white/10 shadow-sm space-y-3">
               <div className="flex items-center justify-between pb-2 border-b border-slate-200/60 dark:border-white/10">
                 <div className="flex items-center gap-2">
                   <div className="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse" />
@@ -530,7 +527,7 @@ export default function Calendar() {
                     Deliverables: {formattedSelectedDate}
                   </h3>
                 </div>
-                <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#202024] text-slate-600 dark:text-slate-300">
                   {selectedDateTasks.length} {selectedDateTasks.length === 1 ? 'Task' : 'Tasks'}
                 </span>
               </div>
@@ -538,7 +535,7 @@ export default function Calendar() {
               {/* Task Items List */}
               {selectedDateTasks.length === 0 ? (
                 <div className="py-8 text-center space-y-2">
-                  <div className="w-12 h-12 mx-auto rounded-full bg-slate-100 dark:bg-slate-800/80 flex items-center justify-center text-slate-400">
+                  <div className="w-12 h-12 mx-auto rounded-full bg-slate-100 dark:bg-[#202024] flex items-center justify-center text-slate-400">
                     <CalendarIcon className="w-6 h-6" />
                   </div>
                   <p className="text-sm font-bold text-slate-700 dark:text-slate-300">No tasks due on this date</p>
@@ -556,7 +553,7 @@ export default function Calendar() {
                       <div
                         key={task.id || index}
                         onClick={() => window.dispatchEvent(new CustomEvent('open-task-detail', { detail: task }))}
-                        className={`p-3.5 rounded-xl border transition-all cursor-pointer bg-white/80 dark:bg-slate-800/80 hover:bg-slate-50 dark:hover:bg-slate-800 shadow-sm ${priorityTheme.border} hover:shadow-md hover:scale-[1.01]`}
+                        className={`p-3.5 rounded-xl border transition-all cursor-pointer bg-white/80 dark:bg-[#202024] hover:bg-slate-50 dark:hover:bg-[#252529] shadow-sm ${priorityTheme.border} hover:shadow-md hover:scale-[1.01]`}
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex items-start gap-2.5 flex-1 min-w-0">
@@ -570,7 +567,7 @@ export default function Calendar() {
                                   {task.priority || 'NORMAL'}
                                 </span>
                                 {task.status && (
-                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-700/60 text-slate-600 dark:text-slate-300">
+                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#252529] text-slate-600 dark:text-slate-300">
                                     {task.status.replace('_', ' ')}
                                   </span>
                                 )}
@@ -580,7 +577,7 @@ export default function Calendar() {
 
                           {/* Assignee / Action */}
                           {task.assignee ? (
-                            <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-700/50 text-[11px] font-semibold text-slate-700 dark:text-slate-300 flex-shrink-0">
+                            <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-100 dark:bg-[#252529] text-[11px] font-semibold text-slate-700 dark:text-slate-300 flex-shrink-0">
                               <User className="w-3 h-3 text-indigo-400" />
                               <span className="max-w-[70px] truncate">{task.assignee.name || 'Assigned'}</span>
                             </div>
@@ -601,7 +598,7 @@ export default function Calendar() {
 
           {/* FullCalendar Grid View (Used for Desktop, Tablet, and Mobile Grid Option 2) */}
           <div
-            className={`custom-calendar-container bg-white/70 dark:bg-slate-900/70 backdrop-blur-xl p-3 sm:p-5 rounded-2xl border border-slate-200/60 dark:border-white/10 shadow-sm ${
+            className={`custom-calendar-container bg-white/70 dark:bg-[#18181B] backdrop-blur-xl p-3 sm:p-5 rounded-2xl border border-slate-200/60 dark:border-white/10 shadow-sm ${
               mobileMode === 'grid' ? 'block' : 'hidden md:block'
             }`}
           >
@@ -641,7 +638,7 @@ export default function Calendar() {
         {/* Desktop / Tablet Dedicated "Daily Agenda & Deadlines" Panel (Option 2 Bento & Tablet Design) */}
         {showSideAgenda && (
           <div className="hidden lg:block lg:col-span-4 xl:col-span-4 space-y-4">
-            <div className="bg-white/70 dark:bg-slate-900/70 backdrop-blur-xl p-4 sm:p-5 rounded-2xl border border-slate-200/60 dark:border-white/10 shadow-sm space-y-4 sticky top-4">
+            <div className="glass-panel p-4 sm:p-5 space-y-4 sticky lg:top-20">
               <div className="flex items-center justify-between pb-3 border-b border-slate-200/60 dark:border-white/10">
                 <div>
                   <h3 className="text-sm font-black text-slate-800 dark:text-white uppercase tracking-wider flex items-center gap-2">
@@ -660,7 +657,7 @@ export default function Calendar() {
               {/* Task Items Feed */}
               {selectedDateTasks.length === 0 ? (
                 <div className="py-10 text-center space-y-2">
-                  <div className="w-12 h-12 mx-auto rounded-full bg-slate-100 dark:bg-slate-800/80 flex items-center justify-center text-slate-400">
+                  <div className="w-12 h-12 mx-auto rounded-full bg-slate-100 dark:bg-[#202024] flex items-center justify-center text-slate-400">
                     <CheckCircle2 className="w-6 h-6 text-emerald-500/70" />
                   </div>
                   <p className="text-sm font-bold text-slate-700 dark:text-slate-300">All Clear for This Day</p>
@@ -678,7 +675,7 @@ export default function Calendar() {
                       <div
                         key={task.id || index}
                         onClick={() => window.dispatchEvent(new CustomEvent('open-task-detail', { detail: task }))}
-                        className={`p-3.5 rounded-xl border bg-white/90 dark:bg-slate-800/90 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all cursor-pointer shadow-sm hover:shadow-md hover:scale-[1.01] ${priorityTheme.border}`}
+                        className={`p-3.5 rounded-xl border bg-white/90 dark:bg-[#202024] hover:bg-slate-50 dark:hover:bg-[#252529] transition-all cursor-pointer shadow-sm hover:shadow-md hover:scale-[1.01] ${priorityTheme.border}`}
                       >
                         <div className="flex items-start justify-between gap-2">
                           <span className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full ${priorityTheme.bg} ${priorityTheme.text}`}>
@@ -728,12 +725,9 @@ export default function Calendar() {
       {/* Luxury FullCalendar Style Overrides (Eliminates harsh 1px borders & table misalignment) */}
       <style>{`
         .custom-calendar-container .fc {
-          --fc-border-color: rgba(226, 232, 240, 0.7);
+          --fc-border-color: var(--border-color);
           --fc-today-bg-color: transparent;
           font-family: inherit;
-        }
-        .dark .custom-calendar-container .fc {
-          --fc-border-color: rgba(255, 255, 255, 0.08);
         }
 
         /* Seamless borderless container */
@@ -751,19 +745,16 @@ export default function Calendar() {
 
         /* Column Headers (Day names) */
         .custom-calendar-container .fc-col-header-cell {
-          background-color: rgba(148, 163, 184, 0.04) !important;
+          background-color: var(--bg-secondary) !important;
           padding: 8px 0 !important;
           border-bottom: 1px solid var(--fc-border-color) !important;
-        }
-        .dark .custom-calendar-container .fc-col-header-cell {
-          background-color: rgba(255, 255, 255, 0.02) !important;
         }
         .custom-calendar-container .fc-col-header-cell-cushion {
           font-size: 0.72rem !important;
           font-weight: 600 !important;
           letter-spacing: 0.04em !important;
           text-transform: uppercase !important;
-          color: var(--text-tertiary, #94a3b8) !important;
+          color: var(--text-secondary) !important;
           text-decoration: none !important;
         }
 
@@ -771,12 +762,9 @@ export default function Calendar() {
         .custom-calendar-container .fc-daygrid-day-number {
           font-size: 0.78rem !important;
           font-weight: 600 !important;
-          color: var(--text-secondary, #64748b) !important;
+          color: var(--text-secondary) !important;
           padding: 6px 8px !important;
           text-decoration: none !important;
-        }
-        .dark .custom-calendar-container .fc-daygrid-day-number {
-          color: #94a3b8 !important;
         }
 
         /* Day Cells */
@@ -786,55 +774,50 @@ export default function Calendar() {
           cursor: pointer;
         }
         .custom-calendar-container .fc-daygrid-day:hover .fc-daygrid-day-frame {
-          background-color: rgba(255, 255, 255, 0.03) !important;
-        }
-        :root:not(.dark) .custom-calendar-container .fc-daygrid-day:hover .fc-daygrid-day-frame {
-          background-color: rgba(241, 245, 249, 0.6) !important;
+          background-color: var(--bg-hover) !important;
         }
 
-        /* Radiant Today Cell */
+        /* Active Today Cell */
         .custom-calendar-container .fc-day-today {
-          background: linear-gradient(135deg, rgba(56, 189, 248, 0.08), rgba(99, 102, 241, 0.06)) !important;
+          background: var(--bg-active-nav) !important;
         }
         .custom-calendar-container .fc-day-today .fc-daygrid-day-number {
-          color: #38bdf8 !important;
+          color: #FFFFFF !important;
           font-weight: 700 !important;
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          background: rgba(56, 189, 248, 0.18);
+          background: var(--accent-primary);
           border-radius: 9999px;
           width: 24px;
           height: 24px;
           margin: 3px;
           padding: 0 !important;
-          box-shadow: 0 0 10px rgba(56, 189, 248, 0.35);
         }
 
-        /* Luxury Event Pills */
+        /* Event Pills */
         .custom-calendar-container .fc-event {
-          border: 1px solid rgba(255, 255, 255, 0.1) !important;
+          border: 1px solid var(--border-color) !important;
           border-radius: 8px !important;
           padding: 2px 4px !important;
-          backdrop-filter: blur(8px) !important;
           margin: 1.5px 3px !important;
-          box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15) !important;
+          box-shadow: var(--shadow-sm) !important;
           transition: transform 0.12s ease, box-shadow 0.12s ease !important;
           cursor: pointer !important;
         }
         .custom-calendar-container .fc-event:hover {
-          transform: translateY(-1px) scale(1.02) !important;
-          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25) !important;
+          transform: translateY(-1px) scale(1.01) !important;
+          box-shadow: var(--shadow-hover) !important;
         }
 
         /* View more link */
         .custom-calendar-container .fc-daygrid-more-link {
           font-size: 0.7rem !important;
           font-weight: 600 !important;
-          color: #38bdf8 !important;
+          color: var(--accent-primary) !important;
           padding: 1px 4px !important;
           border-radius: 4px !important;
-          background: rgba(56, 189, 248, 0.1) !important;
+          background: var(--accent-light) !important;
         }
       `}</style>
     </div>

@@ -12,7 +12,8 @@ const storage = multer.diskStorage({
     cb(null, uploadDir);
   },
   filename: (_req, file, cb) => {
-    const uniqueSuffix = Date.now() + '_' + file.originalname.replace(/\s+/g, '_');
+    const safeBase = path.basename(file.originalname || 'file').replace(/[^a-zA-Z0-9._-]/g, '_');
+    const uniqueSuffix = Date.now() + '_' + safeBase;
     cb(null, uniqueSuffix);
   },
 });
@@ -30,7 +31,9 @@ export const uploadPdf = multer({
     if (isPdf) {
       cb(null, true);
     } else {
-      cb(new Error('Please upload a valid PDF file. Only PDF documents are accepted.'));
+      const err: any = new Error('Please upload a valid PDF file. Only PDF documents are accepted.');
+      err.status = 400;
+      cb(err);
     }
   },
 });

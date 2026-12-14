@@ -65,13 +65,13 @@ export default function SignOutConfirmModal() {
           exit={{ opacity: 0, scale: 0.94, y: 16 }}
           transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
           onClick={(e) => e.stopPropagation()}
-          className="bg-white dark:bg-[#0e131f] border border-slate-200/90 dark:border-slate-800/90 shadow-2xl rounded-3xl w-full max-w-md p-6 sm:p-7 space-y-5 relative z-10 modal-dialog-contain overscroll-contain"
+          className="bg-[var(--bg-elevated)] border border-[var(--border-color)] shadow-[var(--shadow-elevated)] rounded-3xl w-full max-w-md p-6 sm:p-7 space-y-5 relative z-10 modal-dialog-contain overscroll-contain"
         >
           {/* Close button */}
           <button
             type="button"
             onClick={() => setSignOutModalOpen(false)}
-            className="absolute top-5 right-5 p-1.5 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+            className="absolute top-5 right-5 p-1.5 rounded-xl text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
             title="Cancel and close (Esc)"
           >
             <X className="w-5 h-5" />
@@ -79,14 +79,14 @@ export default function SignOutConfirmModal() {
 
           {/* Header Icon + Titles */}
           <div className="flex items-start gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-500 flex items-center justify-center shrink-0 shadow-lg shadow-rose-500/10">
+            <div className="w-12 h-12 rounded-2xl bg-[var(--status-error-bg)] border border-[var(--status-error)]/25 text-[var(--status-error)] flex items-center justify-center shrink-0">
               <LogOut className="w-6 h-6 stroke-[2.2]" />
             </div>
             <div className="min-w-0 pr-6">
-              <h2 id="signout-modal-title" className="text-lg font-black text-slate-900 dark:text-white tracking-tight">
+              <h2 id="signout-modal-title" className="text-lg font-black text-[var(--text-primary)] tracking-tight">
                 Sign Out of TaskFlow?
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-medium leading-relaxed">
+              <p className="text-xs text-[var(--text-secondary)] mt-1 font-medium leading-relaxed">
                 Are you sure you want to end your session? You can sign back in anytime with your credentials.
               </p>
             </div>
@@ -94,22 +94,22 @@ export default function SignOutConfirmModal() {
 
           {/* Active Account Summary Capsule */}
           {user && (
-            <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200/70 dark:border-white/5 flex items-center justify-between gap-3">
+            <div className="p-3.5 rounded-2xl bg-[var(--bg-secondary)] border border-[var(--border-color)] flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 <img
                   src={resolveAvatar(user.profilePhoto, user.name || user.email, (user as any).gender)}
                   alt="Current user"
-                  className="w-10 h-10 rounded-xl object-cover ring-2 ring-blue-500/20 shrink-0"
+                  className="w-10 h-10 rounded-xl object-cover ring-2 ring-[var(--accent-primary)]/20 shrink-0"
                 />
                 <div className="min-w-0">
-                  <p className="font-black text-xs text-slate-900 dark:text-white truncate">
+                  <p className="font-black text-xs text-[var(--text-primary)] truncate">
                     {user.name || user.email?.split('@')[0]}
                   </p>
-                  <p className="text-[11px] font-semibold text-slate-400 truncate">
+                  <p className="text-[11px] font-semibold text-[var(--text-muted)] truncate">
                     {user.email}
                   </p>
                   {activeOrganization?.organizationName && (
-                    <p className="text-[10px] text-blue-500 font-bold truncate mt-0.5">
+                    <p className="text-[10px] text-[var(--accent-primary)] font-bold truncate mt-0.5">
                       🏢 {activeOrganization.organizationName}
                     </p>
                   )}
@@ -118,10 +118,10 @@ export default function SignOutConfirmModal() {
 
               <span className={`inline-flex items-center text-[10px] font-black px-2.5 py-1 rounded-full uppercase border whitespace-nowrap shrink-0 ${
                 normRole === 'ROLE_ADMIN' 
-                  ? 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20' 
+                  ? 'bg-[var(--accent-light)] text-[var(--accent-primary)] border-[var(--accent-primary)]/25' 
                   : normRole === 'ROLE_MANAGER' 
-                  ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20' 
-                  : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
+                  ? 'bg-[var(--accent-light)] text-[var(--accent-primary)] border-[var(--accent-primary)]/25' 
+                  : 'bg-[var(--status-success-bg)] text-[var(--status-success)] border-[var(--status-success)]/25'
               }`}>
                 {roleDisplay}
               </span>
@@ -133,7 +133,7 @@ export default function SignOutConfirmModal() {
             <button
               type="button"
               onClick={() => setSignOutModalOpen(false)}
-              className="w-full sm:w-auto px-5 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5 font-bold text-xs transition-colors cursor-pointer text-center"
+              className="w-full sm:w-auto px-5 py-2.5 rounded-xl border border-[var(--border-color)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] font-bold text-xs transition-colors cursor-pointer text-center"
             >
               Stay Signed In
             </button>
@@ -141,7 +141,7 @@ export default function SignOutConfirmModal() {
             <button
               type="button"
               onClick={handleConfirmSignOut}
-              className="w-full sm:w-auto px-5 py-2.5 bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-rose-500/25 transition-all transform hover:-translate-y-0.5 active:translate-y-0 cursor-pointer flex items-center justify-center gap-2"
+              className="w-full sm:w-auto px-5 py-2.5 bg-[var(--status-error)] hover:opacity-90 text-white font-bold text-xs rounded-xl shadow-xs transition-all cursor-pointer flex items-center justify-center gap-2"
             >
               <LogOut className="w-4 h-4" />
               <span>Yes, Sign Out</span>

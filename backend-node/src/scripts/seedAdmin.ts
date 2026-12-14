@@ -37,23 +37,25 @@ export async function seedInitialAdmin() {
       if (!adminUser) {
         console.log('Seeding System Admin account (%s)...', email);
 
-        // Create in Firebase Auth
-        let fbUser = await FirebaseAdminService.createAuthUser(email, acc.password, acc.name);
-        const uid = (fbUser as any).uid || 'admin_' + Buffer.from(email).toString('hex').substring(0, 12);
-
-        // Create Firestore Doc
-        await FirebaseAdminService.setFirestoreUserDoc(uid, {
-          uid,
-          name: acc.name,
-          email,
-          role: 'admin',
-          roleCode: Role.ROLE_ADMIN,
-          status: 'active',
-          designation: 'System Administrator',
-          department: 'Executive',
-          createdAt: new Date().toISOString(),
-          createdBy: 'SYSTEM_BOOTSTRAP',
-        });
+        let uid = 'admin_' + Buffer.from(email).toString('hex').substring(0, 12);
+        try {
+          const fbUser = await FirebaseAdminService.createAuthUser(email, acc.password, acc.name);
+          if ((fbUser as any)?.uid) uid = (fbUser as any).uid;
+          await FirebaseAdminService.setFirestoreUserDoc(uid, {
+            uid,
+            name: acc.name,
+            email,
+            role: 'admin',
+            roleCode: Role.ROLE_ADMIN,
+            status: 'active',
+            designation: 'System Administrator',
+            department: 'Executive',
+            createdAt: new Date().toISOString(),
+            createdBy: 'SYSTEM_BOOTSTRAP',
+          });
+        } catch (fbErr) {
+          console.warn('Notice: Firebase Admin sync skipped during local admin seed (%s):', email);
+        }
 
         const hashedPassword = await bcrypt.hash(acc.password, 10);
         adminUser = await User.create({

@@ -7,6 +7,7 @@ import { useAuthStore } from '../store/useAuthStore';
 import { useUIStore } from '../store/useUIStore';
 import TaskStepPipeline from './TaskStepPipeline';
 import { useScrollLock } from '../hooks/useScrollLock';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import PremiumPdfViewerModal from './common/PremiumPdfViewerModal';
 
 interface Task {
@@ -45,8 +46,9 @@ export default function TaskDetailModal() {
   const [isOpen, setIsOpen] = useState(false);
   const [task, setTask] = useState<Task | null>(null);
 
-  // Lock background scroll when Task Detail modal is open
+  // Lock background scroll and allow Escape to close when Task Detail modal is open
   useScrollLock(isOpen && !!task);
+  useEscapeKey(isOpen && !!task, () => setIsOpen(false));
   const { user } = useAuthStore();
   const { setChatContactId, setView } = useUIStore();
 
@@ -262,7 +264,7 @@ export default function TaskDetailModal() {
   return (
     <AnimatePresence>
       {isOpen && task && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center p-4 select-none touch-none overscroll-contain">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 select-none touch-none overscroll-contain">
           {/* Backdrop Blur */}
           <motion.div
             initial={{ opacity: 0 }}
@@ -274,19 +276,21 @@ export default function TaskDetailModal() {
 
           {/* Modal Container */}
           <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 20 }}
+            initial={{ opacity: 0, scale: 0.95, y: 16 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 20 }}
-            transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-            className="glass-panel w-full max-w-4xl max-h-[90vh] md:h-[85vh] shadow-2xl relative border border-slate-200/50 dark:border-white/10 overflow-y-auto md:overflow-hidden flex flex-col md:flex-row modal-dialog-contain overscroll-contain"
+            exit={{ opacity: 0, scale: 0.95, y: 16 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className="glass-modal w-full max-w-4xl max-h-[90vh] md:h-[85vh] relative overflow-y-auto md:overflow-hidden flex flex-col md:flex-row rounded-2xl sm:rounded-3xl modal-dialog-contain overscroll-contain"
           >
             {/* Close */}
             <button
+              type="button"
               onClick={() => setIsOpen(false)}
-              className="absolute top-3 right-3 sm:top-4 sm:right-4 p-1.5 rounded-full bg-slate-100 dark:bg-white/10 text-slate-400 hover:text-slate-600 dark:hover:text-white z-50 cursor-pointer"
+              className="absolute top-3 right-3 sm:top-4 sm:right-4 min-w-[44px] min-h-[44px] sm:min-w-9 sm:min-h-9 flex items-center justify-center rounded-full bg-[var(--bg-secondary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-color)] z-50 cursor-pointer transition-colors"
               title="Close modal"
+              aria-label="Close modal"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4.5 h-4.5" />
             </button>
 
             {/* Left Column - Main Details & Comments */}
@@ -318,10 +322,11 @@ export default function TaskDetailModal() {
                     <div key={sub.id} className="flex items-center gap-2 text-xs py-1 px-2 bg-slate-100/30 dark:bg-white/5 rounded-lg border border-slate-200/50 dark:border-white/5">
                       <input
                         type="checkbox"
+                        aria-label={`Mark checklist item ${sub.title}`}
                         disabled={!canEdit}
                         checked={sub.completed}
                         onChange={() => handleToggleSubtask(sub.id)}
-                        className={`w-3.5 h-3.5 rounded border-slate-200 text-blue-600 ${!canEdit ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
+                        className={`w-4 h-4 rounded border-[var(--border-color)] accent-[var(--accent-primary)] ${!canEdit ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
                       />
                       <span className={`flex-1 font-bold ${sub.completed ? 'line-through text-slate-400 dark:text-slate-500' : 'text-slate-700 dark:text-slate-300'}`}>
                         {sub.title}
@@ -337,11 +342,13 @@ export default function TaskDetailModal() {
                       placeholder="Add task checklist item..."
                       value={newSubtaskTitle}
                       onChange={(e) => setNewSubtaskTitle(e.target.value)}
-                      className="flex-1 px-3 py-1.5 bg-white/5 border border-slate-200/50 dark:border-white/5 rounded-xl text-slate-800 dark:text-white outline-none focus:border-blue-500/50 transition-all font-semibold text-xs"
+                      className="flex-1 px-3 py-1.5 bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl text-[var(--text-primary)] outline-none focus:border-[var(--border-focus)] transition-all font-semibold text-xs"
                     />
                     <button
+                      type="button"
                       onClick={handleAddSubtask}
-                      className="p-1.5 bg-slate-100 dark:bg-white/5 dark:hover:bg-white/10 text-slate-500 dark:text-slate-300 rounded-xl cursor-pointer"
+                      aria-label="Add checklist item"
+                      className="min-w-[38px] min-h-[38px] p-1.5 flex items-center justify-center bg-[var(--bg-secondary)] hover:bg-[var(--bg-hover)] border border-[var(--border-color)] text-[var(--text-primary)] rounded-xl cursor-pointer transition-colors"
                     >
                       <Plus className="w-4 h-4" />
                     </button>
@@ -400,11 +407,12 @@ export default function TaskDetailModal() {
                     placeholder="Ask a doubt or write a message to teammates..."
                     value={newComment}
                     onChange={(e) => setNewComment(e.target.value)}
-                    className="flex-1 px-4 py-2 bg-white/5 border border-slate-200/50 dark:border-white/5 rounded-xl text-slate-800 dark:text-white outline-none focus:border-blue-500/50 transition-all font-semibold text-xs"
+                    className="flex-1 px-4 py-2 bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl text-[var(--text-primary)] outline-none focus:border-[var(--border-focus)] transition-all font-semibold text-xs"
                   />
                   <button
                     type="submit"
-                    className="p-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl cursor-pointer"
+                    aria-label="Send comment"
+                    className="min-w-[40px] min-h-[40px] p-2.5 flex items-center justify-center bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white rounded-xl cursor-pointer transition-colors"
                   >
                     <Send className="w-4 h-4" />
                   </button>
@@ -468,8 +476,10 @@ export default function TaskDetailModal() {
                       <span className="font-black text-slate-800 dark:text-slate-200">{task.assignee.name}</span>
                       {task.assignee.id !== user?.id && (
                         <button
+                          type="button"
                           onClick={() => startChatWithMember(task.assignee!.id)}
-                          className="p-1 hover:bg-white/10 rounded-lg text-blue-500 hover:text-blue-400 transition-colors cursor-pointer"
+                          aria-label={`Message ${task.assignee.name}`}
+                          className="p-1.5 hover:bg-[var(--bg-hover)] rounded-lg text-[var(--accent-primary)] transition-colors cursor-pointer"
                           title={`Send personal message to ${task.assignee.name}`}
                         >
                           <MessageSquare className="w-3.5 h-3.5" />
@@ -495,8 +505,10 @@ export default function TaskDetailModal() {
                       <span className="font-black text-slate-800 dark:text-slate-200">{task.reviewer.name}</span>
                       {task.reviewer.id !== user?.id && (
                         <button
+                          type="button"
                           onClick={() => startChatWithMember(task.reviewer!.id)}
-                          className="p-1 hover:bg-white/10 rounded-lg text-purple-500 hover:text-purple-400 transition-colors cursor-pointer"
+                          aria-label={`Message ${task.reviewer.name}`}
+                          className="p-1.5 hover:bg-[var(--bg-hover)] rounded-lg text-[var(--accent-primary)] transition-colors cursor-pointer"
                           title={`Send personal message to ${task.reviewer.name}`}
                         >
                           <MessageSquare className="w-3.5 h-3.5" />
@@ -543,9 +555,11 @@ export default function TaskDetailModal() {
                     <Paperclip className="w-4.5 h-4.5 text-blue-500" /> Documents ({attachments.length})
                   </h4>
                   <button
+                    type="button"
                     onClick={() => fileInputRef.current?.click()}
                     disabled={uploading}
-                    className="p-1 hover:bg-white/10 text-blue-500 hover:text-blue-400 rounded transition-colors cursor-pointer"
+                    aria-label="Upload attachment"
+                    className="p-1.5 hover:bg-[var(--bg-hover)] text-[var(--accent-primary)] rounded-lg transition-colors cursor-pointer"
                   >
                     <Plus className="w-4 h-4" />
                   </button>

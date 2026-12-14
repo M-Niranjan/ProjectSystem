@@ -2546,7 +2546,7 @@ export default function Messages() {
   }, [allConversations]);
 
   return (
-    <div className="h-full w-full flex bg-[#111b21] text-[#e9edef] rounded-none sm:rounded-2xl border-0 sm:border border-[#202c33] overflow-hidden relative shadow-2xl select-none font-sans overscroll-none">
+    <div className="h-full w-full flex bg-[var(--bg-card)] text-[var(--text-primary)] rounded-none sm:rounded-2xl border-0 sm:border border-[var(--border-color)] overflow-hidden relative shadow-2xl select-none font-sans overscroll-none">
       
       {/* Offline Alert Banner (Requirement 39) */}
       <AnimatePresence>
@@ -2566,7 +2566,7 @@ export default function Messages() {
       {/* ========================================================================= */}
       {/* ZONE 1: SLIM LEFT VERTICAL ICON RAIL (~56px - 64px)                       */}
       {/* ========================================================================= */}
-      <aside className="hidden md:flex w-14 sm:w-16 bg-[#202c33] border-r border-[#2a3942] flex-col items-center justify-between py-3.5 shrink-0 z-30 h-full select-none">
+      <aside className="hidden md:flex w-14 sm:w-16 bg-[var(--bg-elevated)] border-r border-[var(--border-color)] flex-col items-center justify-between py-3.5 shrink-0 z-30 h-full select-none">
         
         {/* Top: Primary Navigation Icons */}
         <div className="flex flex-col items-center gap-3 w-full">
@@ -2578,13 +2578,14 @@ export default function Messages() {
               setSelectedUserId(null);
               setMobileView('list');
             }}
-            className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-purple-600 text-white flex items-center justify-center shadow-lg shadow-blue-500/20 hover:scale-105 active:scale-95 transition-all mb-1 cursor-pointer"
+            className="w-10 h-10 rounded-xl bg-[var(--accent-primary)] text-white flex items-center justify-center shadow-sm hover:opacity-90 transition-all mb-1 cursor-pointer"
             title="Project Communication Hub"
+            aria-label="Project Communication Hub"
           >
             <Layers className="w-5 h-5 text-white" />
           </button>
 
-          <div className="w-7 h-px bg-[#2a3942] mb-1" />
+          <div className="w-7 h-px bg-[var(--bg-active-nav)] mb-1" />
 
           {/* Direct Messages Icon */}
           <button
@@ -2594,14 +2595,14 @@ export default function Messages() {
             }}
             className={`w-10 h-10 rounded-xl flex items-center justify-center relative transition-all cursor-pointer ${
               navRailTab === 'chats'
-                ? 'bg-[#2a3942] text-blue-400'
-                : 'text-[#8696a0] hover:text-[#d1d7db] hover:bg-[#2a3942]/60'
+                ? 'bg-[var(--bg-active-nav)] text-blue-400'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] hover:bg-[var(--bg-active-nav)]'
             }`}
             title="Direct Messages"
           >
             <MessageSquare className="w-5 h-5" />
             {dmUnreadCount > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 bg-gradient-to-r from-blue-600 via-indigo-600 to-cyan-500 text-white text-[9px] font-black rounded-full shadow-[0_0_8px_rgba(59,130,246,0.6)] flex items-center justify-center">
+              <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 bg-[var(--accent-primary)] text-white text-[10px] font-semibold rounded-full flex items-center justify-center">
                 {dmUnreadCount > 9 ? '9+' : dmUnreadCount}
               </span>
             )}
@@ -2615,14 +2616,14 @@ export default function Messages() {
             }}
             className={`w-10 h-10 rounded-xl flex items-center justify-center relative transition-all cursor-pointer ${
               navRailTab === 'teams'
-                ? 'bg-[#2a3942] text-blue-400'
-                : 'text-[#8696a0] hover:text-[#d1d7db] hover:bg-[#2a3942]/60'
+                ? 'bg-[var(--bg-active-nav)] text-blue-400'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] hover:bg-[var(--bg-active-nav)]'
             }`}
             title="Team Chats (Departments & Teams)"
           >
             <Users className="w-5 h-5" />
             {teamUnreadCount > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 bg-gradient-to-r from-blue-600 via-indigo-600 to-cyan-500 text-white text-[9px] font-black rounded-full shadow-[0_0_8px_rgba(59,130,246,0.6)] flex items-center justify-center">
+              <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 bg-[var(--accent-primary)] text-white text-[10px] font-semibold rounded-full flex items-center justify-center">
                 {teamUnreadCount > 9 ? '9+' : teamUnreadCount}
               </span>
             )}
@@ -2636,14 +2637,14 @@ export default function Messages() {
             }}
             className={`w-10 h-10 rounded-xl flex items-center justify-center relative transition-all cursor-pointer ${
               navRailTab === 'channels'
-                ? 'bg-[#2a3942] text-blue-400'
-                : 'text-[#8696a0] hover:text-[#d1d7db] hover:bg-[#2a3942]/60'
+                ? 'bg-[var(--bg-active-nav)] text-blue-400'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] hover:bg-[var(--bg-active-nav)]'
             }`}
             title="Team & Project Channels"
           >
             <Hash className="w-5 h-5" />
             {channelUnreadCount > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 bg-gradient-to-r from-blue-600 via-indigo-600 to-cyan-500 text-white text-[9px] font-black rounded-full shadow-[0_0_8px_rgba(59,130,246,0.6)] flex items-center justify-center">
+              <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 bg-[var(--accent-primary)] text-white text-[10px] font-semibold rounded-full flex items-center justify-center">
                 {channelUnreadCount > 9 ? '9+' : channelUnreadCount}
               </span>
             )}
@@ -2654,8 +2655,8 @@ export default function Messages() {
             onClick={() => handleSelectConversation('ai', AI_ASSISTANT_ID)}
             className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
               selectedConversationType === 'ai'
-                ? 'bg-[#2a3942] text-purple-400'
-                : 'text-[#8696a0] hover:text-[#d1d7db] hover:bg-[#2a3942]/60'
+                ? 'bg-[var(--bg-active-nav)] text-purple-400'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] hover:bg-[var(--bg-active-nav)]'
             }`}
             title="Project AI Assistant"
           >
@@ -2668,7 +2669,7 @@ export default function Messages() {
           {/* Settings Button (Requirement 26) */}
           <button
             onClick={() => setIsSettingsModalOpen(true)}
-            className="w-10 h-10 rounded-xl flex items-center justify-center text-[#8696a0] hover:text-blue-400 hover:bg-[#2a3942]/60 transition-all cursor-pointer"
+            className="w-10 h-10 rounded-xl flex items-center justify-center text-[var(--text-muted)] hover:text-blue-400 hover:bg-[var(--bg-active-nav)] transition-all cursor-pointer"
             title="Communication Settings"
           >
             <Settings className="w-5 h-5" />
@@ -2687,7 +2688,7 @@ export default function Messages() {
                 className="w-9 h-9 rounded-full object-cover ring-2 ring-blue-500/40 hover:ring-blue-500 transition-all"
               />
               <span
-                className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-[#202c33] ${
+                className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-[var(--border-color)] ${
                   userStatus === 'online'
                     ? 'bg-emerald-500'
                     : userStatus === 'away'
@@ -2711,17 +2712,17 @@ export default function Messages() {
                     initial={{ opacity: 0, scale: 0.95, x: -10 }}
                     animate={{ opacity: 1, scale: 1, x: 0 }}
                     exit={{ opacity: 0, scale: 0.95, x: -10 }}
-                    className="absolute left-full ml-3.5 bottom-0 w-64 max-w-[calc(100vw-5rem)] bg-[#202c33] border border-[#2a3942] rounded-2xl shadow-2xl p-2 z-50 text-xs font-semibold"
+                    className="absolute left-full ml-3.5 bottom-0 w-64 max-w-[calc(100vw-5rem)] bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-2xl shadow-2xl p-2 z-50 text-xs font-semibold"
                   >
-                    <div className="p-2 border-b border-[#2a3942] flex items-center gap-2.5 mb-1">
+                    <div className="p-2 border-b border-[var(--border-color)] flex items-center gap-2.5 mb-1">
                       <img
                         src={resolveAvatar(user.profilePhoto, user.name, user.gender)}
                         alt="avatar"
                         className="w-10 h-10 rounded-full object-cover ring-2 ring-blue-500"
                       />
                       <div className="truncate">
-                        <p className="font-bold text-sm text-[#e9edef] truncate">{user.name}</p>
-                        <p className="text-[11px] text-[#8696a0] truncate">{user.email}</p>
+                        <p className="font-bold text-sm text-[var(--text-primary)] truncate">{user.name}</p>
+                        <p className="text-[11px] text-[var(--text-muted)] truncate">{user.email}</p>
                         <p className="text-[10px] text-blue-400 uppercase font-bold tracking-wider">
                           {formatRoleName(user.role)} • {activeOrganization?.organizationName || 'Workspace'}
                         </p>
@@ -2729,8 +2730,8 @@ export default function Messages() {
                     </div>
 
                     {/* Status Switcher (Requirement 20) */}
-                    <div className="py-1 border-b border-[#2a3942]">
-                      <span className="text-[10px] font-bold text-[#8696a0] uppercase px-2 tracking-wider">
+                    <div className="py-1 border-b border-[var(--border-color)]">
+                      <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase px-2 tracking-wider">
                         Availability Status
                       </span>
                       <div className="grid grid-cols-2 gap-1 mt-1 px-1">
@@ -2741,7 +2742,7 @@ export default function Messages() {
                             showToast('Status set to Online');
                           }}
                           className={`px-2 py-1 rounded-lg flex items-center gap-1.5 text-[11px] ${
-                            userStatus === 'online' ? 'bg-blue-500/20 text-blue-400 font-bold' : 'hover:bg-[#2a3942]'
+                            userStatus === 'online' ? 'bg-blue-500/20 text-blue-400 font-bold' : 'hover:bg-[var(--bg-active-nav)]'
                           }`}
                         >
                           <span className="w-2 h-2 rounded-full bg-emerald-500" />
@@ -2754,7 +2755,7 @@ export default function Messages() {
                             showToast('Status set to Away');
                           }}
                           className={`px-2 py-1 rounded-lg flex items-center gap-1.5 text-[11px] ${
-                            userStatus === 'away' ? 'bg-amber-500/20 text-amber-400 font-bold' : 'hover:bg-[#2a3942]'
+                            userStatus === 'away' ? 'bg-amber-500/20 text-amber-400 font-bold' : 'hover:bg-[var(--bg-active-nav)]'
                           }`}
                         >
                           <span className="w-2 h-2 rounded-full bg-amber-400" />
@@ -2767,7 +2768,7 @@ export default function Messages() {
                             showToast('Status set to Busy / DND');
                           }}
                           className={`px-2 py-1 rounded-lg flex items-center gap-1.5 text-[11px] ${
-                            userStatus === 'busy' ? 'bg-rose-500/20 text-rose-400 font-bold' : 'hover:bg-[#2a3942]'
+                            userStatus === 'busy' ? 'bg-rose-500/20 text-rose-400 font-bold' : 'hover:bg-[var(--bg-active-nav)]'
                           }`}
                         >
                           <span className="w-2 h-2 rounded-full bg-rose-500" />
@@ -2780,7 +2781,7 @@ export default function Messages() {
                             showToast('Status set to Offline');
                           }}
                           className={`px-2 py-1 rounded-lg flex items-center gap-1.5 text-[11px] ${
-                            userStatus === 'offline' ? 'bg-slate-500/20 text-slate-300 font-bold' : 'hover:bg-[#2a3942]'
+                            userStatus === 'offline' ? 'bg-slate-500/20 text-slate-300 font-bold' : 'hover:bg-[var(--bg-active-nav)]'
                           }`}
                         >
                           <span className="w-2 h-2 rounded-full bg-slate-400" />
@@ -2795,7 +2796,7 @@ export default function Messages() {
                           setIsProfileMenuOpen(false);
                           setIsViewProfileModalOpen(true);
                         }}
-                        className="w-full px-2.5 py-1.5 rounded-lg hover:bg-[#2a3942] text-left flex items-center gap-2 text-[#d1d7db]"
+                        className="w-full px-2.5 py-1.5 rounded-lg hover:bg-[var(--bg-active-nav)] text-left flex items-center gap-2 text-[var(--text-secondary)]"
                       >
                         <User className="w-4 h-4 text-blue-400" />
                         <span>View Profile</span>
@@ -2808,12 +2809,12 @@ export default function Messages() {
                           setEditDepartment(user.department || '');
                           setIsEditProfileModalOpen(true);
                         }}
-                        className="w-full px-2.5 py-1.5 rounded-lg hover:bg-[#2a3942] text-left flex items-center gap-2 text-[#d1d7db]"
+                        className="w-full px-2.5 py-1.5 rounded-lg hover:bg-[var(--bg-active-nav)] text-left flex items-center gap-2 text-[var(--text-secondary)]"
                       >
                         <Edit2 className="w-4 h-4 text-blue-400" />
                         <span>Edit Profile</span>
                       </button>
-                      <div className="w-full h-px bg-[#2a3942] my-1" />
+                      <div className="w-full h-px bg-[var(--bg-active-nav)] my-1" />
                       <button
                         onClick={() => {
                           setIsProfileMenuOpen(false);
@@ -2847,26 +2848,26 @@ export default function Messages() {
       <div
         className={`${
           mobileView === 'chat' ? 'hidden md:flex' : 'flex'
-        } w-full md:w-[340px] lg:w-[380px] border-r border-[#2a3942] bg-[#111b21] flex-col shrink-0 z-10 transition-all duration-200 h-full overflow-hidden relative`}
+        } w-full md:w-[340px] lg:w-[380px] border-r border-[var(--border-color)] bg-[var(--bg-card)] flex-col shrink-0 z-10 transition-all duration-200 h-full overflow-hidden relative`}
       >
         <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
           
           {/* Mobile Chat Header (md:hidden) */}
-          <div className="md:hidden px-4 pt-3.5 pb-2.5 bg-[#111b21] border-b border-[#202c33]/80 flex items-center justify-between shrink-0 select-none">
+          <div className="md:hidden px-4 pt-3.5 pb-2.5 bg-[var(--bg-card)] border-b border-[var(--border-color)] flex items-center justify-between shrink-0 select-none">
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={handleBackNavigation}
-                className="p-1.5 -ml-2 rounded-full hover:bg-[#202c33] text-[#8696a0] hover:text-[#e9edef] transition-colors cursor-pointer flex items-center justify-center"
+                className="p-1.5 -ml-2 rounded-full hover:bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer flex items-center justify-center"
                 title="Back to Dashboard"
               >
                 <ChevronLeft className="w-5 h-5 stroke-[2.5]" />
               </button>
-              <h1 className="text-xl font-bold text-[#e9edef] tracking-tight">
+              <h1 className="text-xl font-bold text-[var(--text-primary)] tracking-tight">
                 Chat
               </h1>
             </div>
-            <div className="flex items-center gap-1.5 text-[#e9edef]">
+            <div className="flex items-center gap-1.5 text-[var(--text-primary)]">
               <button
                 type="button"
                 onClick={() => {
@@ -2884,7 +2885,7 @@ export default function Messages() {
               <button
                 type="button"
                 onClick={() => setIsHeaderMenuOpen(!isHeaderMenuOpen)}
-                className="p-1.5 rounded-full hover:bg-[#202c33] text-[#8696a0] hover:text-[#e9edef] transition-colors cursor-pointer"
+                className="p-1.5 rounded-full hover:bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
                 title="More options"
               >
                 <MoreVertical className="w-5 h-5" />
@@ -2893,9 +2894,9 @@ export default function Messages() {
           </div>
 
           {/* Desktop Header (hidden md:flex) */}
-          <div className="hidden md:flex p-3.5 sm:p-4 border-b border-[#202c33] bg-[#202c33] items-center justify-between shrink-0">
+          <div className="hidden md:flex p-3.5 sm:p-4 border-b border-[var(--border-color)] bg-[var(--bg-elevated)] items-center justify-between shrink-0">
             <div className="flex items-center gap-2">
-              <h2 className="font-bold text-xl text-[#e9edef] tracking-tight">
+              <h2 className="font-semibold text-xl text-[var(--text-primary)] tracking-tight">
                 {chatFilter === 'channels'
                   ? 'Team Channels'
                   : chatFilter === 'teams'
@@ -2906,7 +2907,7 @@ export default function Messages() {
                   ? 'Direct Messages'
                   : 'All Messages'}
               </h2>
-              <span className="px-2 py-0.5 rounded-full bg-[#111b21] border border-[#2a3942] text-[11px] font-bold text-[#8696a0]">
+              <span className="px-2 py-0.5 rounded-full bg-[var(--bg-card)] border border-[var(--border-color)] text-[11px] font-semibold text-[var(--text-secondary)]">
                 {unifiedSortedList.length}
               </span>
             </div>
@@ -2914,6 +2915,7 @@ export default function Messages() {
             {/* Desktop Header Action Buttons */}
             <div className="flex items-center gap-1.5 relative">
               <button
+                type="button"
                 onClick={() => {
                   if (chatFilter === 'channels') {
                     setIsCreateChannelOpen(true);
@@ -2921,15 +2923,16 @@ export default function Messages() {
                     setIsAddContactModalOpen(true);
                   }
                 }}
-                className="w-8 h-8 rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white flex items-center justify-center shadow-md transition-transform hover:scale-105 active:scale-95 cursor-pointer"
+                className="w-8 h-8 rounded-lg bg-[var(--accent-primary)] hover:opacity-90 text-white flex items-center justify-center shadow-sm transition-all cursor-pointer"
                 title={chatFilter === 'channels' ? 'New Channel' : 'New Direct Message'}
+                aria-label={chatFilter === 'channels' ? 'New Channel' : 'New Direct Message'}
               >
                 <Plus className="w-5 h-5 font-black stroke-[3]" />
               </button>
 
               <button
                 onClick={() => setIsHeaderMenuOpen(!isHeaderMenuOpen)}
-                className="p-1.5 rounded-full hover:bg-[#2a3942] text-[#aebac1] hover:text-white transition-colors cursor-pointer"
+                className="p-1.5 rounded-full hover:bg-[var(--bg-active-nav)] text-[var(--text-secondary)] hover:text-white transition-colors cursor-pointer"
                 title="Options"
               >
                 <MoreVertical className="w-5 h-5" />
@@ -2949,14 +2952,14 @@ export default function Messages() {
                   initial={{ opacity: 0, scale: 0.95, y: -5 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.95, y: -5 }}
-                  className="absolute right-3 top-13 w-52 bg-[#202c33] border border-[#2a3942] rounded-2xl shadow-2xl py-1.5 z-50 text-xs font-semibold"
+                  className="absolute right-3 top-13 w-52 bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-2xl shadow-2xl py-1.5 z-50 text-xs font-semibold"
                 >
                   <button
                     onClick={() => {
                       setIsAddContactModalOpen(true);
                       setIsHeaderMenuOpen(false);
                     }}
-                    className="w-full px-4 py-2.5 text-left hover:bg-[#2a3942] flex items-center gap-2.5 text-[#d1d7db] cursor-pointer"
+                    className="w-full px-4 py-2.5 text-left hover:bg-[var(--bg-active-nav)] flex items-center gap-2.5 text-[var(--text-secondary)] cursor-pointer"
                   >
                     <UserPlus className="w-4 h-4 text-blue-400" />
                     <span>New chat</span>
@@ -2966,7 +2969,7 @@ export default function Messages() {
                       setIsCreateChannelOpen(true);
                       setIsHeaderMenuOpen(false);
                     }}
-                    className="w-full px-4 py-2.5 text-left hover:bg-[#2a3942] flex items-center gap-2.5 text-[#d1d7db] cursor-pointer"
+                    className="w-full px-4 py-2.5 text-left hover:bg-[var(--bg-active-nav)] flex items-center gap-2.5 text-[var(--text-secondary)] cursor-pointer"
                   >
                     <Hash className="w-4 h-4 text-blue-400" />
                     <span>New group channel</span>
@@ -2976,18 +2979,18 @@ export default function Messages() {
                       setIsDocumentPickerOpen(true);
                       setIsHeaderMenuOpen(false);
                     }}
-                    className="w-full px-4 py-2.5 text-left hover:bg-[#2a3942] flex items-center gap-2.5 text-[#d1d7db] cursor-pointer"
+                    className="w-full px-4 py-2.5 text-left hover:bg-[var(--bg-active-nav)] flex items-center gap-2.5 text-[var(--text-secondary)] cursor-pointer"
                   >
                     <FileText className="w-4 h-4 text-blue-400" />
                     <span>Shared files</span>
                   </button>
-                  <div className="w-full h-px bg-[#2a3942] my-1" />
+                  <div className="w-full h-px bg-[var(--bg-active-nav)] my-1" />
                   <button
                     onClick={() => {
                       setIsSettingsModalOpen(true);
                       setIsHeaderMenuOpen(false);
                     }}
-                    className="w-full px-4 py-2.5 text-left hover:bg-[#2a3942] flex items-center gap-2.5 text-[#8696a0] hover:text-[#d1d7db] cursor-pointer"
+                    className="w-full px-4 py-2.5 text-left hover:bg-[var(--bg-active-nav)] flex items-center gap-2.5 text-[var(--text-muted)] hover:text-[var(--text-secondary)] cursor-pointer"
                   >
                     <Settings className="w-4 h-4" />
                     <span>Settings</span>
@@ -2998,18 +3001,18 @@ export default function Messages() {
           </AnimatePresence>
 
           {/* Search Input */}
-          <div className="px-3 py-2 bg-[#111b21] shrink-0">
-            <div className="relative flex items-center bg-[#202c33] rounded-full px-4 py-2 focus-within:ring-1 focus-within:ring-blue-500/50">
-              <Search className="w-4 h-4 text-[#8696a0] mr-2.5 shrink-0" />
+          <div className="px-3 py-2 bg-[var(--bg-card)] shrink-0">
+            <div className="relative flex items-center bg-[var(--bg-elevated)] rounded-full px-4 py-2 focus-within:ring-1 focus-within:ring-blue-500/50">
+              <Search className="w-4 h-4 text-[var(--text-muted)] mr-2.5 shrink-0" />
               <input
                 type="text"
                 placeholder="Search chats, contacts, or channels..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full bg-transparent text-xs font-normal outline-none text-[#e9edef] placeholder:text-[#8696a0]"
+                className="w-full bg-transparent text-xs font-normal outline-none text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
               />
               {searchQuery && (
-                <button onClick={() => setSearchQuery('')} className="text-[#8696a0] hover:text-white cursor-pointer">
+                <button onClick={() => setSearchQuery('')} className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer">
                   <X className="w-3.5 h-3.5" />
                 </button>
               )}
@@ -3017,7 +3020,7 @@ export default function Messages() {
           </div>
 
           {/* Filter Chips Bar */}
-          <div className="px-3 pb-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0 border-b border-[#202c33]/80">
+          <div className="px-3 pb-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0 border-b border-[var(--border-color)]">
             {[
               { id: 'all', label: 'All', count: 0 },
               { id: 'unread', label: 'Unread', count: totalUnreadCount },
@@ -3036,12 +3039,12 @@ export default function Messages() {
                 className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer flex items-center gap-1.5 ${
                   chatFilter === f.id
                     ? 'bg-blue-600 text-white font-bold shadow-md shadow-blue-500/25 border border-blue-400/30'
-                    : 'bg-[#202c33] text-[#8696a0] hover:text-[#d1d7db] hover:bg-[#2a3942]'
+                    : 'bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text-secondary)] hover:bg-[var(--bg-active-nav)]'
                 }`}
               >
                 <span>{f.label}</span>
                 {f.count > 0 && (
-                  <span className={`text-[11px] font-black ${chatFilter === f.id ? 'text-white' : 'text-[#8696a0]'}`}>
+                  <span className={`text-[11px] font-black ${chatFilter === f.id ? 'text-white' : 'text-[var(--text-muted)]'}`}>
                     {f.count}
                   </span>
                 )}
@@ -3050,7 +3053,7 @@ export default function Messages() {
           </div>
 
           {/* Dynamic Scrollable Conversation List */}
-          <div className="flex-1 overflow-y-auto overscroll-contain divide-y divide-[#202c33]/60 custom-scroll-area pb-24">
+          <div className="flex-1 overflow-y-auto overscroll-contain divide-y divide-[var(--border-color)] custom-scroll-area pb-24">
             {unifiedSortedList.map((item) => {
               const isSelected = selectedConversationId === item.convId;
 
@@ -3059,52 +3062,52 @@ export default function Messages() {
                   key={item.convId}
                   onClick={() => handleSelectConversation(item.type, item.targetId)}
                   className={`w-full flex items-center gap-3 px-3 py-3 text-left transition-all cursor-pointer ${
-                    isSelected ? 'bg-[#2a3942]' : 'hover:bg-[#202c33]'
+                    isSelected ? 'bg-[var(--bg-active-nav)]' : 'hover:bg-[var(--bg-elevated)]'
                   }`}
                 >
                   {/* Avatar */}
                   <div className="relative shrink-0">
                     {item.type === 'ai' ? (
-                      <div className="w-12 h-12 rounded-full bg-gradient-to-tr from-purple-600 via-indigo-600 to-blue-500 flex items-center justify-center shadow-md">
+                      <div className="w-12 h-12 rounded-full bg-[var(--accent-primary)] flex items-center justify-center shadow-sm">
                         <Sparkles className="w-6 h-6 text-white" />
                       </div>
                     ) : item.type === 'channel' ? (
-                      <div className="w-12 h-12 rounded-full bg-[#1e293b] border border-blue-500/30 text-blue-400 flex items-center justify-center shrink-0">
+                      <div className="w-12 h-12 rounded-full bg-[var(--bg-secondary)] border border-blue-500/30 text-blue-400 flex items-center justify-center shrink-0">
                         {item.isPrivate ? <Lock className="w-5 h-5 text-amber-400" /> : <Hash className="w-6 h-6" />}
                       </div>
                     ) : item.type === 'team' ? (
-                      <div className="w-12 h-12 rounded-full bg-[#1e293b] border border-blue-500/30 text-blue-400 flex items-center justify-center shrink-0">
+                      <div className="w-12 h-12 rounded-full bg-[var(--bg-secondary)] border border-blue-500/30 text-blue-400 flex items-center justify-center shrink-0">
                         <Users className="w-5 h-5" />
                       </div>
                     ) : (
                       <img
                         src={resolveAvatar(item.avatar, item.name)}
                         alt={item.name}
-                        className="w-12 h-12 rounded-full object-cover ring-1 ring-[#2a3942]"
+                        className="w-12 h-12 rounded-full object-cover ring-1 ring-[var(--border-color)]"
                       />
                     )}
                     {item.type === 'dm' && (
                       <span
-                        className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-[#111b21] ${
+                        className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-[var(--bg-card)] ${
                           item.status === 'busy'
                             ? 'bg-rose-500'
                             : item.status === 'away'
                             ? 'bg-amber-400'
                             : item.isOnline
                             ? 'bg-emerald-500'
-                            : 'bg-[#8696a0]'
+                            : 'bg-[var(--text-muted)]'
                         }`}
                       />
                     )}
                     {item.type === 'ai' && (
-                      <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-500 border-2 border-[#111b21]" />
+                      <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-500 border-2 border-[var(--bg-card)]" />
                     )}
                   </div>
 
                   {/* Conversation Info */}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between mb-0.5">
-                      <span className="font-bold text-sm text-[#e9edef] truncate flex items-center gap-1.5">
+                      <span className="font-bold text-sm text-[var(--text-primary)] truncate flex items-center gap-1.5">
                         {item.type === 'channel' && <span className="text-blue-400">#</span>}
                         <span>{item.name}</span>
                         {item.type === 'ai' && (
@@ -3118,13 +3121,13 @@ export default function Messages() {
                           </span>
                         )}
                       </span>
-                      <span className="text-[11px] text-[#8696a0] shrink-0 font-medium">
+                      <span className="text-[11px] text-[var(--text-muted)] shrink-0 font-medium">
                         {item.formattedTime || (item.type === 'ai' ? 'Live' : '')}
                       </span>
                     </div>
 
                     <div className="flex items-center justify-between">
-                      <p className={`text-xs truncate flex items-center gap-1 ${item.unreadCount > 0 ? 'text-white font-medium' : 'text-[#8696a0]'}`}>
+                      <p className={`text-xs truncate flex items-center gap-1 ${item.unreadCount > 0 ? 'text-[var(--text-primary)] font-semibold' : 'text-[var(--text-muted)]'}`}>
                         {item.isLastMe && (
                           <MessageStatus
                             status={item.lastMessageStatus}
@@ -3137,7 +3140,7 @@ export default function Messages() {
                         <span className="truncate">{item.previewText}</span>
                       </p>
                       {!isSelected && item.unreadCount > 0 && (
-                        <span className="ml-2 min-w-[20px] h-5 px-1.5 bg-gradient-to-r from-emerald-500 to-teal-500 text-white text-[11px] font-black rounded-full flex items-center justify-center shrink-0 shadow-sm">
+                        <span className="ml-2 min-w-[20px] h-5 px-1.5 bg-[var(--status-success)] text-white text-[11px] font-semibold rounded-full flex items-center justify-center shrink-0">
                           {item.unreadCount > 9 ? '9+' : item.unreadCount}
                         </span>
                       )}
@@ -3148,22 +3151,22 @@ export default function Messages() {
             })}
 
             {unifiedSortedList.length === 0 && (
-              <div className="p-8 text-center text-[#8696a0] space-y-2">
+              <div className="p-8 text-center text-[var(--text-muted)] space-y-2">
                 <Search className="w-8 h-8 mx-auto opacity-40 mb-2" />
-                <p className="text-xs font-bold text-[#d1d7db]">
+                <p className="text-xs font-bold text-[var(--text-secondary)]">
                   {searchQuery ? `No results matching "${searchQuery}"` : 'No conversations found'}
                 </p>
                 {searchQuery ? (
                   <button
                     onClick={() => setSearchQuery('')}
-                    className="mt-2 px-3 py-1 bg-[#202c33] hover:bg-[#2a3942] rounded-lg text-xs font-semibold text-blue-400 cursor-pointer"
+                    className="mt-2 px-3 py-1 bg-[var(--bg-elevated)] hover:bg-[var(--bg-active-nav)] rounded-lg text-xs font-semibold text-blue-400 cursor-pointer"
                   >
                     Clear search
                   </button>
                 ) : (
                   <button
                     onClick={() => setIsAddContactModalOpen(true)}
-                    className="mt-2 px-3 py-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-lg text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 shadow-md shadow-blue-500/25"
+                    className="mt-2 px-3 py-1.5 bg-[var(--accent-primary)] hover:opacity-90 text-white rounded-lg text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 shadow-sm"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Start Direct Message</span>
@@ -3182,8 +3185,9 @@ export default function Messages() {
                 setIsAddContactModalOpen(true);
               }
             }}
-            className="md:hidden absolute bottom-22 right-4 w-13 h-13 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-[0_8px_25px_rgba(59,130,246,0.45)] flex items-center justify-center cursor-pointer transition-transform active:scale-95 z-30"
+            className="md:hidden absolute bottom-22 right-4 w-13 h-13 rounded-xl bg-[var(--accent-primary)] hover:opacity-90 text-white shadow-lg flex items-center justify-center cursor-pointer transition-all active:scale-95 z-30"
             title="New Chat"
+            aria-label="New Chat"
           >
             <MessageSquarePlus className="w-6 h-6 stroke-[2.5]" />
           </button>
@@ -3196,17 +3200,17 @@ export default function Messages() {
       <div
         className={`${
           mobileView === 'chat' ? 'flex' : 'hidden md:flex'
-        } flex-1 min-w-0 flex-col justify-between overflow-hidden bg-[#0b141a] relative h-full`}
+        } flex-1 min-w-0 flex-col justify-between overflow-hidden bg-[var(--bg-main)] relative h-full`}
       >
         {!hasActiveConversation ? (
           /* EMPTY STATE SCREEN */
-          <div className="h-full w-full flex flex-col items-center justify-center p-6 sm:p-10 text-center bg-[#111b21] relative select-none">
+          <div className="h-full w-full flex flex-col items-center justify-center p-6 sm:p-10 text-center bg-[var(--bg-card)] relative select-none">
             {/* Top Navigation Bar with Back Button */}
             <div className="absolute top-0 left-0 right-0 p-3.5 flex items-center justify-between z-20">
               <button
                 type="button"
                 onClick={handleBackNavigation}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#202c33]/90 hover:bg-[#2a3942] border border-[#2a3942] text-[#d1d7db] hover:text-blue-400 text-xs font-semibold shadow-md transition-all active:scale-95 cursor-pointer"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--bg-elevated)] hover:bg-[var(--bg-active-nav)] border border-[var(--border-color)] text-[var(--text-secondary)] hover:text-blue-400 text-xs font-semibold shadow-md transition-all active:scale-95 cursor-pointer"
                 title="Back"
               >
                 <ChevronLeft className="w-4 h-4 stroke-[2.5]" />
@@ -3215,20 +3219,20 @@ export default function Messages() {
             </div>
 
             <div className="mb-6 relative">
-              <div className="w-24 h-24 rounded-full bg-gradient-to-tr from-blue-600/20 via-[#202c33] to-indigo-600/30 border-2 border-blue-500/40 flex items-center justify-center shadow-2xl shadow-blue-500/20">
-                <div className="w-16 h-16 rounded-full bg-[#202c33] flex items-center justify-center shadow-inner">
+              <div className="w-24 h-24 rounded-full bg-[var(--bg-secondary)] border-2 border-[var(--accent-primary)]/35 flex items-center justify-center shadow-[var(--shadow-card)]">
+                <div className="w-16 h-16 rounded-full bg-[var(--bg-elevated)] flex items-center justify-center shadow-inner">
                   <MessageSquare className="w-8 h-8 text-blue-400" />
                 </div>
               </div>
-              <div className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 text-white flex items-center justify-center font-bold shadow-md shadow-blue-500/30">
+              <div className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-[var(--accent-primary)] text-white flex items-center justify-center font-semibold shadow-sm">
                 <Sparkles className="w-4 h-4" />
               </div>
             </div>
 
-            <h1 className="text-2xl sm:text-3xl font-bold text-[#e9edef] tracking-tight mb-2">
+            <h1 className="text-2xl sm:text-3xl font-bold text-[var(--text-primary)] tracking-tight mb-2">
               Project System Communication
             </h1>
-            <p className="text-xs sm:text-sm text-[#8696a0] max-w-lg leading-relaxed mb-8">
+            <p className="text-xs sm:text-sm text-[var(--text-muted)] max-w-lg leading-relaxed mb-8">
               Select an employee or project channel from the directory to start messaging. Send project files, collaborate with teammates, or consult the AI Assistant.
             </p>
 
@@ -3237,14 +3241,14 @@ export default function Messages() {
                 onClick={() => setIsDocumentPickerOpen(true)}
                 className="flex flex-col items-center gap-2 group cursor-pointer focus:outline-none"
               >
-                <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-[#202c33] group-hover:bg-[#2a3942] border border-blue-500/40 text-blue-400 flex items-center justify-center shadow-lg transition-all duration-200 group-hover:scale-110 active:scale-95">
+                <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-[var(--bg-elevated)] group-hover:bg-[var(--bg-active-nav)] border border-blue-500/40 text-blue-400 flex items-center justify-center shadow-lg transition-all duration-200 group-hover:scale-110 active:scale-95">
                   <FileText className="w-6 h-6 sm:w-7 sm:h-7" />
                 </div>
                 <div className="text-center">
-                  <span className="block text-xs sm:text-sm font-semibold text-[#e9edef] group-hover:text-blue-400 transition-colors">
+                  <span className="block text-xs sm:text-sm font-semibold text-[var(--text-primary)] group-hover:text-blue-400 transition-colors">
                     Send document
                   </span>
-                  <span className="text-[10px] text-[#8696a0]">Share workspace files</span>
+                  <span className="text-[10px] text-[var(--text-muted)]">Share workspace files</span>
                 </div>
               </button>
 
@@ -3252,14 +3256,14 @@ export default function Messages() {
                 onClick={() => setIsAddContactModalOpen(true)}
                 className="flex flex-col items-center gap-2 group cursor-pointer focus:outline-none"
               >
-                <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-[#202c33] group-hover:bg-[#2a3942] border border-blue-500/40 text-blue-400 flex items-center justify-center shadow-lg transition-all duration-200 group-hover:scale-110 active:scale-95">
+                <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-[var(--bg-elevated)] group-hover:bg-[var(--bg-active-nav)] border border-blue-500/40 text-blue-400 flex items-center justify-center shadow-lg transition-all duration-200 group-hover:scale-110 active:scale-95">
                   <UserPlus className="w-6 h-6 sm:w-7 sm:h-7" />
                 </div>
                 <div className="text-center">
-                  <span className="block text-xs sm:text-sm font-semibold text-[#e9edef] group-hover:text-blue-400 transition-colors">
+                  <span className="block text-xs sm:text-sm font-semibold text-[var(--text-primary)] group-hover:text-blue-400 transition-colors">
                     Add contact
                   </span>
-                  <span className="text-[10px] text-[#8696a0]">Start direct message</span>
+                  <span className="text-[10px] text-[var(--text-muted)]">Start direct message</span>
                 </div>
               </button>
 
@@ -3267,14 +3271,14 @@ export default function Messages() {
                 onClick={() => handleSelectConversation('ai', AI_ASSISTANT_ID)}
                 className="flex flex-col items-center gap-2 group cursor-pointer focus:outline-none"
               >
-                <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-[#202c33] group-hover:bg-[#2a3942] border border-purple-500/40 text-purple-400 flex items-center justify-center shadow-lg transition-all duration-200 group-hover:scale-110 active:scale-95">
+                <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-[var(--bg-elevated)] group-hover:bg-[var(--bg-active-nav)] border border-purple-500/40 text-purple-400 flex items-center justify-center shadow-lg transition-all duration-200 group-hover:scale-110 active:scale-95">
                   <Sparkles className="w-6 h-6 sm:w-7 sm:h-7" />
                 </div>
                 <div className="text-center">
-                  <span className="block text-xs sm:text-sm font-semibold text-[#e9edef] group-hover:text-purple-400 transition-colors">
+                  <span className="block text-xs sm:text-sm font-semibold text-[var(--text-primary)] group-hover:text-purple-400 transition-colors">
                     Ask AI Assistant
                   </span>
-                  <span className="text-[10px] text-[#8696a0]">Project queries & tips</span>
+                  <span className="text-[10px] text-[var(--text-muted)]">Project queries & tips</span>
                 </div>
               </button>
             </div>
@@ -3283,13 +3287,13 @@ export default function Messages() {
             <button
               type="button"
               onClick={() => setMobileView('list')}
-              className="md:hidden -mt-4 mb-8 px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-bold flex items-center gap-2 shadow-lg shadow-blue-500/25 transition-all active:scale-95 cursor-pointer"
+              className="md:hidden -mt-4 mb-8 px-5 py-2.5 rounded-lg bg-[var(--accent-primary)] hover:opacity-90 text-white text-xs font-semibold flex items-center gap-2 shadow-sm transition-all active:scale-95 cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4 stroke-[2.5]" />
               <span>Back to Conversations List</span>
             </button>
 
-            <div className="absolute bottom-6 flex items-center gap-1.5 text-xs text-[#8696a0]">
+            <div className="absolute bottom-6 flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
               <Lock className="w-3.5 h-3.5 text-blue-400" />
               <span>Multi-tenant organization security active • {activeOrganization?.organizationName || 'PMS'}</span>
             </div>
@@ -3298,7 +3302,7 @@ export default function Messages() {
           /* ACTIVE CHAT SCREEN */
           <>
             {/* Active Chat Header */}
-            <div className="h-15 border-b border-[#2a3942] px-4 sm:px-5 flex items-center justify-between shrink-0 bg-[#202c33] z-10">
+            <div className="h-15 border-b border-[var(--border-color)] px-4 sm:px-5 flex items-center justify-between shrink-0 bg-[var(--bg-elevated)] z-10">
               <div className="flex items-center gap-3 min-w-0">
                 {/* Mobile Back Button */}
                 <button
@@ -3306,7 +3310,7 @@ export default function Messages() {
                     setMobileView('list');
                     setSelectedConversationId(null);
                   }}
-                  className="p-1 -ml-1 text-[#d1d7db] hover:text-blue-400 md:hidden cursor-pointer"
+                  className="p-1 -ml-1 text-[var(--text-secondary)] hover:text-blue-400 md:hidden cursor-pointer"
                   title="Back to conversations"
                 >
                   <ChevronLeft className="w-6 h-6 stroke-[2.5]" />
@@ -3320,31 +3324,31 @@ export default function Messages() {
                 >
                   {selectedConversationType === 'channel' ? (
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-full bg-[#1e293b] border border-blue-500/30 text-blue-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                      <div className="w-10 h-10 rounded-full bg-[var(--bg-secondary)] border border-blue-500/30 text-blue-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                         {activeChannelObj?.isPrivate ? <Lock className="w-5 h-5 text-amber-400" /> : <Hash className="w-5 h-5" />}
                       </div>
                       <div className="min-w-0">
-                        <h3 className="text-sm font-bold text-[#e9edef] group-hover:text-blue-400 transition-colors truncate">
+                        <h3 className="text-sm font-bold text-[var(--text-primary)] group-hover:text-blue-400 transition-colors truncate">
                           #{activeChannelObj?.name || 'channel'}
                         </h3>
-                        <p className="text-[11px] text-[#8696a0] truncate">
+                        <p className="text-[11px] text-[var(--text-muted)] truncate">
                           {activeChannelObj?.description || `${activeChannelObj?.membersCount || 6} members`}
                         </p>
                       </div>
                     </div>
                   ) : selectedConversationType === 'team' ? (
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-full bg-[#1e293b] border border-blue-500/30 text-blue-400 flex items-center justify-center shrink-0 shadow-sm group-hover:scale-105 transition-transform">
+                      <div className="w-10 h-10 rounded-full bg-[var(--bg-secondary)] border border-blue-500/30 text-blue-400 flex items-center justify-center shrink-0 shadow-sm group-hover:scale-105 transition-transform">
                         <Users className="w-5 h-5" />
                       </div>
                       <div className="min-w-0">
-                        <h3 className="text-sm font-bold text-[#e9edef] group-hover:text-blue-400 transition-colors truncate flex items-center gap-2">
+                        <h3 className="text-sm font-bold text-[var(--text-primary)] group-hover:text-blue-400 transition-colors truncate flex items-center gap-2">
                           <span>{activeTeamObj?.name || 'Team Workspace'}</span>
                           <span className="px-1.5 py-0.2 rounded bg-blue-500/20 text-blue-300 text-[10px] font-bold">
                             {activeTeamObj?.department || 'Team'}
                           </span>
                         </h3>
-                        <p className="text-[11px] text-[#8696a0] truncate">
+                        <p className="text-[11px] text-[var(--text-muted)] truncate">
                           {activeTeamObj?.description || `${activeTeamObj?.membersCount || 4} team members`}
                         </p>
                       </div>
@@ -3355,10 +3359,10 @@ export default function Messages() {
                         <img
                           src={resolveAvatar(activeContactObj?.profilePhoto, activeContactObj?.name || 'Contact', (activeContactObj as any)?.gender)}
                           alt="avatar"
-                          className="w-10 h-10 rounded-full object-cover ring-1 ring-[#2a3942]"
+                          className="w-10 h-10 rounded-full object-cover ring-1 ring-[var(--border-color)]"
                         />
                         <span
-                          className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-[#202c33] ${
+                          className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-[var(--border-color)] ${
                             activeContactObj?.id === AI_ASSISTANT_ID
                               ? 'bg-purple-500'
                               : (activeContactObj as any)?.status === 'busy'
@@ -3367,12 +3371,12 @@ export default function Messages() {
                               ? 'bg-amber-400'
                               : activeContactObj?.isOnline
                               ? 'bg-emerald-500'
-                              : 'bg-[#8696a0]'
+                              : 'bg-[var(--text-muted)]'
                           }`}
                         />
                       </div>
                       <div className="min-w-0">
-                        <h3 className="text-sm font-bold text-[#e9edef] group-hover:text-blue-400 transition-colors truncate">
+                        <h3 className="text-sm font-bold text-[var(--text-primary)] group-hover:text-blue-400 transition-colors truncate">
                           {activeContactObj?.name || 'Teammate'}
                         </h3>
                         <div className="text-[11px] truncate flex items-center gap-1.5">
@@ -3403,7 +3407,7 @@ export default function Messages() {
                               Online
                             </span>
                           ) : (
-                            <span className="text-[#8696a0]">
+                            <span className="text-[var(--text-muted)]">
                               {formatLastSeen((activeContactObj as any)?.lastSeen)}
                             </span>
                           )}
@@ -3420,14 +3424,14 @@ export default function Messages() {
                   <>
                     <button
                       onClick={() => handleStartCall('audio')}
-                      className="p-2 rounded-full hover:bg-[#2a3942] text-[#aebac1] hover:text-emerald-400 transition-colors cursor-pointer"
+                      className="p-2 rounded-full hover:bg-[var(--bg-active-nav)] text-[var(--text-secondary)] hover:text-emerald-400 transition-colors cursor-pointer"
                       title="Audio Call"
                     >
                       <Phone className="w-5 h-5" />
                     </button>
                     <button
                       onClick={() => handleStartCall('video')}
-                      className="p-2 rounded-full hover:bg-[#2a3942] text-[#aebac1] hover:text-blue-400 transition-colors cursor-pointer"
+                      className="p-2 rounded-full hover:bg-[var(--bg-active-nav)] text-[var(--text-secondary)] hover:text-blue-400 transition-colors cursor-pointer"
                       title="Video Call"
                     >
                       <Video className="w-5 h-5" />
@@ -3442,7 +3446,7 @@ export default function Messages() {
                     if (!next) setMessageSearchQuery('');
                   }}
                   className={`p-2 rounded-full transition-colors cursor-pointer ${
-                    showThreadSearch ? 'bg-blue-600 text-white shadow-sm' : 'hover:bg-[#2a3942] text-[#aebac1] hover:text-white'
+                    showThreadSearch ? 'bg-[var(--accent-primary)] text-white shadow-xs' : 'hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                   title={showThreadSearch ? "Close search" : "Search in conversation"}
                 >
@@ -3459,9 +3463,9 @@ export default function Messages() {
                   initial={{ height: 0, opacity: 0 }}
                   animate={{ height: 'auto', opacity: 1 }}
                   exit={{ height: 0, opacity: 0 }}
-                  className="px-4 py-2 border-b border-[#2a3942] bg-[#202c33] flex items-center gap-2.5 z-10 shrink-0 shadow-inner"
+                  className="px-4 py-2 border-b border-[var(--border-color)] bg-[var(--bg-elevated)] flex items-center gap-2.5 z-10 shrink-0 shadow-inner"
                 >
-                  <Search className="w-4 h-4 text-[#8696a0] shrink-0" />
+                  <Search className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
                   <input
                     type="text"
                     placeholder="Search in this chat..."
@@ -3473,7 +3477,7 @@ export default function Messages() {
                         setMessageSearchQuery('');
                       }
                     }}
-                    className="w-full bg-transparent text-xs font-medium outline-none text-[#e9edef] placeholder:text-[#8696a0]"
+                    className="w-full bg-transparent text-xs font-medium outline-none text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
                     autoFocus
                   />
                   <button 
@@ -3482,7 +3486,7 @@ export default function Messages() {
                       setShowThreadSearch(false);
                       setMessageSearchQuery('');
                     }} 
-                    className="p-1 rounded-full text-[#8696a0] hover:text-white hover:bg-[#2a3942] transition-colors cursor-pointer shrink-0"
+                    className="p-1 rounded-full text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer shrink-0"
                     title="Close search"
                   >
                     <X className="w-4 h-4" />
@@ -3492,24 +3496,24 @@ export default function Messages() {
             </AnimatePresence>
 
             {/* Message Feed Area */}
-            <div className="flex-1 overflow-y-auto min-h-0 p-4 sm:p-6 space-y-3 bg-[#0b141a] custom-scroll-area">
+            <div className="flex-1 overflow-y-auto min-h-0 p-4 sm:p-6 space-y-3 bg-[var(--bg-main)] custom-scroll-area">
               {isLoadingMessages ? (
-                <div className="h-full flex flex-col items-center justify-center gap-3 text-[#8696a0]">
+                <div className="h-full flex flex-col items-center justify-center gap-3 text-[var(--text-muted)]">
                   <Loader2 className="w-7 h-7 animate-spin text-blue-400" />
                   <p className="text-xs font-semibold">Synchronizing messages with Firestore...</p>
                 </div>
               ) : filteredMessages.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center p-6 text-center max-w-sm mx-auto space-y-3">
-                  <div className="w-14 h-14 rounded-full bg-[#202c33] border border-[#2a3942] flex items-center justify-center text-blue-400">
+                  <div className="w-14 h-14 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-color)] flex items-center justify-center text-blue-400">
                     <Lock className="w-6 h-6" />
                   </div>
                   <div>
-                    <h4 className="text-sm font-bold text-[#e9edef]">
+                    <h4 className="text-sm font-bold text-[var(--text-primary)]">
                       {selectedConversationType === 'channel'
                         ? `Welcome to #${activeChannelObj?.name || 'channel'}`
                         : `Direct conversation with ${activeContactObj?.name || 'teammate'}`}
                     </h4>
-                    <p className="text-xs text-[#8696a0] mt-1">
+                    <p className="text-xs text-[var(--text-muted)] mt-1">
                       This is the beginning of your encrypted conversation. Send a message to start collaborating!
                     </p>
                   </div>
@@ -3551,7 +3555,7 @@ export default function Messages() {
                       <div className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} max-w-[85%] sm:max-w-[70%]`}>
                         {/* Sender Name in Channels/Teams for other users */}
                         {!isMe && (selectedConversationType === 'channel' || selectedConversationType === 'team') && (
-                          <span className="text-[11px] font-bold text-[#53bdeb] mb-0.5 px-1">
+                          <span className="text-[11px] font-bold text-[var(--accent-primary)] mb-0.5 px-1">
                             {msg.sender.name}
                           </span>
                         )}
@@ -3567,7 +3571,7 @@ export default function Messages() {
                                 setTimeout(() => setHighlightedMsgId(null), 1800);
                               }
                             }}
-                            className="mb-1 px-3 py-1.5 bg-[#111b21]/70 border-l-3 border-blue-500 rounded-r-lg text-[11px] text-[#8696a0] max-w-full truncate cursor-pointer hover:bg-[#111b21] transition-colors"
+                            className="mb-1 px-3 py-1.5 bg-[var(--bg-card)] border-l-3 border-blue-500 rounded-r-lg text-[11px] text-[var(--text-muted)] max-w-full truncate cursor-pointer hover:bg-[var(--bg-card)] transition-colors"
                             title="Click to view quoted message"
                           >
                             <span className="font-bold text-blue-400 mr-1">↳ {msg.replyTo.senderName}:</span>
@@ -3579,8 +3583,8 @@ export default function Messages() {
                         <div
                           className={`pl-3.5 pr-6 py-2 rounded-xl text-[13.5px] leading-relaxed shadow-sm break-words relative group/bubble ${
                             isMe
-                              ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-tr-xs shadow-md shadow-blue-600/20'
-                              : 'bg-[#202c33] text-[#e9edef] rounded-tl-xs'
+                              ? 'bg-[#3458CE] text-white dark:bg-[#252A38] dark:text-[#F5F5F5] border border-transparent dark:border-[#7895F5]/40 rounded-tr-xs shadow-xs'
+                              : 'bg-[var(--bg-elevated)] text-[var(--text-primary)] rounded-tl-xs'
                           }`}
                         >
                           {/* WhatsApp Bubble Context Chevron (Appears on hover over message) */}
@@ -3594,7 +3598,7 @@ export default function Messages() {
                                 );
                                 setActiveReactionTrayMsgId(null);
                               }}
-                              className={`absolute top-1 right-1 w-5 h-5 rounded-full bg-black/25 hover:bg-black/45 text-[#8696a0] hover:text-white flex items-center justify-center transition-all cursor-pointer z-10 ${
+                              className={`absolute top-1 right-1 w-5 h-5 rounded-full bg-black/25 hover:bg-black/45 text-[var(--text-muted)] hover:text-white flex items-center justify-center transition-all cursor-pointer z-10 ${
                                 String(activeContextMenuMsgId) === String(msg.id)
                                   ? 'opacity-100'
                                   : 'opacity-0 group-hover:opacity-100'
@@ -3610,7 +3614,7 @@ export default function Messages() {
                             <div
                               className={`absolute top-7 ${
                                 isMe ? 'right-0' : 'left-0'
-                              } z-50 w-44 py-1.5 rounded-xl bg-[#233138] border border-[#2a3942] shadow-[0_12px_28px_rgba(0,0,0,0.65)] text-[#d1d7db] text-[13px] font-normal backdrop-blur-md animate-in fade-in zoom-in-95 duration-100`}
+                              } z-50 w-44 py-1.5 rounded-xl bg-[var(--bg-hover)] border border-[var(--border-color)] shadow-[0_12px_28px_rgba(0,0,0,0.65)] text-[var(--text-secondary)] text-[13px] font-normal backdrop-blur-md animate-in fade-in zoom-in-95 duration-100`}
                               onClick={(e) => e.stopPropagation()}
                             >
                               <button
@@ -3618,9 +3622,9 @@ export default function Messages() {
                                   setReplyToMessage(msg);
                                   setActiveContextMenuMsgId(null);
                                 }}
-                                className="w-full px-3 py-2 text-left hover:bg-[#182229] flex items-center gap-3 cursor-pointer transition-colors"
+                                className="w-full px-3 py-2 text-left hover:bg-[var(--bg-secondary)] flex items-center gap-3 cursor-pointer transition-colors"
                               >
-                                <Reply className="w-4 h-4 text-[#8696a0]" />
+                                <Reply className="w-4 h-4 text-[var(--text-muted)]" />
                                 <span>Reply</span>
                               </button>
 
@@ -3629,9 +3633,9 @@ export default function Messages() {
                                   setActiveReactionTrayMsgId(msg.id);
                                   setActiveContextMenuMsgId(null);
                                 }}
-                                className="w-full px-3 py-2 text-left hover:bg-[#182229] flex items-center gap-3 cursor-pointer transition-colors"
+                                className="w-full px-3 py-2 text-left hover:bg-[var(--bg-secondary)] flex items-center gap-3 cursor-pointer transition-colors"
                               >
-                                <Smile className="w-4 h-4 text-[#8696a0]" />
+                                <Smile className="w-4 h-4 text-[var(--text-muted)]" />
                                 <span>React</span>
                               </button>
 
@@ -3640,9 +3644,9 @@ export default function Messages() {
                                   setForwardModalData({ isOpen: true, messageText: msg.content });
                                   setActiveContextMenuMsgId(null);
                                 }}
-                                className="w-full px-3 py-2 text-left hover:bg-[#182229] flex items-center gap-3 cursor-pointer transition-colors"
+                                className="w-full px-3 py-2 text-left hover:bg-[var(--bg-secondary)] flex items-center gap-3 cursor-pointer transition-colors"
                               >
-                                <Share2 className="w-4 h-4 text-[#8696a0]" />
+                                <Share2 className="w-4 h-4 text-[var(--text-muted)]" />
                                 <span>Forward</span>
                               </button>
 
@@ -3651,9 +3655,9 @@ export default function Messages() {
                                   handleCopyMessage(msg.content);
                                   setActiveContextMenuMsgId(null);
                                 }}
-                                className="w-full px-3 py-2 text-left hover:bg-[#182229] flex items-center gap-3 cursor-pointer transition-colors"
+                                className="w-full px-3 py-2 text-left hover:bg-[var(--bg-secondary)] flex items-center gap-3 cursor-pointer transition-colors"
                               >
-                                <Copy className="w-4 h-4 text-[#8696a0]" />
+                                <Copy className="w-4 h-4 text-[var(--text-muted)]" />
                                 <span>Copy</span>
                               </button>
 
@@ -3664,13 +3668,13 @@ export default function Messages() {
                                       setEditingMessage(msg);
                                       setActiveContextMenuMsgId(null);
                                     }}
-                                    className="w-full px-3 py-2 text-left hover:bg-[#182229] flex items-center gap-3 cursor-pointer text-blue-400 hover:text-blue-300 transition-colors"
+                                    className="w-full px-3 py-2 text-left hover:bg-[var(--bg-secondary)] flex items-center gap-3 cursor-pointer text-blue-400 hover:text-blue-300 transition-colors"
                                   >
                                     <Edit2 className="w-4 h-4" />
                                     <span>Edit</span>
                                   </button>
 
-                                  <div className="h-px bg-[#2a3942] my-1" />
+                                  <div className="h-px bg-[var(--bg-active-nav)] my-1" />
 
                                   <button
                                     onClick={() => {
@@ -3689,7 +3693,7 @@ export default function Messages() {
 
                           {/* Deleted message state (Requirement 12) */}
                           {msg.isDeleted ? (
-                            <div className="italic text-[#8696a0] flex items-center gap-1.5 text-xs py-0.5">
+                            <div className="italic text-[var(--text-muted)] flex items-center gap-1.5 text-xs py-0.5">
                               <Trash2 className="w-3.5 h-3.5 opacity-60" />
                               <span>This message was deleted</span>
                             </div>
@@ -3700,7 +3704,7 @@ export default function Messages() {
 
                               {/* Image Preview (Requirement 17) */}
                               {isImage && msg.fileUrl && (
-                                <div className="mt-2 rounded-lg overflow-hidden border border-white/10 max-w-xs">
+                                <div className="mt-2 rounded-lg overflow-hidden border border-[var(--border-color)] max-w-xs">
                                   <img
                                     src={resolveMediaUrl(msg.fileUrl)}
                                     alt={msg.fileName || 'Attachment'}
@@ -3712,7 +3716,7 @@ export default function Messages() {
 
                               {/* Voice Message Player (Requirement 22) */}
                               {isVoice && msg.fileUrl && (
-                                <div className="mt-2 p-2 bg-[#111b21]/80 rounded-xl flex items-center gap-3 border border-white/10 min-w-[220px]">
+                                <div className="mt-2 p-2 bg-[var(--bg-card)] rounded-xl flex items-center gap-3 border border-[var(--border-color)] min-w-[220px]">
                                   <audio
                                     ref={(el) => {
                                       if (el) audioElementsRef.current[String(msg.id)] = el;
@@ -3735,7 +3739,8 @@ export default function Messages() {
                                         setPlayingAudioId(msg.id);
                                       }
                                     }}
-                                    className="w-8 h-8 rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 text-white flex items-center justify-center shrink-0 cursor-pointer shadow-sm hover:scale-105 active:scale-95 transition-all shadow-blue-500/25"
+                                    className="w-8 h-8 rounded-full bg-[var(--accent-primary)] text-white flex items-center justify-center shrink-0 cursor-pointer shadow-sm hover:opacity-90 transition-all"
+                                    aria-label={playingAudioId === msg.id ? 'Pause voice note' : 'Play voice note'}
                                   >
                                     {playingAudioId === msg.id ? (
                                       <Pause className="w-4 h-4 fill-current" />
@@ -3744,24 +3749,24 @@ export default function Messages() {
                                     )}
                                   </button>
                                   <div className="flex-1">
-                                    <div className="h-1.5 bg-[#202c33] rounded-full overflow-hidden">
+                                    <div className="h-1.5 bg-[var(--bg-elevated)] rounded-full overflow-hidden">
                                       <div className={`h-full bg-blue-500 ${playingAudioId === msg.id ? 'w-full animate-pulse' : 'w-1/3'}`} />
                                     </div>
-                                    <span className="text-[10px] text-[#8696a0] font-mono mt-1 block">Voice Note</span>
+                                    <span className="text-[10px] text-[var(--text-muted)] font-mono mt-1 block">Voice Note</span>
                                   </div>
                                 </div>
                               )}
 
                               {/* File Attachment Card with Enterprise PDF Viewer (Requirements 16, 18, 19) */}
                               {!isImage && !isVoice && msg.fileName && (
-                                <div className="mt-2.5 p-2.5 bg-[#111b21]/70 rounded-xl flex items-center justify-between gap-3 border border-white/10 shadow-inner">
+                                <div className="mt-2.5 p-2.5 bg-[var(--bg-card)] rounded-xl flex items-center justify-between gap-3 border border-[var(--border-color)] shadow-inner">
                                   <div className="flex items-center gap-2.5 truncate">
                                     <div className="w-8 h-8 rounded-lg bg-red-500/20 text-red-400 flex items-center justify-center shrink-0 border border-red-500/30">
                                       <FileText className="w-4 h-4" />
                                     </div>
                                     <div className="truncate">
-                                      <span className="text-xs font-bold text-[#e9edef] truncate block">{msg.fileName}</span>
-                                      <span className="text-[10px] text-[#8696a0] block">
+                                      <span className="text-xs font-bold text-[var(--text-primary)] truncate block">{msg.fileName}</span>
+                                      <span className="text-[10px] text-[var(--text-muted)] block">
                                         {msg.fileSize
                                           ? typeof msg.fileSize === 'number'
                                             ? `${(msg.fileSize / (1024 * 1024)).toFixed(1)} MB`
@@ -3785,7 +3790,7 @@ export default function Messages() {
                                           accessLevel: 'Restricted Workspace Access'
                                         });
                                       }}
-                                      className="px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-md shadow-blue-500/25 transition-transform active:scale-95"
+                                      className="px-2.5 py-1.5 rounded-lg bg-[var(--accent-primary)] hover:opacity-90 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-sm transition-all"
                                       title="Open Document in PDF Viewer"
                                     >
                                       <Eye className="w-3.5 h-3.5" />
@@ -3797,7 +3802,7 @@ export default function Messages() {
                                         download={msg.fileName}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="p-1.5 rounded-lg bg-[#202c33] hover:bg-[#2a3942] text-[#d1d7db] text-xs font-bold flex items-center justify-center transition-colors"
+                                        className="p-1.5 rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-active-nav)] text-[var(--text-secondary)] text-xs font-bold flex items-center justify-center transition-colors"
                                         title="Download Document"
                                       >
                                         <Download className="w-3.5 h-3.5" />
@@ -3810,8 +3815,8 @@ export default function Messages() {
                           )}
 
                           {/* Message Footer: Timestamp, Edited Badge & Read Checkmarks (Requirements 5, 8, 11) */}
-                          <div className="flex items-center justify-end gap-1.5 mt-1 text-[10px] text-[#8696a0]">
-                            {msg.isEdited && <span className="italic text-[9px] text-[#8696a0]">(edited)</span>}
+                          <div className="flex items-center justify-end gap-1.5 mt-1 text-[10px] text-[var(--text-muted)]">
+                            {msg.isEdited && <span className="italic text-[9px] text-[var(--text-muted)]">(edited)</span>}
                             <span>{formattedTime}</span>
                             {isMe && (
                               <MessageStatus
@@ -3831,10 +3836,10 @@ export default function Messages() {
                               <button
                                 key={emoji}
                                 onClick={() => handleToggleReaction(msg.id, emoji)}
-                                className="px-2 py-0.5 rounded-full bg-[#202c33] border border-[#2a3942] text-[11px] font-bold flex items-center gap-1 hover:scale-105 transition-all cursor-pointer"
+                                className="px-2 py-0.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-color)] text-[11px] font-bold flex items-center gap-1 hover:scale-105 transition-all cursor-pointer"
                               >
                                 <span>{emoji}</span>
-                                <span className="text-[9px] text-[#8696a0]">{userIds.length}</span>
+                                <span className="text-[9px] text-[var(--text-muted)]">{userIds.length}</span>
                               </button>
                             ))}
                           </div>
@@ -3862,9 +3867,9 @@ export default function Messages() {
                                 );
                                 setActiveContextMenuMsgId(null);
                               }}
-                              className={`w-7 h-7 rounded-full bg-[#182229]/80 hover:bg-[#202c33] text-[#8696a0] hover:text-[#d1d7db] flex items-center justify-center cursor-pointer shadow-sm transition-all active:scale-95 ${
+                              className={`w-7 h-7 rounded-full bg-[var(--bg-secondary)] hover:bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text-secondary)] flex items-center justify-center cursor-pointer shadow-sm transition-all active:scale-95 ${
                                 String(activeReactionTrayMsgId) === String(msg.id)
-                                  ? 'bg-[#202c33] text-white ring-1 ring-blue-500'
+                                  ? 'bg-[var(--bg-elevated)] text-[var(--accent-primary)] ring-1 ring-[var(--accent-primary)]'
                                   : ''
                               }`}
                               title="Add reaction"
@@ -3879,7 +3884,7 @@ export default function Messages() {
                                 e.stopPropagation();
                                 setReplyToMessage(msg);
                               }}
-                              className="w-7 h-7 rounded-full bg-[#182229]/80 hover:bg-[#202c33] text-[#8696a0] hover:text-[#d1d7db] flex items-center justify-center cursor-pointer shadow-sm transition-all active:scale-95"
+                              className="w-7 h-7 rounded-full bg-[var(--bg-secondary)] hover:bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text-secondary)] flex items-center justify-center cursor-pointer shadow-sm transition-all active:scale-95"
                               title="Reply"
                             >
                               <Reply className="w-3.5 h-3.5" />
@@ -3896,7 +3901,7 @@ export default function Messages() {
                                 transition={{ duration: 0.15 }}
                                 className={`absolute z-30 bottom-full mb-2 ${
                                   isMe ? 'left-0' : 'right-0'
-                                } flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#202c33] border border-[#2a3942] shadow-[0_8px_24px_rgba(0,0,0,0.55)] backdrop-blur-md`}
+                                } flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-color)] shadow-[0_8px_24px_rgba(0,0,0,0.55)] backdrop-blur-md`}
                                 onClick={(e) => e.stopPropagation()}
                               >
                                 {(['👍', '❤️', '😂', '😮', '😢', '🙏'] as const).map((emoji) => (
@@ -3907,7 +3912,7 @@ export default function Messages() {
                                       handleToggleReaction(msg.id, emoji);
                                       setActiveReactionTrayMsgId(null);
                                     }}
-                                    className="w-7 h-7 rounded-full hover:bg-[#2a3942] flex items-center justify-center text-sm transition-transform hover:scale-125 cursor-pointer active:scale-90"
+                                    className="w-7 h-7 rounded-full hover:bg-[var(--bg-active-nav)] flex items-center justify-center text-sm transition-transform hover:scale-125 cursor-pointer active:scale-90"
                                     title={`React ${emoji}`}
                                   >
                                     {emoji}
@@ -3930,7 +3935,7 @@ export default function Messages() {
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: 6, scale: 0.95 }}
                     transition={{ duration: 0.15 }}
-                    className="flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-[#202c33] border border-[#2a3942] text-[#8696a0] text-xs max-w-xs shadow-sm self-start my-1 shrink-0"
+                    className="flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-color)] text-[var(--text-muted)] text-xs max-w-xs shadow-sm self-start my-1 shrink-0"
                   >
                     <span className="font-semibold text-blue-400">{typingUserInActiveConv}</span>
                     <span>is typing</span>
@@ -3978,21 +3983,21 @@ export default function Messages() {
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-lg bg-[#202c33] border border-[#2a3942] rounded-2xl shadow-2xl overflow-hidden text-[#e9edef]"
+              className="w-full max-w-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-2xl shadow-2xl overflow-hidden text-[var(--text-primary)]"
             >
-              <div className="p-4 border-b border-[#2a3942] flex items-center justify-between">
+              <div className="p-4 border-b border-[var(--border-color)] flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                   <div className="w-8 h-8 rounded-full bg-blue-500/20 text-blue-400 flex items-center justify-center">
                     <FileText className="w-4 h-4" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-sm text-[#e9edef]">Send Workspace Document</h3>
-                    <p className="text-[11px] text-[#8696a0]">Select a document to share directly in chat</p>
+                    <h3 className="font-bold text-sm text-[var(--text-primary)]">Send Workspace Document</h3>
+                    <p className="text-[11px] text-[var(--text-muted)]">Select a document to share directly in chat</p>
                   </div>
                 </div>
                 <button
                   onClick={() => setIsDocumentPickerOpen(false)}
-                  className="p-1 rounded-lg text-[#8696a0] hover:text-white hover:bg-[#2a3942]"
+                  className="p-1 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -4000,7 +4005,7 @@ export default function Messages() {
 
               <div className="p-4 space-y-4 max-h-[60vh] overflow-y-auto">
                 <div>
-                  <label className="block text-xs font-semibold text-[#8696a0] uppercase mb-2 tracking-wider">
+                  <label className="block text-xs font-semibold text-[var(--text-muted)] uppercase mb-2 tracking-wider">
                     Available Workspace Documents
                   </label>
                   <div className="space-y-1.5">
@@ -4012,15 +4017,15 @@ export default function Messages() {
                           onClick={() => setSelectedDocToSend(docItem)}
                           className={`w-full p-2.5 rounded-xl border flex items-center justify-between text-left transition-all cursor-pointer ${
                             isSelected
-                              ? 'border-blue-500 bg-blue-500/15 text-[#e9edef]'
-                              : 'border-[#2a3942] hover:bg-[#2a3942] text-[#d1d7db]'
+                              ? 'border-blue-500 bg-blue-500/15 text-[var(--text-primary)]'
+                              : 'border-[var(--border-color)] hover:bg-[var(--bg-active-nav)] text-[var(--text-secondary)]'
                           }`}
                         >
                           <div className="flex items-center gap-3 truncate">
-                            <FileText className={`w-5 h-5 ${isSelected ? 'text-blue-400' : 'text-[#8696a0]'}`} />
+                            <FileText className={`w-5 h-5 ${isSelected ? 'text-blue-400' : 'text-[var(--text-muted)]'}`} />
                             <div className="truncate">
                               <p className="text-xs font-bold truncate">{docItem.title}</p>
-                              <p className="text-[10px] text-[#8696a0]">{docItem.size || '1.4 MB'}</p>
+                              <p className="text-[10px] text-[var(--text-muted)]">{docItem.size || '1.4 MB'}</p>
                             </div>
                           </div>
                           {isSelected && <CheckCheck className="w-4 h-4 text-blue-400" />}
@@ -4031,7 +4036,7 @@ export default function Messages() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#8696a0] uppercase mb-2 tracking-wider">
+                  <label className="block text-xs font-semibold text-[var(--text-muted)] uppercase mb-2 tracking-wider">
                     Recipient Target
                   </label>
                   <div className="grid grid-cols-2 gap-2 mb-2">
@@ -4043,7 +4048,7 @@ export default function Messages() {
                       className={`py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                         docRecipientType === 'channel'
                           ? 'bg-blue-600 text-white font-bold shadow-md shadow-blue-500/25'
-                          : 'bg-[#111b21] text-[#8696a0] hover:text-[#d1d7db]'
+                          : 'bg-[var(--bg-card)] text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
                       }`}
                     >
                       Project Channel
@@ -4056,7 +4061,7 @@ export default function Messages() {
                       className={`py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                         docRecipientType === 'dm'
                           ? 'bg-blue-600 text-white font-bold shadow-md shadow-blue-500/25'
-                          : 'bg-[#111b21] text-[#8696a0] hover:text-[#d1d7db]'
+                          : 'bg-[var(--bg-card)] text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
                       }`}
                     >
                       Teammate DM
@@ -4082,15 +4087,15 @@ export default function Messages() {
                             badgeColor: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
                           }))
                     }
-                    buttonClassName="w-full px-3 py-2 bg-[#111b21] border-[#2a3942] rounded-xl text-xs font-medium text-[#d1d7db]"
+                    buttonClassName="w-full px-3 py-2 bg-[var(--bg-card)] border-[var(--border-color)] rounded-xl text-xs font-medium text-[var(--text-secondary)]"
                   />
                 </div>
               </div>
 
-              <div className="p-4 border-t border-[#2a3942] flex items-center justify-end gap-2 bg-[#111b21]/50">
+              <div className="p-4 border-t border-[var(--border-color)] flex items-center justify-end gap-2 bg-[var(--bg-card)]">
                 <button
                   onClick={() => setIsDocumentPickerOpen(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-[#8696a0] hover:text-white hover:bg-[#2a3942]"
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
                 >
                   Cancel
                 </button>
@@ -4099,8 +4104,8 @@ export default function Messages() {
                   disabled={!selectedDocToSend}
                   className={`px-5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all ${
                     selectedDocToSend
-                      ? 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-md shadow-blue-500/25 cursor-pointer'
-                      : 'bg-[#2a3942] text-[#8696a0] cursor-not-allowed'
+                      ? 'bg-[var(--accent-primary)] hover:opacity-90 text-white shadow-sm cursor-pointer'
+                      : 'bg-[var(--bg-active-nav)] text-[var(--text-muted)] cursor-not-allowed'
                   }`}
                 >
                   <Send className="w-3.5 h-3.5" />
@@ -4122,29 +4127,29 @@ export default function Messages() {
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-md bg-[#202c33] border border-[#2a3942] rounded-2xl shadow-2xl overflow-hidden text-[#e9edef]"
+              className="w-full max-w-md bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-2xl shadow-2xl overflow-hidden text-[var(--text-primary)]"
             >
-              <div className="p-4 border-b border-[#2a3942] flex items-center justify-between">
+              <div className="p-4 border-b border-[var(--border-color)] flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                   <div className="w-8 h-8 rounded-full bg-blue-500/20 text-blue-400 flex items-center justify-center">
                     <UserPlus className="w-4 h-4" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-sm text-[#e9edef]">New Direct Message</h3>
-                    <p className="text-[11px] text-[#8696a0]">
+                    <h3 className="font-bold text-sm text-[var(--text-primary)]">New Direct Message</h3>
+                    <p className="text-[11px] text-[var(--text-muted)]">
                       Eligible members in {activeOrganization?.organizationName || 'organization'}
                     </p>
                   </div>
                 </div>
                 <button
                   onClick={() => setIsAddContactModalOpen(false)}
-                  className="p-1 rounded-lg text-[#8696a0] hover:text-white hover:bg-[#2a3942]"
+                  className="p-1 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
-              <div className="p-3 max-h-[60vh] overflow-y-auto space-y-1 divide-y divide-[#2a3942]">
+              <div className="p-3 max-h-[60vh] overflow-y-auto space-y-1 divide-y divide-[var(--border-color)]">
                 {contacts.map((contact) => (
                   <button
                     key={`modal_c_${contact.id}`}
@@ -4158,32 +4163,32 @@ export default function Messages() {
                       setIsAddContactModalOpen(false);
                       showToast(`Chat with ${contact.name} opened`);
                     }}
-                    className="w-full flex items-center justify-between p-3 hover:bg-[#2a3942] rounded-xl transition-all text-left cursor-pointer group"
+                    className="w-full flex items-center justify-between p-3 hover:bg-[var(--bg-active-nav)] rounded-xl transition-all text-left cursor-pointer group"
                   >
                     <div className="flex items-center gap-3 truncate">
                       <div className="relative shrink-0">
                         <img
                           src={resolveAvatar(contact.profilePhoto, contact.name, (contact as any).gender)}
                           alt={contact.name}
-                          className="w-10 h-10 rounded-full object-cover ring-1 ring-[#2a3942]"
+                          className="w-10 h-10 rounded-full object-cover ring-1 ring-[var(--border-color)]"
                         />
                         <span
-                          className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-[#202c33] ${
+                          className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-[var(--border-color)] ${
                             contact.status === 'busy'
                               ? 'bg-rose-500'
                               : contact.status === 'away'
                               ? 'bg-amber-400'
                               : contact.isOnline
                               ? 'bg-emerald-500'
-                              : 'bg-[#8696a0]'
+                              : 'bg-[var(--text-muted)]'
                           }`}
                         />
                       </div>
                       <div className="truncate">
-                        <p className="text-xs font-bold text-[#e9edef] group-hover:text-blue-400 transition-colors truncate">
+                        <p className="text-xs font-bold text-[var(--text-primary)] group-hover:text-blue-400 transition-colors truncate">
                           {contact.name}
                         </p>
-                        <p className="text-[10px] text-[#8696a0] truncate">
+                        <p className="text-[10px] text-[var(--text-muted)] truncate">
                           {contact.id === AI_ASSISTANT_ID
                             ? 'AI Copilot'
                             : `${formatRoleName(contact.role, 'title')} • ${
@@ -4198,7 +4203,7 @@ export default function Messages() {
                         </p>
                       </div>
                     </div>
-                    <ArrowRight className="w-4 h-4 text-[#8696a0] group-hover:text-blue-400 group-hover:translate-x-1 transition-all" />
+                    <ArrowRight className="w-4 h-4 text-[var(--text-muted)] group-hover:text-blue-400 group-hover:translate-x-1 transition-all" />
                   </button>
                 ))}
               </div>
@@ -4217,21 +4222,21 @@ export default function Messages() {
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-md bg-[#202c33] border border-[#2a3942] rounded-2xl shadow-2xl overflow-hidden text-[#e9edef]"
+              className="w-full max-w-md bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-2xl shadow-2xl overflow-hidden text-[var(--text-primary)]"
             >
-              <div className="p-4 border-b border-[#2a3942] flex items-center justify-between">
+              <div className="p-4 border-b border-[var(--border-color)] flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                   <div className="w-8 h-8 rounded-full bg-blue-500/20 text-blue-400 flex items-center justify-center">
                     <Settings className="w-4 h-4" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-sm text-[#e9edef]">Communication Settings</h3>
-                    <p className="text-[11px] text-[#8696a0]">Preferences are stored and persisted across sessions</p>
+                    <h3 className="font-bold text-sm text-[var(--text-primary)]">Communication Settings</h3>
+                    <p className="text-[11px] text-[var(--text-muted)]">Preferences are stored and persisted across sessions</p>
                   </div>
                 </div>
                 <button
                   onClick={() => setIsSettingsModalOpen(false)}
-                  className="p-1 rounded-lg text-[#8696a0] hover:text-white hover:bg-[#2a3942]"
+                  className="p-1 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -4239,9 +4244,9 @@ export default function Messages() {
 
               <div className="p-4 space-y-4 max-h-[60vh] overflow-y-auto">
                 <div>
-                  <h4 className="text-xs font-bold text-[#8696a0] uppercase tracking-wider mb-2">General & Chat</h4>
+                  <h4 className="text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider mb-2">General & Chat</h4>
                   <div className="space-y-3">
-                    <label className="flex items-center justify-between text-xs text-[#d1d7db] cursor-pointer">
+                    <label className="flex items-center justify-between text-xs text-[var(--text-secondary)] cursor-pointer">
                       <span>Sound effects on new messages</span>
                       <input
                         type="checkbox"
@@ -4250,7 +4255,7 @@ export default function Messages() {
                         className="w-4 h-4 accent-blue-500"
                       />
                     </label>
-                    <label className="flex items-center justify-between text-xs text-[#d1d7db] cursor-pointer">
+                    <label className="flex items-center justify-between text-xs text-[var(--text-secondary)] cursor-pointer">
                       <span>Press Enter to send (Shift+Enter for newline)</span>
                       <input
                         type="checkbox"
@@ -4259,7 +4264,7 @@ export default function Messages() {
                         className="w-4 h-4 accent-blue-500"
                       />
                     </label>
-                    <label className="flex items-center justify-between text-xs text-[#d1d7db] cursor-pointer">
+                    <label className="flex items-center justify-between text-xs text-[var(--text-secondary)] cursor-pointer">
                       <span>Desktop notifications for mentions</span>
                       <input
                         type="checkbox"
@@ -4271,10 +4276,10 @@ export default function Messages() {
                   </div>
                 </div>
 
-                <div className="pt-2 border-t border-[#2a3942]">
-                  <h4 className="text-xs font-bold text-[#8696a0] uppercase tracking-wider mb-2">Privacy & Visibility</h4>
+                <div className="pt-2 border-t border-[var(--border-color)]">
+                  <h4 className="text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider mb-2">Privacy & Visibility</h4>
                   <div className="space-y-3">
-                    <label className="flex items-center justify-between text-xs text-[#d1d7db] cursor-pointer">
+                    <label className="flex items-center justify-between text-xs text-[var(--text-secondary)] cursor-pointer">
                       <span>Send read receipts (Double Blue Checkmarks)</span>
                       <input
                         type="checkbox"
@@ -4283,7 +4288,7 @@ export default function Messages() {
                         className="w-4 h-4 accent-blue-500"
                       />
                     </label>
-                    <label className="flex items-center justify-between text-xs text-[#d1d7db] cursor-pointer">
+                    <label className="flex items-center justify-between text-xs text-[var(--text-secondary)] cursor-pointer">
                       <span>Show online availability status to teammates</span>
                       <input
                         type="checkbox"
@@ -4296,16 +4301,16 @@ export default function Messages() {
                 </div>
               </div>
 
-              <div className="p-4 border-t border-[#2a3942] flex items-center justify-end gap-2 bg-[#111b21]/50">
+              <div className="p-4 border-t border-[var(--border-color)] flex items-center justify-end gap-2 bg-[var(--bg-card)]">
                 <button
                   onClick={() => setIsSettingsModalOpen(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-[#8696a0] hover:text-white hover:bg-[#2a3942]"
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={() => handleSaveSettings(settings)}
-                  className="px-5 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-md shadow-blue-500/25 cursor-pointer"
+                  className="px-5 py-2 rounded-lg text-xs font-semibold bg-[var(--accent-primary)] hover:opacity-90 text-white shadow-sm cursor-pointer"
                 >
                   Save Settings
                 </button>
@@ -4325,11 +4330,11 @@ export default function Messages() {
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-sm bg-[#202c33] border border-[#2a3942] rounded-2xl shadow-2xl p-6 text-center text-[#e9edef] relative"
+              className="w-full max-w-sm bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-2xl shadow-2xl p-6 text-center text-[var(--text-primary)] relative"
             >
               <button
                 onClick={() => setIsViewProfileModalOpen(false)}
-                className="absolute top-4 right-4 p-1 text-[#8696a0] hover:text-white"
+                className="absolute top-4 right-4 p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -4342,25 +4347,25 @@ export default function Messages() {
                 />
               </div>
 
-              <h3 className="text-lg font-bold text-[#e9edef]">{user?.name}</h3>
+              <h3 className="text-lg font-bold text-[var(--text-primary)]">{user?.name}</h3>
               <p className="text-xs text-blue-400 font-semibold">{formatRoleName(user?.role)}</p>
-              <p className="text-xs text-[#8696a0] mt-0.5">{user?.email}</p>
+              <p className="text-xs text-[var(--text-muted)] mt-0.5">{user?.email}</p>
 
-              <div className="mt-5 p-3 bg-[#111b21] rounded-xl text-left text-xs space-y-2 border border-[#2a3942]">
+              <div className="mt-5 p-3 bg-[var(--bg-card)] rounded-xl text-left text-xs space-y-2 border border-[var(--border-color)]">
                 <div className="flex justify-between">
-                  <span className="text-[#8696a0]">Organization:</span>
-                  <span className="font-bold text-[#d1d7db]">{activeOrganization?.organizationName || 'Default Org'}</span>
+                  <span className="text-[var(--text-muted)]">Organization:</span>
+                  <span className="font-bold text-[var(--text-secondary)]">{activeOrganization?.organizationName || 'Default Org'}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#8696a0]">Department:</span>
-                  <span className="font-bold text-[#d1d7db]">{user?.department || 'Engineering'}</span>
+                  <span className="text-[var(--text-muted)]">Department:</span>
+                  <span className="font-bold text-[var(--text-secondary)]">{user?.department || 'Engineering'}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#8696a0]">Designation:</span>
-                  <span className="font-bold text-[#d1d7db]">{user?.designation || 'Specialist'}</span>
+                  <span className="text-[var(--text-muted)]">Designation:</span>
+                  <span className="font-bold text-[var(--text-secondary)]">{user?.designation || 'Specialist'}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#8696a0]">Status:</span>
+                  <span className="text-[var(--text-muted)]">Status:</span>
                   <span className={`font-bold capitalize ${
                     userStatus === 'busy'
                       ? 'text-rose-400'
@@ -4368,14 +4373,14 @@ export default function Messages() {
                       ? 'text-amber-400'
                       : userStatus === 'online'
                       ? 'text-emerald-400'
-                      : 'text-[#8696a0]'
+                      : 'text-[var(--text-muted)]'
                   }`}>{userStatus}</span>
                 </div>
               </div>
 
               <button
                 onClick={() => setIsViewProfileModalOpen(false)}
-                className="mt-5 w-full py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-bold rounded-xl shadow-md shadow-blue-500/25"
+                className="mt-5 w-full py-2 bg-[var(--accent-primary)] hover:opacity-90 text-white text-xs font-semibold rounded-lg shadow-sm cursor-pointer"
               >
                 Close
               </button>
@@ -4394,13 +4399,13 @@ export default function Messages() {
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-sm bg-[#202c33] border border-[#2a3942] rounded-2xl shadow-2xl p-5 text-[#e9edef] relative"
+              className="w-full max-w-sm bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-2xl shadow-2xl p-5 text-[var(--text-primary)] relative"
             >
-              <div className="flex items-center justify-between border-b border-[#2a3942] pb-3 mb-4">
-                <h3 className="font-bold text-sm text-[#e9edef]">Edit Profile Details</h3>
+              <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-3 mb-4">
+                <h3 className="font-bold text-sm text-[var(--text-primary)]">Edit Profile Details</h3>
                 <button
                   onClick={() => setIsEditProfileModalOpen(false)}
-                  className="p-1 text-[#8696a0] hover:text-white"
+                  className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -4408,30 +4413,30 @@ export default function Messages() {
 
               <div className="space-y-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-[#8696a0] uppercase mb-1">Full Name</label>
+                  <label className="block text-[11px] font-bold text-[var(--text-muted)] uppercase mb-1">Full Name</label>
                   <input
                     type="text"
                     value={editName}
                     onChange={(e) => setEditName(e.target.value)}
-                    className="w-full px-3 py-2 bg-[#111b21] border border-[#2a3942] rounded-xl text-xs text-[#d1d7db] outline-none focus:border-blue-500"
+                    className="w-full px-3 py-2 bg-[var(--bg-card)] border border-[var(--border-color)] rounded-xl text-xs text-[var(--text-secondary)] outline-none focus:border-blue-500"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-[#8696a0] uppercase mb-1">Designation</label>
+                  <label className="block text-[11px] font-bold text-[var(--text-muted)] uppercase mb-1">Designation</label>
                   <input
                     type="text"
                     value={editDesignation}
                     onChange={(e) => setEditDesignation(e.target.value)}
-                    className="w-full px-3 py-2 bg-[#111b21] border border-[#2a3942] rounded-xl text-xs text-[#d1d7db] outline-none focus:border-blue-500"
+                    className="w-full px-3 py-2 bg-[var(--bg-card)] border border-[var(--border-color)] rounded-xl text-xs text-[var(--text-secondary)] outline-none focus:border-blue-500"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-[#8696a0] uppercase mb-1">Department</label>
+                  <label className="block text-[11px] font-bold text-[var(--text-muted)] uppercase mb-1">Department</label>
                   <input
                     type="text"
                     value={editDepartment}
                     onChange={(e) => setEditDepartment(e.target.value)}
-                    className="w-full px-3 py-2 bg-[#111b21] border border-[#2a3942] rounded-xl text-xs text-[#d1d7db] outline-none focus:border-blue-500"
+                    className="w-full px-3 py-2 bg-[var(--bg-card)] border border-[var(--border-color)] rounded-xl text-xs text-[var(--text-secondary)] outline-none focus:border-blue-500"
                   />
                 </div>
               </div>
@@ -4439,13 +4444,13 @@ export default function Messages() {
               <div className="flex justify-end gap-2 mt-5">
                 <button
                   onClick={() => setIsEditProfileModalOpen(false)}
-                  className="px-4 py-2 rounded-xl text-xs text-[#8696a0] hover:text-white hover:bg-[#2a3942]"
+                  className="px-4 py-2 rounded-xl text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={handleSaveProfile}
-                  className="px-5 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-bold rounded-xl shadow-md shadow-blue-500/25"
+                  className="px-5 py-2 bg-[var(--accent-primary)] hover:opacity-90 text-white text-xs font-semibold rounded-lg shadow-sm cursor-pointer"
                 >
                   Save Changes
                 </button>
@@ -4465,19 +4470,19 @@ export default function Messages() {
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-sm bg-[#202c33] border border-[#2a3942] rounded-2xl p-5 text-center text-[#e9edef] shadow-2xl"
+              className="w-full max-w-sm bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-2xl p-5 text-center text-[var(--text-primary)] shadow-2xl"
             >
               <div className="w-12 h-12 rounded-full bg-rose-500/20 text-rose-400 flex items-center justify-center mx-auto mb-3">
                 <Trash2 className="w-6 h-6" />
               </div>
-              <h3 className="text-base font-bold text-[#e9edef]">Delete this message?</h3>
-              <p className="text-xs text-[#8696a0] mt-1.5 leading-relaxed">
+              <h3 className="text-base font-bold text-[var(--text-primary)]">Delete this message?</h3>
+              <p className="text-xs text-[var(--text-muted)] mt-1.5 leading-relaxed">
                 The message content will be replaced with "This message was deleted" to preserve conversation history.
               </p>
               <div className="flex gap-2 justify-center mt-5">
                 <button
                   onClick={() => setDeleteConfirmMsgId(null)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-[#8696a0] hover:text-white hover:bg-[#2a3942]"
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
                 >
                   Cancel
                 </button>
@@ -4503,32 +4508,32 @@ export default function Messages() {
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-md bg-[#202c33] border border-[#2a3942] rounded-2xl shadow-2xl overflow-hidden text-[#e9edef]"
+              className="w-full max-w-md bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-2xl shadow-2xl overflow-hidden text-[var(--text-primary)]"
             >
-              <div className="p-4 border-b border-[#2a3942] flex items-center justify-between">
+              <div className="p-4 border-b border-[var(--border-color)] flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Share2 className="w-4 h-4 text-blue-400" />
                   <h3 className="font-bold text-sm">Forward Message</h3>
                 </div>
                 <button
                   onClick={() => setForwardModalData({ isOpen: false, messageText: '' })}
-                  className="p-1 rounded-lg text-[#8696a0] hover:text-white"
+                  className="p-1 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
-              <div className="p-3 bg-[#111b21] border-b border-[#2a3942] text-xs text-[#8696a0] italic truncate">
+              <div className="p-3 bg-[var(--bg-card)] border-b border-[var(--border-color)] text-xs text-[var(--text-muted)] italic truncate">
                 "{forwardModalData.messageText}"
               </div>
 
               <div className="p-3 max-h-60 overflow-y-auto space-y-1">
-                <p className="text-[10px] font-bold text-[#8696a0] uppercase px-2 mb-1">Select recipient:</p>
+                <p className="text-[10px] font-bold text-[var(--text-muted)] uppercase px-2 mb-1">Select recipient:</p>
                 {contacts.filter(c => c.id !== AI_ASSISTANT_ID).map((c) => (
                   <button
                     key={`fwd_c_${c.id}`}
                     onClick={() => handleForwardMessage('dm', c.id)}
-                    className="w-full p-2 rounded-xl hover:bg-[#2a3942] flex items-center gap-2.5 text-left cursor-pointer transition-colors"
+                    className="w-full p-2 rounded-xl hover:bg-[var(--bg-active-nav)] flex items-center gap-2.5 text-left cursor-pointer transition-colors"
                   >
                     <img
                       src={resolveAvatar(c.profilePhoto, c.name, (c as any).gender)}
@@ -4536,8 +4541,8 @@ export default function Messages() {
                       className="w-8 h-8 rounded-full object-cover"
                     />
                     <div className="truncate">
-                      <p className="text-xs font-bold text-[#e9edef]">{c.name}</p>
-                      <p className="text-[10px] text-[#8696a0]">{formatRoleName(c.role, 'title')}</p>
+                      <p className="text-xs font-bold text-[var(--text-primary)]">{c.name}</p>
+                      <p className="text-[10px] text-[var(--text-muted)]">{formatRoleName(c.role, 'title')}</p>
                     </div>
                   </button>
                 ))}
@@ -4545,12 +4550,12 @@ export default function Messages() {
                   <button
                     key={`fwd_ch_${ch.id}`}
                     onClick={() => handleForwardMessage('channel', ch.id)}
-                    className="w-full p-2 rounded-xl hover:bg-[#2a3942] flex items-center gap-2.5 text-left cursor-pointer transition-colors"
+                    className="w-full p-2 rounded-xl hover:bg-[var(--bg-active-nav)] flex items-center gap-2.5 text-left cursor-pointer transition-colors"
                   >
-                    <div className="w-8 h-8 rounded-full bg-[#1e293b] border border-blue-500/30 flex items-center justify-center text-blue-400 font-bold text-xs">#</div>
+                    <div className="w-8 h-8 rounded-full bg-[var(--bg-secondary)] border border-blue-500/30 flex items-center justify-center text-blue-400 font-bold text-xs">#</div>
                     <div className="truncate">
-                      <p className="text-xs font-bold text-[#e9edef]">#{ch.name}</p>
-                      <p className="text-[10px] text-[#8696a0]">{ch.description || 'Channel'}</p>
+                      <p className="text-xs font-bold text-[var(--text-primary)]">#{ch.name}</p>
+                      <p className="text-[10px] text-[var(--text-muted)]">{ch.description || 'Channel'}</p>
                     </div>
                   </button>
                 ))}
@@ -4578,14 +4583,14 @@ export default function Messages() {
                   <a
                     href={activeImageLightbox.url}
                     download={activeImageLightbox.title || 'image.png'}
-                    className="p-1.5 rounded-lg bg-[#202c33] hover:bg-[#2a3942] text-white transition-colors"
+                    className="p-1.5 rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] transition-colors"
                     title="Download Image"
                   >
                     <Download className="w-4 h-4" />
                   </a>
                   <button
                     onClick={() => setActiveImageLightbox({ isOpen: false, url: '', title: '' })}
-                    className="p-1.5 rounded-lg bg-[#202c33] hover:bg-[#2a3942] text-white transition-colors"
+                    className="p-1.5 rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] transition-colors"
                   >
                     <X className="w-4 h-4" />
                   </button>

@@ -1,15 +1,15 @@
 import { create } from 'zustand';
 
 export type AccentColor = 'blue' | 'purple' | 'green' | 'orange' | 'red' | 'teal';
-export type ThemeMode = 'light' | 'dark';
+export type ThemeMode = 'light' | 'dark' | 'system';
 
 export const ACCENT_PRESETS: Record<AccentColor, { color: string; hover: string; light: string; gradient: string; glow: string }> = {
   blue: {
-    color: '#3B82F6',
-    hover: '#2563EB',
-    light: 'rgba(59, 130, 246, 0.15)',
-    gradient: 'linear-gradient(135deg, #3B82F6, #6366F1)',
-    glow: 'rgba(59, 130, 246, 0.35)'
+    color: '#3458CE',
+    hover: '#2947B0',
+    light: '#E8EEFF',
+    gradient: 'linear-gradient(135deg, #3458CE, #2947B0)',
+    glow: 'rgba(52, 88, 206, 0.22)'
   },
   purple: {
     color: '#8B5CF6',
@@ -94,7 +94,7 @@ interface UIState {
   hideToast: () => void;
   toggleSidebar: () => void;
   toggleTheme: () => void;
-  setThemeMode: (mode: ThemeMode, persist?: boolean) => void;
+  setThemeMode: (mode: ThemeMode, persist?: boolean, options?: { skipRemoteSync?: boolean }) => void;
   setAccentColor: (color: AccentColor, persist?: boolean) => void;
   setDashboardPrefs: (prefs: Partial<DashboardPrefs>) => void;
   initTheme: () => void;
@@ -112,7 +112,7 @@ interface UIState {
   setGlassEffects: (enabled: boolean, persist?: boolean) => void;
   setLivePulse: (enabled: boolean, persist?: boolean) => void;
   setCompactMode: (enabled: boolean, persist?: boolean) => void;
-  commitAppearance: () => void;
+  commitAppearance: (options?: { skipRemoteSync?: boolean }) => void;
   discardAppearance: () => void;
   signOutModalOpen: boolean;
   setSignOutModalOpen: (isOpen: boolean) => void;
@@ -161,21 +161,109 @@ export const applyInterfaceStyles = (glass: boolean, pulse: boolean, compact: bo
   }
 };
 
-const applyAccentStyles = (accent: AccentColor) => {
+export const resolveIsDarkMode = (mode: ThemeMode): boolean => {
+  if (mode === 'dark') return true;
+  if (mode === 'light') return false;
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    return window.matchMedia('(prefers-color-scheme: dark)').matches;
+  }
+  return false;
+};
+
+const applyAccentStyles = (accent: AccentColor, isDark = false) => {
   const preset = ACCENT_PRESETS[accent] || ACCENT_PRESETS.blue;
   if (typeof document !== 'undefined') {
     const root = document.documentElement;
-    root.style.setProperty('--accent-color', preset.color);
-    root.style.setProperty('--accent-hover', preset.hover);
-    root.style.setProperty('--accent-light', preset.light);
-    root.style.setProperty('--accent-gradient', preset.gradient);
-    root.style.setProperty('--accent-glow', preset.glow);
+    // Human-crafted Obsidian Black (#8BA4D9) & Pearl Platinum (#365A9D) tokens
+    const effectiveColor = accent === 'blue' ? (isDark ? '#8BA4D9' : '#365A9D') : preset.color;
+    const effectiveHover = accent === 'blue' ? (isDark ? '#7894CF' : '#2C4B84') : preset.hover;
+    const effectiveSolid =
+      accent === 'blue'
+        ? isDark
+          ? '#2D5299'
+          : '#365A9D'
+        : accent === 'purple'
+        ? '#6D28D9'
+        : accent === 'green'
+        ? '#15803D'
+        : accent === 'orange'
+        ? '#B45309'
+        : accent === 'red'
+        ? '#B91C1C'
+        : accent === 'teal'
+        ? '#0F766E'
+        : preset.color;
+    const effectiveSolidHover =
+      accent === 'blue'
+        ? isDark
+          ? '#3962B3'
+          : '#2C4B84'
+        : effectiveSolid;
+    const effectiveLight = accent === 'blue' ? (isDark ? '#1D222B' : '#EBF0F8') : preset.light;
+    const effectiveGradient =
+      accent === 'blue'
+        ? isDark
+          ? 'linear-gradient(135deg, #8BA4D9, #718CC7)'
+          : 'linear-gradient(135deg, #365A9D, #2C4B84)'
+        : preset.gradient;
+    const effectiveGlow =
+      accent === 'blue'
+        ? isDark
+          ? 'rgba(139, 164, 217, 0.16)'
+          : 'rgba(54, 90, 157, 0.14)'
+        : preset.glow;
 
-    // Override Tailwind v4 / standard CSS color variables dynamically
-    root.style.setProperty('--color-blue-500', preset.color);
-    root.style.setProperty('--color-blue-600', preset.hover);
-    root.style.setProperty('--color-indigo-600', preset.hover);
+    root.style.setProperty('--accent-primary', effectiveColor);
+    root.style.setProperty('--accent-color', effectiveColor);
+    root.style.setProperty('--accent-hover', effectiveHover);
+    root.style.setProperty('--accent-solid', effectiveSolid);
+    root.style.setProperty('--accent-solid-hover', effectiveSolidHover);
+    root.style.setProperty('--accent-light', effectiveLight);
+    root.style.setProperty('--accent-gradient', effectiveGradient);
+    root.style.setProperty('--accent-glow', effectiveGlow);
+    root.style.setProperty('--primary', effectiveColor);
+    root.style.setProperty('--primary-hover', effectiveHover);
+    root.style.setProperty('--primary-light', effectiveLight);
+    root.style.setProperty('--border-focus', effectiveColor);
+
+    // Override Tailwind v4 / standard CSS color variables dynamically with WCAG AA button contrast
+    root.style.setProperty('--color-blue-500', effectiveColor);
+    root.style.setProperty('--color-blue-600', effectiveSolid);
+    root.style.setProperty('--color-indigo-600', effectiveSolid);
   }
+};
+
+const applyThemeToDocument = (mode: ThemeMode, accent: AccentColor) => {
+  if (typeof document === 'undefined') return;
+  const isDark = resolveIsDarkMode(mode);
+  const root = document.documentElement;
+
+  if (isDark) {
+    root.classList.add('dark');
+    root.setAttribute('data-theme', 'obsidian');
+    root.style.backgroundColor = '#0C0D0E';
+    root.style.colorScheme = 'dark';
+  } else {
+    root.classList.remove('dark');
+    root.setAttribute('data-theme', 'pearl');
+    root.style.backgroundColor = '#F4F5F6';
+    root.style.colorScheme = 'light';
+  }
+  root.setAttribute('data-theme-mode', mode);
+
+  const themeMeta = document.querySelector('meta[name="theme-color"]');
+  if (themeMeta) {
+    themeMeta.setAttribute('content', isDark ? '#0C0D0E' : '#F4F5F6');
+  }
+
+  applyAccentStyles(accent, isDark);
+};
+
+const readStoredThemeMode = (): ThemeMode => {
+  if (typeof localStorage === 'undefined') return 'light';
+  const raw = localStorage.getItem('themeMode') || localStorage.getItem('theme');
+  if (raw === 'dark' || raw === 'light' || raw === 'system') return raw;
+  return 'light'; // Pearl Platinum default for new users
 };
 
 const getInitialView = (): string => {
@@ -221,9 +309,9 @@ const getInitialView = (): string => {
 
 export const useUIStore = create<UIState>((set, get) => ({
   sidebarExpanded: typeof localStorage !== 'undefined' ? localStorage.getItem('sidebarExpanded') !== 'false' : true,
-  darkMode: false,
-  themeMode: 'light',
-  accentColor: 'blue',
+  darkMode: resolveIsDarkMode(readStoredThemeMode()),
+  themeMode: readStoredThemeMode(),
+  accentColor: (typeof localStorage !== 'undefined' ? (localStorage.getItem('accentColor') as AccentColor) || 'blue' : 'blue'),
   dashboardPrefs: {
     showWidgets: true,
     showStats: true,
@@ -251,25 +339,15 @@ export const useUIStore = create<UIState>((set, get) => ({
   toggleTheme: () => {
     const nextDark = !get().darkMode;
     const nextMode: ThemeMode = nextDark ? 'dark' : 'light';
-    set({ darkMode: nextDark, themeMode: nextMode });
-    get().commitAppearance();
-    if (nextDark) {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
+    get().setThemeMode(nextMode, true);
   },
 
-  setThemeMode: (mode: ThemeMode, persist = false) => {
-    const isDark = mode === 'dark';
+  setThemeMode: (mode: ThemeMode, persist = true, options?: { skipRemoteSync?: boolean }) => {
+    const isDark = resolveIsDarkMode(mode);
     set({ themeMode: mode, darkMode: isDark });
+    applyThemeToDocument(mode, get().accentColor);
     if (persist) {
-      get().commitAppearance();
-    }
-    if (isDark) {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
+      get().commitAppearance(options);
     }
   },
 
@@ -278,7 +356,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   compactMode: typeof localStorage !== 'undefined' ? localStorage.getItem('pms_compact_mode') === 'true' : false,
 
   savedAppearance: {
-    themeMode: typeof localStorage !== 'undefined' && localStorage.getItem('themeMode') === 'dark' ? 'dark' : 'light',
+    themeMode: readStoredThemeMode(),
     accentColor: (typeof localStorage !== 'undefined' ? localStorage.getItem('accentColor') || 'blue' : 'blue') as AccentColor,
     glassEffects: typeof localStorage !== 'undefined' ? localStorage.getItem('pms_glass_effects') !== 'false' : true,
     livePulse: typeof localStorage !== 'undefined' ? localStorage.getItem('pms_live_pulse') !== 'false' : true,
@@ -311,13 +389,13 @@ export const useUIStore = create<UIState>((set, get) => ({
 
   setAccentColor: (color: AccentColor, persist = false) => {
     set({ accentColor: color });
-    applyAccentStyles(color);
+    applyAccentStyles(color, get().darkMode);
     if (persist) {
       get().commitAppearance();
     }
   },
 
-  commitAppearance: () => {
+  commitAppearance: (options?: { skipRemoteSync?: boolean }) => {
     const { themeMode, darkMode, accentColor, glassEffects, livePulse, compactMode } = get();
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem('themeMode', themeMode);
@@ -336,11 +414,14 @@ export const useUIStore = create<UIState>((set, get) => ({
         compactMode,
       },
     });
+    if (!options?.skipRemoteSync && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('pms-theme-persisted', { detail: { themeMode } }));
+    }
   },
 
   discardAppearance: () => {
     const { savedAppearance } = get();
-    const isDark = savedAppearance.themeMode === 'dark';
+    const isDark = resolveIsDarkMode(savedAppearance.themeMode);
 
     set({
       themeMode: savedAppearance.themeMode,
@@ -360,14 +441,7 @@ export const useUIStore = create<UIState>((set, get) => ({
       localStorage.setItem('pms_compact_mode', String(savedAppearance.compactMode));
     }
 
-    if (typeof document !== 'undefined') {
-      if (isDark) {
-        document.documentElement.classList.add('dark');
-      } else {
-        document.documentElement.classList.remove('dark');
-      }
-    }
-    applyAccentStyles(savedAppearance.accentColor);
+    applyThemeToDocument(savedAppearance.themeMode, savedAppearance.accentColor);
     applyInterfaceStyles(savedAppearance.glassEffects, savedAppearance.livePulse, savedAppearance.compactMode);
   },
 
@@ -378,15 +452,14 @@ export const useUIStore = create<UIState>((set, get) => ({
   },
 
   initTheme: () => {
-    const rawMode = localStorage.getItem('themeMode');
-    const savedMode: ThemeMode = rawMode === 'dark' ? 'dark' : 'light';
+    const savedMode = readStoredThemeMode();
     const savedAccent = (localStorage.getItem('accentColor') || 'blue') as AccentColor;
     const savedGlass = localStorage.getItem('pms_glass_effects') !== 'false';
     const savedPulse = localStorage.getItem('pms_live_pulse') !== 'false';
     const savedCompact = localStorage.getItem('pms_compact_mode') === 'true';
     const savedPrefs = localStorage.getItem('dashboardPrefs');
 
-    const isDark = savedMode === 'dark';
+    const isDark = resolveIsDarkMode(savedMode);
 
     const snapshot: AppearanceSnapshot = {
       themeMode: savedMode,
@@ -407,14 +480,8 @@ export const useUIStore = create<UIState>((set, get) => ({
       dashboardPrefs: savedPrefs ? JSON.parse(savedPrefs) : get().dashboardPrefs,
     });
 
-    applyAccentStyles(savedAccent);
+    applyThemeToDocument(savedMode, savedAccent);
     applyInterfaceStyles(savedGlass, savedPulse, savedCompact);
-
-    if (isDark) {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
   },
 
   setLanguage: (lang) => set({ activeLanguage: lang }),
@@ -448,7 +515,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   hideToast: () => set({ toast: null })
 }));
 
-// Listen for global custom events to trigger toasts from non-React contexts
+// Listen for global custom events and OS color-scheme changes
 if (typeof window !== 'undefined') {
   window.addEventListener('app-toast', (e: any) => {
     const { message, type, duration } = e.detail || {};
@@ -456,4 +523,17 @@ if (typeof window !== 'undefined') {
       useUIStore.getState().showToast(message, type || 'success', duration);
     }
   });
+
+  if (typeof window.matchMedia === 'function') {
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    const handleSystemThemeChange = () => {
+      const state = useUIStore.getState();
+      if (state.themeMode === 'system') {
+        const isDark = resolveIsDarkMode('system');
+        useUIStore.setState({ darkMode: isDark });
+        applyThemeToDocument('system', state.accentColor);
+      }
+    };
+    mediaQuery.addEventListener('change', handleSystemThemeChange);
+  }
 }

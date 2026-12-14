@@ -377,10 +377,10 @@ export default function StepVerificationDashboard() {
       <div className="py-2 overflow-x-auto custom-scrollbar">
         <div className="relative flex items-center justify-between w-full max-w-4xl mx-auto px-6 min-w-[500px] sm:min-w-0">
           {/* Featherlight 2px connecting rail */}
-          <div className="absolute left-10 right-10 top-4 h-[2px] bg-slate-200/80 dark:bg-slate-800 z-0">
+          <div className="absolute left-10 right-10 top-4 h-[2px] bg-slate-200/80 dark:bg-[#202024] z-0">
             {/* Active progressive glowing bar */}
             <div
-              className="h-full bg-gradient-to-r from-blue-500 via-cyan-400 to-emerald-400 transition-all duration-500 shadow-[0_0_8px_rgba(59,130,246,0.6)]"
+              className="h-full bg-gradient-to-r from-blue-500 via-cyan-400 to-emerald-400 transition-all duration-500"
               style={{ width: `${progressPct}%` }}
             />
           </div>
@@ -397,10 +397,10 @@ export default function StepVerificationDashboard() {
                 <div
                   className={`w-8 h-8 rounded-full flex items-center justify-center font-mono text-xs transition-all duration-300 ${
                     isApproved
-                      ? 'bg-white dark:bg-[#07080c] border-2 border-emerald-500 text-emerald-600 dark:text-emerald-400 shadow-[0_0_10px_rgba(16,185,129,0.3)]'
+                      ? 'bg-white dark:bg-[#141416] border-2 border-emerald-500 text-emerald-600 dark:text-emerald-400'
                       : isActive
-                      ? 'bg-white dark:bg-[#07080c] border-2 border-blue-600 text-blue-600 dark:border-cyan-400 dark:text-cyan-400 shadow-[0_0_14px_rgba(37,99,235,0.4)] scale-110 font-bold'
-                      : 'bg-slate-50 dark:bg-[#07080c] border border-slate-300 dark:border-slate-800 text-slate-400'
+                      ? 'bg-white dark:bg-[#141416] border-2 border-blue-600 text-blue-600 dark:border-cyan-400 dark:text-cyan-400 scale-110 font-bold'
+                      : 'bg-slate-50 dark:bg-[#141416] border border-slate-300 dark:border-[#29292D] text-slate-400'
                   }`}
                 >
                   {isApproved ? (
@@ -506,7 +506,7 @@ export default function StepVerificationDashboard() {
       {/* 1. TOP PARENT TASK & SEQUENTIAL MILESTONE STEPPER */}
       {/* ========================================================================= */}
       {tasks.length === 0 ? (
-        <div className="border border-slate-200/60 dark:border-slate-800/50 rounded-2xl p-8 sm:p-12 text-center bg-white/40 dark:bg-[#07080c]/30 backdrop-blur-md space-y-4">
+        <div className="border border-slate-200/60 dark:border-[#29292D] rounded-2xl p-8 sm:p-12 text-center bg-white/40 dark:bg-[#141416] backdrop-blur-md space-y-4">
           <div className="w-14 h-14 mx-auto rounded-2xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center border border-blue-500/20">
             <ShieldCheck className="w-7 h-7" />
           </div>
@@ -518,9 +518,9 @@ export default function StepVerificationDashboard() {
           </p>
         </div>
       ) : selectedTaskId === 'ALL' ? (
-        <div className="border border-slate-200/60 dark:border-slate-800/50 rounded-2xl p-5 bg-white/40 dark:bg-[#07080c]/30 backdrop-blur-md space-y-6">
+        <div className="border border-slate-200/60 dark:border-[#29292D] rounded-2xl p-5 bg-white/40 dark:bg-[#141416] backdrop-blur-md space-y-6">
           {/* Top Row: Title, Summary & Switcher */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200/50 dark:border-slate-800/50 pb-4">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200/50 dark:border-[#29292D] pb-4">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
                 <h2 className="text-base font-bold text-slate-900 dark:text-white">
@@ -545,17 +545,17 @@ export default function StepVerificationDashboard() {
               <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 block">Active Tracks</span>
               <span className="text-sm font-bold text-slate-900 dark:text-white mt-0.5 block">{tasks.length} Tasks</span>
             </div>
-            <div className="h-6 w-[1px] bg-slate-200 dark:bg-slate-800 hidden sm:block" />
+            <div className="h-6 w-[1px] bg-slate-200 dark:bg-[#202024] hidden sm:block" />
             <div>
               <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 block">Milestones</span>
               <span className="text-sm font-bold text-slate-900 dark:text-white mt-0.5 block">{allTaskSteps.length} Gated Stages</span>
             </div>
-            <div className="h-6 w-[1px] bg-slate-200 dark:bg-slate-800 hidden sm:block" />
+            <div className="h-6 w-[1px] bg-slate-200 dark:bg-[#202024] hidden sm:block" />
             <div>
               <span className="text-[10px] uppercase font-bold tracking-wider text-emerald-600 dark:text-emerald-400 block">Verified</span>
               <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400 mt-0.5 block">{approvedStepsCount} Completed</span>
             </div>
-            <div className="h-6 w-[1px] bg-slate-200 dark:bg-slate-800 hidden sm:block" />
+            <div className="h-6 w-[1px] bg-slate-200 dark:bg-[#202024] hidden sm:block" />
             <div>
               <span className="text-[10px] uppercase font-bold tracking-wider text-amber-500 dark:text-amber-400 block">Review Ready</span>
               <span className="text-sm font-bold text-amber-600 dark:text-amber-400 mt-0.5 block">{pendingStepsCount} Deliverables</span>
@@ -563,7 +563,7 @@ export default function StepVerificationDashboard() {
           </div>
 
           {/* Pipelines rendered cleanly with featherlight stepper */}
-          <div className="divide-y divide-slate-200/60 dark:divide-slate-800/60 pt-1">
+          <div className="divide-y divide-slate-200/60 dark:divide-[#29292D] pt-1">
             {tasks.map((task) => {
               const meta = getParentTaskMeta(task);
               return (
@@ -598,9 +598,9 @@ export default function StepVerificationDashboard() {
           </div>
         </div>
       ) : currentTaskMeta ? (
-        <div className="border border-slate-200/60 dark:border-slate-800/50 rounded-2xl p-5 bg-white/40 dark:bg-[#07080c]/30 backdrop-blur-md space-y-5">
+        <div className="border border-slate-200/60 dark:border-[#29292D] rounded-2xl p-5 bg-white/40 dark:bg-[#141416] backdrop-blur-md space-y-5">
           {/* Parent Task Metadata Bar */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200/50 dark:border-slate-800/50 pb-4">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200/50 dark:border-[#29292D] pb-4">
             <div className="space-y-1">
               <button
                 onClick={() => setSelectedTaskId('ALL')}
@@ -667,10 +667,10 @@ export default function StepVerificationDashboard() {
                   <span
                     className={`px-1.5 py-0.2 text-[9px] font-bold rounded-full ${
                       isActive
-                        ? 'bg-white/20 text-white dark:bg-slate-900/20 dark:text-slate-900'
+                        ? 'bg-white/20 text-white dark:bg-[#18181B] dark:text-slate-900'
                         : tab.id === 'pending'
                         ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
-                        : 'bg-slate-200/80 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                        : 'bg-slate-200/80 text-slate-600 dark:bg-[#202024] dark:text-slate-400'
                     }`}
                   >
                     {tab.count}
@@ -698,11 +698,11 @@ export default function StepVerificationDashboard() {
       {/* 3. STEP VERIFICATION & APPROVAL MATRIX TABLE */}
       {/* ========================================================================= */}
       {activeTab !== 'audit' && (
-        <div className="border border-slate-200/60 dark:border-slate-800/50 rounded-2xl overflow-hidden bg-white/40 dark:bg-[#07080c]/30 backdrop-blur-md">
+        <div className="border border-slate-200/60 dark:border-[#29292D] rounded-2xl overflow-hidden bg-white/40 dark:bg-[#141416] backdrop-blur-md">
           {/* Header Row summary */}
-          <div className="px-5 py-3.5 border-b border-slate-200/50 dark:border-slate-800/50 flex items-center justify-between">
+          <div className="px-5 py-3.5 border-b border-slate-200/50 dark:border-[#29292D] flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-blue-500 shadow-[0_0_6px_rgba(59,130,246,0.6)]" />
+              <span className="w-2 h-2 rounded-full bg-blue-500" />
               <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
                 Step Verification Matrix
               </h3>
@@ -715,7 +715,7 @@ export default function StepVerificationDashboard() {
           <div className="overflow-x-auto custom-scrollbar">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="border-b border-slate-200/50 dark:border-slate-800/50 text-[10px] font-bold text-slate-400 uppercase tracking-wider bg-slate-50/50 dark:bg-white/[0.01]">
+                <tr className="border-b border-slate-200/50 dark:border-[#29292D] text-[10px] font-bold text-slate-400 uppercase tracking-wider bg-slate-50/50 dark:bg-white/[0.01]">
                   <th className="py-3 px-5 w-24">Step</th>
                   <th className="py-3 px-4 min-w-[240px]">Task Objective</th>
                   <th className="py-3 px-4 min-w-[190px]">Deliverable</th>
@@ -725,7 +725,7 @@ export default function StepVerificationDashboard() {
                   <th className="py-3 px-5 text-right w-28">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/40 text-slate-700 dark:text-slate-300">
+              <tbody className="divide-y divide-slate-100 dark:divide-[#29292D] text-slate-700 dark:text-slate-300">
                 {filteredSteps.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="py-12 text-center text-slate-400 dark:text-slate-500">
@@ -758,7 +758,7 @@ export default function StepVerificationDashboard() {
                                   ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
                                   : isPending
                                   ? 'bg-blue-500/10 text-blue-600 dark:text-cyan-400 font-extrabold'
-                                  : 'bg-slate-100 dark:bg-slate-800/60 text-slate-400'
+                                  : 'bg-slate-100 dark:bg-[#202024] text-slate-400'
                               }`}
                             >
                               {isApproved ? (
@@ -820,7 +820,7 @@ export default function StepVerificationDashboard() {
                             </div>
                           ) : (
                             <div className="flex items-center gap-2 text-slate-400 dark:text-slate-500">
-                              <div className="w-6 h-6 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-[10px] font-bold">
+                              <div className="w-6 h-6 rounded-full bg-slate-100 dark:bg-[#202024] flex items-center justify-center text-[10px] font-bold">
                                 ?
                               </div>
                               <span className="text-xs italic">Unassigned</span>
@@ -831,7 +831,7 @@ export default function StepVerificationDashboard() {
                         {/* 5. Progress Micro Bar */}
                         <td className="py-3.5 px-4 text-center">
                           <div className="inline-flex items-center justify-center gap-2.5">
-                            <div className="w-16 sm:w-20 h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden shrink-0">
+                            <div className="w-16 sm:w-20 h-1.5 bg-slate-100 dark:bg-[#202024] rounded-full overflow-hidden shrink-0">
                               <div
                                 className={`h-full rounded-full transition-all duration-500 ${
                                   isApproved
@@ -840,7 +840,7 @@ export default function StepVerificationDashboard() {
                                     ? 'bg-blue-500'
                                     : isChanges
                                     ? 'bg-amber-500'
-                                    : 'bg-slate-300 dark:bg-slate-700'
+                                    : 'bg-slate-300 dark:bg-[#252529]'
                                 }`}
                                 style={{ width: `${progressPct}%` }}
                               />
@@ -855,7 +855,7 @@ export default function StepVerificationDashboard() {
                         <td className="py-3.5 px-4 text-center">
                           {isApproved ? (
                             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.8)]" />
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                               <span>Verified</span>
                             </span>
                           ) : isPending ? (
@@ -870,7 +870,7 @@ export default function StepVerificationDashboard() {
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 dark:text-slate-500">
-                              <span className="w-1.5 h-1.5 rounded-full bg-slate-300 dark:bg-slate-700" />
+                              <span className="w-1.5 h-1.5 rounded-full bg-slate-300 dark:bg-[#252529]" />
                               <span>Locked</span>
                             </span>
                           )}
@@ -881,7 +881,7 @@ export default function StepVerificationDashboard() {
                           {isPending ? (
                             <button
                               onClick={() => setInspectingStep(step)}
-                              className="px-3.5 py-1.5 rounded-lg text-xs font-bold text-white bg-blue-600 hover:bg-blue-500 shadow-[0_0_12px_rgba(37,99,235,0.35)] transition-all cursor-pointer inline-flex items-center gap-1.5"
+                              className="px-3.5 py-1.5 rounded-lg text-xs font-bold text-white bg-blue-600 hover:bg-blue-500 transition-all cursor-pointer inline-flex items-center gap-1.5"
                             >
                               <span>Review</span>
                               <ArrowRight className="w-3.5 h-3.5" />
@@ -909,7 +909,7 @@ export default function StepVerificationDashboard() {
       {/* 4. AUDIT & ACTIVITY HISTORY STREAM */}
       {/* ========================================================================= */}
       {activeTab === 'audit' && (
-        <div className="bg-white dark:bg-[#0e131f]/90 backdrop-blur-xl p-6 border border-slate-200/90 dark:border-slate-800/80 rounded-2xl space-y-6 shadow-xs dark:shadow-xl">
+        <div className="bg-white dark:bg-[#18181B] backdrop-blur-xl p-6 border border-slate-200/90 dark:border-[#29292D] rounded-2xl space-y-6 shadow-xs dark:shadow-xl">
           <div>
             <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <Activity className="w-5 h-5 text-emerald-600 dark:text-emerald-400" /> Immutable Step Verification Audit History
@@ -926,15 +926,15 @@ export default function StepVerificationDashboard() {
               <p className="text-[11px] text-slate-400 mt-0.5">Verification sign-offs, reviews, and milestone unlocks will appear here.</p>
             </div>
           ) : (
-            <div className="relative pl-6 space-y-6 border-l-2 border-slate-200 dark:border-slate-800">
+            <div className="relative pl-6 space-y-6 border-l-2 border-slate-200 dark:border-[#29292D]">
               {auditLogs.map((log) => (
                 <div key={log.id} className="relative space-y-1">
                   <span
-                    className={`absolute -left-[31px] top-0 w-4 h-4 rounded-full border-2 border-white dark:border-[#07080c] ${
+                    className={`absolute -left-[31px] top-0 w-4 h-4 rounded-full border-2 border-white dark:border-[#18181B] ${
                       log.action === 'STEP_APPROVED'
-                        ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)]'
+                        ? 'bg-emerald-500'
                         : log.action === 'WORK_SUBMITTED'
-                        ? 'bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.8)]'
+                        ? 'bg-amber-500'
                         : 'bg-blue-500'
                     }`}
                   />
@@ -961,20 +961,20 @@ export default function StepVerificationDashboard() {
       {/* 5. STEP INSPECTION & SIGN-OFF MODAL (PORTALED TO DOCUMENT.BODY) */}
       {/* ========================================================================= */}
       {inspectingStep && createPortal(
-        <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-slate-900/20 dark:bg-slate-950/80 backdrop-blur-sm p-4 touch-none overscroll-contain modal-dialog-root">
+        <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-slate-950/35 dark:bg-black/70 backdrop-blur-sm p-4 touch-none overscroll-contain modal-dialog-root">
           <div
             onClick={() => setInspectingStep(null)}
-            className="absolute inset-0 bg-slate-900/20 dark:bg-slate-950/70 backdrop-blur-sm cursor-pointer"
+            className="absolute inset-0 cursor-pointer"
           />
 
           <div
             role="dialog"
             aria-modal="true"
             onClick={(e) => e.stopPropagation()}
-            className="relative pointer-events-auto select-text touch-auto w-full max-w-xl max-h-[88vh] overflow-y-auto p-6 bg-white dark:bg-[#0e131f] border border-slate-300 dark:border-slate-800 rounded-3xl shadow-[0_25px_50px_-12px_rgba(0,0,0,0.15)] dark:shadow-2xl space-y-5 text-slate-900 dark:text-white modal-dialog-contain overscroll-contain ring-1 ring-black/5 dark:ring-white/5"
+            className="relative pointer-events-auto select-text touch-auto w-full max-w-xl max-h-[88vh] overflow-y-auto p-6 glass-modal rounded-3xl space-y-5 text-[var(--text-primary)] modal-dialog-contain overscroll-contain"
           >
             {/* Modal Header */}
-            <div className="flex items-start justify-between border-b border-slate-100 dark:border-slate-800/80 pb-4">
+            <div className="flex items-start justify-between border-b border-slate-100 dark:border-[#29292D] pb-4">
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   <span className="px-2.5 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-500/20 dark:text-blue-400 font-mono text-[10px] font-bold">
@@ -996,10 +996,10 @@ export default function StepVerificationDashboard() {
             </div>
 
             {/* Objective & Expected Output */}
-            <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#07080c]/60 border border-slate-200 dark:border-slate-800/80 space-y-2 shadow-sm">
+            <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#141416] border border-slate-200 dark:border-[#29292D] space-y-2 shadow-sm">
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Milestone Objective</span>
               <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">{inspectingStep.objective}</p>
-              <div className="pt-2 border-t border-slate-200 dark:border-slate-800/80 flex items-center justify-between text-xs">
+              <div className="pt-2 border-t border-slate-200 dark:border-[#29292D] flex items-center justify-between text-xs">
                 <span className="text-slate-500 dark:text-slate-400">Expected Deliverable:</span>
                 <span className="font-semibold text-blue-600 dark:text-blue-400">{inspectingStep.expectedOutput}</span>
               </div>
@@ -1041,7 +1041,7 @@ export default function StepVerificationDashboard() {
                           className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-mono shadow-sm transition-all flex items-center gap-1.5 cursor-pointer ${
                             isPdf
                               ? 'bg-red-50 dark:bg-red-500/10 border-red-200 dark:border-red-500/30 text-red-700 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-500/20 hover:border-red-300 dark:hover:border-red-500/50'
-                              : 'bg-white dark:bg-[#07080c] border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 hover:bg-slate-50'
+                              : 'bg-white dark:bg-[#141416] border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 hover:bg-slate-50'
                           }`}
                         >
                           <span>{isPdf ? '📕' : '📄'}</span>
@@ -1056,14 +1056,14 @@ export default function StepVerificationDashboard() {
                 )}
               </div>
             ) : (
-              <div className="p-4 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 rounded-2xl text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2">
+              <div className="p-4 bg-slate-50 dark:bg-[#18181B] border border-slate-200 dark:border-[#29292D] rounded-2xl text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2">
                 <Lock className="w-4 h-4 text-slate-400 dark:text-slate-500" />
                 <span>Employee has not submitted work evidence proof for this milestone step yet.</span>
               </div>
             )}
 
             {/* Upload Your Task PDF Deliverable (Drag & Drop + Versioning) */}
-            <div className="pt-3 border-t border-slate-200 dark:border-slate-800/80">
+            <div className="pt-3 border-t border-slate-200 dark:border-[#29292D]">
               <TaskPdfUploader
                 taskId={inspectingStep.taskId}
                 stepId={inspectingStep.id}
@@ -1088,11 +1088,11 @@ export default function StepVerificationDashboard() {
                     placeholder="Enter review remarks, approval sign-off note, or requested modifications..."
                     value={reviewerNotes}
                     onChange={(e) => setReviewerNotes(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-[#07080c]/80 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 outline-none focus:border-blue-500 resize-none"
+                    className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-[#141416] border border-slate-200 dark:border-[#29292D] rounded-xl text-xs font-semibold text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 outline-none focus:border-blue-500 resize-none"
                   />
                 </div>
 
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 pt-2 border-t border-slate-100 dark:border-[#29292D]">
                   <button
                     type="button"
                     onClick={() => handleVerifyAction('REJECT')}

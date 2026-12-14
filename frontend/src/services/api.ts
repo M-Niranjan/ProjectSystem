@@ -60,7 +60,18 @@ initMocks();
 const mockAdapter = async (config: any) => {
   const url = config.url || '';
   const method = config.method || 'get';
-  const data = config.data ? JSON.parse(config.data) : null;
+  let data: any = null;
+  if (config.data) {
+    if (typeof config.data === 'string') {
+      try {
+        data = JSON.parse(config.data);
+      } catch {
+        data = config.data;
+      }
+    } else if (!(typeof FormData !== 'undefined' && config.data instanceof FormData)) {
+      data = config.data;
+    }
+  }
 
   const getTasks = () => JSON.parse(localStorage.getItem('mock_tasks') || '[]');
   const setTasks = (val: any) => localStorage.setItem('mock_tasks', JSON.stringify(val));
@@ -669,14 +680,16 @@ api.interceptors.response.use(
       return Promise.reject(error);
     }
 
-    // Graceful offline fallback: If server is unreachable, connection refused, or timed out (common on mobile phone)
+    // Graceful offline fallback ONLY when backend host is truly unreachable (never mask real 500s from a live server)
     const isNetworkOrServerDown =
       !error.response ||
       error.code === 'ECONNABORTED' ||
       error.code === 'ERR_NETWORK' ||
       error.message?.includes('Network Error') ||
       error.message?.includes('timeout') ||
-      (error.response?.status >= 500 && error.response?.status <= 504);
+      error.response?.status === 502 ||
+      error.response?.status === 503 ||
+      error.response?.status === 504;
 
     if (isNetworkOrServerDown && typeof mockAdapter === 'function') {
       try {

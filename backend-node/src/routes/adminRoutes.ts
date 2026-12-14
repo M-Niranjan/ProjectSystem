@@ -13,7 +13,12 @@ router.post('/create-employee', authenticateToken, requireRole(Role.ROLE_ADMIN, 
 // Security & Audit Logs (stored in Firebase Firestore)
 router.get('/audit-logs', authenticateToken, requireRole(Role.ROLE_ADMIN, Role.ROLE_MANAGER), AdminController.getAuditLogs);
 router.post('/audit-logs', authenticateToken, AdminController.createAuditLog);
-router.get('/user/:userId', authenticateToken, AdminController.getAuditLogs);
+router.post('/', authenticateToken, AdminController.createAuditLog);
+router.get('/user/:userId', authenticateToken, AdminController.getUserAuditLogs);
+
+// Roles & Permissions matrix
+router.get('/roles', authenticateToken, requireRole(Role.ROLE_ADMIN, Role.ROLE_MANAGER), AdminController.getRolesMatrix);
+router.put('/roles', authenticateToken, requireRole(Role.ROLE_ADMIN), AdminController.updateRolesMatrix);
 
 export default router;
 

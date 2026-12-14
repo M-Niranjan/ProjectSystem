@@ -6,6 +6,7 @@ import api from '../services/api';
 import { useUIStore } from '../store/useUIStore';
 import TeamMemberPickerModal from '../components/TeamMemberPickerModal';
 import { useScrollLock } from '../hooks/useScrollLock';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import LuxurySelect from '../components/common/LuxurySelect';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
 import { useAuthStore } from '../store/useAuthStore';
@@ -97,6 +98,7 @@ export default function Projects() {
   // Hook into global live auto-refresh
   useLiveRefresh(fetchProjects);
   useScrollLock(isModalOpen || isPickerOpen);
+  useEscapeKey(isModalOpen && !isPickerOpen, () => setIsModalOpen(false));
 
   const toggleFavorite = async (id: number, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -283,15 +285,15 @@ export default function Projects() {
           </div>
 
           {/* Status filter selection */}
-          <div className="flex items-center gap-1.5 bg-slate-100/50 dark:bg-white/5 border border-slate-200/50 dark:border-white/5 p-1 rounded-xl overflow-x-auto max-w-full scrollbar-none no-scrollbar">
+          <div className="flex items-center gap-1.5 bg-[var(--bg-secondary)] border border-[var(--border-subtle)] p-1 rounded-lg overflow-x-auto max-w-full scrollbar-none no-scrollbar">
             {['ALL', 'PLANNING', 'ACTIVE', 'COMPLETED', 'ARCHIVED'].map(statusVal => (
               <button
                 key={statusVal}
                 onClick={() => setStatusFilter(statusVal)}
-                className={`px-3 py-1.5 rounded-lg text-[10px] font-black transition-colors cursor-pointer ${
+                className={`px-3 py-1.5 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
                   statusFilter === statusVal
-                    ? 'bg-blue-600 text-white shadow-md'
-                    : 'text-slate-500 hover:text-slate-800 dark:hover:text-white'
+                    ? 'bg-[var(--accent-solid)] text-white shadow-xs'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
                 }`}
               >
                 {statusVal}
@@ -303,20 +305,24 @@ export default function Projects() {
         {/* Layout grid/list switches */}
         <div className="flex items-center gap-2">
           <button
+            type="button"
             onClick={() => setIsGridView(true)}
-            className={`w-9 h-9 flex items-center justify-center rounded-xl border border-slate-200/50 dark:border-white/5 cursor-pointer transition-colors ${
-              isGridView ? 'bg-blue-600 text-white' : 'bg-slate-100/50 dark:bg-white/5 text-slate-400 hover:text-slate-800 dark:hover:text-white'
+            aria-label="Grid view"
+            className={`w-9 h-9 flex items-center justify-center rounded-lg border border-[var(--border-subtle)] cursor-pointer transition-colors ${
+              isGridView ? 'bg-[var(--accent-primary)] text-white border-transparent' : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
             }`}
           >
-            <LayoutGrid className="w-4.5 h-4.5" />
+            <LayoutGrid className="w-4 h-4" />
           </button>
           <button
+            type="button"
             onClick={() => setIsGridView(false)}
-            className={`w-9 h-9 flex items-center justify-center rounded-xl border border-slate-200/50 dark:border-white/5 cursor-pointer transition-colors ${
-              !isGridView ? 'bg-blue-600 text-white' : 'bg-slate-100/50 dark:bg-white/5 text-slate-400 hover:text-slate-800 dark:hover:text-white'
+            aria-label="List view"
+            className={`w-9 h-9 flex items-center justify-center rounded-lg border border-[var(--border-subtle)] cursor-pointer transition-colors ${
+              !isGridView ? 'bg-[var(--accent-primary)] text-white border-transparent' : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
             }`}
           >
-            <List className="w-4.5 h-4.5" />
+            <List className="w-4 h-4" />
           </button>
         </div>
       </div>
@@ -347,33 +353,39 @@ export default function Projects() {
 
                 <div className="space-y-4">
                   <div className="flex items-start justify-between">
-                    <span className={`text-[8px] font-black px-2 py-0.5 rounded uppercase ${
-                      project.status === 'COMPLETED' ? 'bg-green-500/10 text-green-500' :
-                      project.status === 'PLANNING' ? 'bg-slate-500/10 text-slate-400' :
-                      'bg-blue-500/10 text-blue-500'
+                    <span className={`text-[10px] font-semibold px-2 py-0.5 rounded uppercase tracking-wide ${
+                      project.status === 'COMPLETED' ? 'bg-[var(--status-success-bg)] text-[var(--status-success)]' :
+                      project.status === 'PLANNING' ? 'bg-[var(--bg-secondary)] text-[var(--text-secondary)]' :
+                      'bg-[var(--nav-active-bg)] text-[var(--accent-primary)]'
                     }`}>
                       {project.status}
                     </span>
                     
                     <div className="flex items-center gap-1.5">
                       <button
+                        type="button"
                         onClick={(e) => toggleFavorite(project.id, e)}
-                        className={`p-1 rounded-lg hover:bg-white/15 transition-colors cursor-pointer ${project.isFavorite ? 'text-amber-500' : 'text-slate-400'}`}
+                        aria-label={project.isFavorite ? `Remove ${project.name} from favorites` : `Favorite ${project.name}`}
+                        className={`p-1 rounded-lg hover:bg-[var(--bg-hover)] transition-colors cursor-pointer ${project.isFavorite ? 'text-[var(--status-warning)]' : 'text-[var(--text-muted)]'}`}
                       >
                         <Star className="w-4 h-4 fill-current" />
                       </button>
                       {isAdmin && (
                         <>
                           <button
+                            type="button"
                             onClick={(e) => openEditModal(project, e)}
-                            className="p-1 rounded-lg hover:bg-white/15 text-slate-400 hover:text-blue-500 transition-colors cursor-pointer"
+                            aria-label={`Edit ${project.name}`}
+                            className="p-1 rounded-lg hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-[var(--accent-primary)] transition-colors cursor-pointer"
                             title="Edit Project"
                           >
                             <Pencil className="w-4 h-4" />
                           </button>
                           <button
+                            type="button"
                             onClick={(e) => deleteProject(project.id, e)}
-                            className="p-1 rounded-lg hover:bg-red-500/10 text-slate-400 hover:text-red-500 transition-colors cursor-pointer"
+                            aria-label={`Delete ${project.name}`}
+                            className="p-1 rounded-lg hover:bg-[var(--status-error-bg)] text-[var(--text-muted)] hover:text-[var(--status-error)] transition-colors cursor-pointer"
                             title="Delete Project"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -384,27 +396,27 @@ export default function Projects() {
                   </div>
 
                   <div>
-                    <h3 className="text-lg font-black text-slate-800 dark:text-white line-clamp-1">{project.name}</h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">{project.description}</p>
+                    <h3 className="text-base font-semibold text-[var(--text-primary)] line-clamp-1">{project.name}</h3>
+                    <p className="text-xs text-[var(--text-secondary)] mt-1 line-clamp-2">{project.description}</p>
                   </div>
                 </div>
 
                 <div className="space-y-3">
                   {/* Budget tracking progress */}
                   <div className="space-y-1">
-                    <div className="flex justify-between items-center text-[10px] font-bold text-slate-400">
+                    <div className="flex justify-between items-center text-[11px] font-medium text-[var(--text-secondary)]">
                       <span>Budget: ${project.spent} / ${project.budget}</span>
                       <span>{pct}% spent</span>
                     </div>
-                    <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                    <div className="w-full h-1.5 bg-[var(--bg-secondary)] rounded-full overflow-hidden">
                       <div
-                        className="h-full bg-blue-500 rounded-full"
+                        className="h-full bg-[var(--accent-primary)] rounded-full"
                         style={{ width: `${Math.min(100, pct)}%` }}
                       ></div>
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between text-[10px] font-bold text-slate-400 border-t border-slate-200/30 dark:border-white/5 pt-3">
+                  <div className="flex items-center justify-between text-[11px] font-medium text-[var(--text-secondary)] border-t border-[var(--border-subtle)] pt-3">
                     <span className="flex items-center gap-1">
                       <Calendar className="w-3.5 h-3.5" /> Due {project.deadline}
                     </span>
@@ -457,23 +469,29 @@ export default function Projects() {
 
                   <div className="flex items-center justify-end gap-1 sm:gap-1.5 flex-shrink-0">
                     <button
+                      type="button"
                       onClick={(e) => toggleFavorite(project.id, e)}
-                      className={`p-1.5 sm:p-1 rounded hover:bg-white/10 ${project.isFavorite ? 'text-amber-500' : 'text-slate-400'}`}
+                      aria-label={project.isFavorite ? 'Remove favorite' : 'Favorite project'}
+                      className={`p-2 sm:p-1.5 rounded-lg hover:bg-[var(--bg-hover)] transition-colors cursor-pointer ${project.isFavorite ? 'text-amber-500' : 'text-[var(--text-muted)]'}`}
                     >
                       <Star className="w-4 h-4 fill-current" />
                     </button>
                     {isAdmin && (
                       <>
                         <button
+                          type="button"
                           onClick={(e) => openEditModal(project, e)}
-                          className="p-1.5 sm:p-1 rounded hover:bg-white/10 text-slate-400 hover:text-blue-500"
+                          aria-label={`Edit ${project.name}`}
+                          className="p-2 sm:p-1.5 rounded-lg hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-[var(--accent-primary)] transition-colors cursor-pointer"
                           title="Edit Project"
                         >
                           <Pencil className="w-4 h-4" />
                         </button>
                         <button
+                          type="button"
                           onClick={(e) => deleteProject(project.id, e)}
-                          className="p-1.5 sm:p-1 rounded hover:bg-red-500/10 text-slate-400 hover:text-red-500"
+                          aria-label={`Delete ${project.name}`}
+                          className="p-2 sm:p-1.5 rounded-lg hover:bg-[var(--status-error-bg)] text-[var(--text-muted)] hover:text-[var(--status-error)] transition-colors cursor-pointer"
                           title="Delete Project"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -502,40 +520,42 @@ export default function Projects() {
             role="dialog"
             aria-modal="true"
             onClick={(e) => e.stopPropagation()}
-            className="glass-panel w-full max-w-lg max-h-[88vh] overflow-y-auto p-6 shadow-2xl relative border border-slate-200/50 dark:border-white/10 modal-dialog-contain overscroll-contain pointer-events-auto select-text touch-auto"
+            className="glass-modal w-full max-w-lg max-h-[88vh] overflow-y-auto p-6 relative rounded-3xl modal-dialog-contain overscroll-contain pointer-events-auto select-text touch-auto"
           >
               <button
+                type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+                aria-label="Close modal"
+                className="absolute top-3.5 right-3.5 min-w-[44px] min-h-[44px] sm:min-w-9 sm:min-h-9 flex items-center justify-center rounded-full bg-[var(--bg-secondary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-color)] cursor-pointer transition-colors"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4.5 h-4.5" />
               </button>
 
-              <h2 className="text-xl font-black text-slate-800 dark:text-white flex items-center gap-2 mb-4">
-                <FolderGit2 className="w-5 h-5 text-blue-500" /> {isEditMode ? 'Edit Project Workspace' : 'Initialize New Project Workspace'}
+              <h2 className="text-xl font-black text-[var(--text-primary)] flex items-center gap-2 mb-4 pr-10">
+                <FolderGit2 className="w-5 h-5 text-[var(--accent-primary)]" /> {isEditMode ? 'Edit Project Workspace' : 'Initialize New Project Workspace'}
               </h2>
 
               <form onSubmit={handleCreateProject} className="space-y-4">
                 <div className="space-y-1">
-                  <label className="text-[10px] font-black uppercase text-slate-400 tracking-wider">Project Name</label>
+                  <label className="text-[10px] font-black uppercase text-[var(--text-muted)] tracking-wider">Project Name</label>
                   <input
                     type="text"
                     required
                     placeholder="e.g. Prologue mobile app"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    className="w-full px-4 py-2.5 bg-white/5 border border-slate-200/50 dark:border-white/5 rounded-xl text-slate-800 dark:text-white outline-none focus:border-blue-500/50 transition-all font-semibold text-xs"
+                    className="w-full px-4 py-2.5 bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl text-[var(--text-primary)] outline-none focus:border-[var(--border-focus)] transition-all font-semibold text-xs"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[10px] font-black uppercase text-slate-400 tracking-wider">Description</label>
+                  <label className="text-[10px] font-black uppercase text-[var(--text-muted)] tracking-wider">Description</label>
                   <textarea
                     rows={2}
                     placeholder="Provide context and milestone targets..."
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
-                    className="w-full px-4 py-2 bg-white/5 border border-slate-200/50 dark:border-white/5 rounded-xl text-slate-800 dark:text-white outline-none focus:border-blue-500/50 transition-all font-semibold text-xs resize-none"
+                    className="w-full px-4 py-2 bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl text-[var(--text-primary)] outline-none focus:border-[var(--border-focus)] transition-all font-semibold text-xs resize-none"
                   ></textarea>
                 </div>
 
@@ -692,12 +712,12 @@ export default function Projects() {
                           addMemberEmail();
                         }
                       }}
-                      className="flex-1 px-4 py-2 bg-white/5 border border-slate-200/50 dark:border-white/5 rounded-xl text-slate-800 dark:text-white outline-none focus:border-blue-500/50 transition-all font-semibold text-xs"
+                      className="flex-1 px-4 py-2 bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl text-[var(--text-primary)] outline-none focus:border-[var(--border-focus)] transition-all font-semibold text-xs"
                     />
                     <button
                       type="button"
                       onClick={addMemberEmail}
-                      className="px-4 py-2 bg-slate-100 dark:bg-white/5 border border-slate-200/50 dark:border-white/5 hover:bg-white/10 text-slate-800 dark:text-white rounded-xl font-black text-xs cursor-pointer transition-colors"
+                      className="min-h-[40px] px-4 py-2 bg-[var(--bg-secondary)] border border-[var(--border-color)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] rounded-xl font-bold text-xs cursor-pointer transition-colors"
                     >
                       Add
                     </button>
@@ -741,17 +761,17 @@ export default function Projects() {
                 </div>
 
                 {/* Action buttons */}
-                <div className="flex flex-col-reverse sm:flex-row gap-2.5 sm:gap-3 justify-end border-t border-slate-200/30 dark:border-white/5 pt-4 mt-6">
+                <div className="flex flex-col-reverse sm:flex-row gap-2.5 sm:gap-3 justify-end border-t border-[var(--border-color)] pt-4 mt-6">
                   <button
                     type="button"
                     onClick={() => setIsModalOpen(false)}
-                    className="w-full sm:w-auto px-4 py-2.5 sm:py-2 border border-slate-200/50 dark:border-white/5 rounded-xl hover:bg-white/10 text-slate-500 dark:text-slate-400 font-bold text-xs cursor-pointer transition-colors text-center"
+                    className="w-full sm:w-auto min-h-[42px] px-4 py-2.5 sm:py-2 bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-xl hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-bold text-xs cursor-pointer transition-colors text-center"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="w-full sm:w-auto px-5 py-2.5 sm:py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-xl font-bold text-xs cursor-pointer shadow-lg shadow-blue-500/10 transition-colors text-center"
+                    className="w-full sm:w-auto min-h-[42px] px-5 py-2.5 sm:py-2 bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white rounded-xl font-bold text-xs cursor-pointer shadow-sm transition-colors text-center"
                   >
                     {isEditMode ? 'Save Workspace Changes' : 'Initialize Workspace'}
                   </button>

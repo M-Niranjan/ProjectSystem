@@ -95,7 +95,7 @@ export default function CreateChannelModal({
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 15 }}
           transition={{ duration: 0.2, ease: 'easeOut' }}
-          className="relative w-full max-w-lg max-h-[88vh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/10 rounded-3xl p-6 shadow-2xl z-10 text-slate-900 dark:text-white modal-dialog-contain overscroll-contain"
+          className="relative w-full max-w-lg max-h-[88vh] overflow-y-auto bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-3xl p-6 shadow-[var(--shadow-elevated)] z-10 text-[var(--text-primary)] modal-dialog-contain overscroll-contain"
         >
           {/* Header */}
           <div className="flex items-center justify-between pb-4 border-b border-slate-200/50 dark:border-white/10">

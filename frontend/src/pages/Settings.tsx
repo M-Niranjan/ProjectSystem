@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { Suspense, lazy, useState, useEffect, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -67,8 +67,8 @@ import { formatRoleName, normalizeRole, formatDisplayId } from '../services/auth
 import { resolveAvatar } from '../services/avatar';
 import LuxurySelect from '../components/common/LuxurySelect';
 import PasswordStrengthMeter from '../components/common/PasswordStrengthMeter';
-import EmployeeSettingsView from '../components/settings/EmployeeSettingsView';
-import TeamLeaderSettingsView from '../components/settings/TeamLeaderSettingsView';
+const EmployeeSettingsView = lazy(() => import('../components/settings/EmployeeSettingsView'));
+const TeamLeaderSettingsView = lazy(() => import('../components/settings/TeamLeaderSettingsView'));
 import AppearanceThemeSection from '../components/settings/AppearanceThemeSection';
 
 // Settings Category ID Type
@@ -250,6 +250,44 @@ const RETENTION_OPTIONS = [
 ];
 
 export default function Settings() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { user } = useAuthStore();
+  const role = normalizeRole(user?.role);
+
+  const handleTabChange = (tab: string | null) => {
+    if (tab) {
+      setSearchParams({ tab });
+    } else {
+      setSearchParams({});
+    }
+  };
+
+  if (role === 'ROLE_EMPLOYEE') {
+    return (
+      <Suspense fallback={<div className="glass-panel h-64 animate-pulse" />}>
+        <EmployeeSettingsView
+          initialTab={(searchParams.get('tab') as any) || null}
+          onTabChange={handleTabChange}
+        />
+      </Suspense>
+    );
+  }
+
+  if (role === 'ROLE_MANAGER') {
+    return (
+      <Suspense fallback={<div className="glass-panel h-64 animate-pulse" />}>
+        <TeamLeaderSettingsView
+          initialTab={(searchParams.get('tab') as any) || null}
+          onTabChange={handleTabChange}
+        />
+      </Suspense>
+    );
+  }
+
+  return <AdminSettingsView />;
+}
+
+function AdminSettingsView() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user, updateProfile, activeOrganization, activeOrganizationId } = useAuthStore();
@@ -268,39 +306,6 @@ export default function Settings() {
   const role = normalizeRole(user?.role);
   const isAdmin = role === 'ROLE_ADMIN';
   const isTeamLead = role === 'ROLE_MANAGER';
-  const isEmployee = role === 'ROLE_EMPLOYEE';
-
-  // If user is Employee, render dedicated Employee Settings with all 11 modules
-  if (isEmployee) {
-    return (
-      <EmployeeSettingsView
-        initialTab={(searchParams.get('tab') as any) || null}
-        onTabChange={(tab) => {
-          if (tab) {
-            setSearchParams({ tab });
-          } else {
-            setSearchParams({});
-          }
-        }}
-      />
-    );
-  }
-
-  // If user is Team Leader (Manager), render dedicated Team Leader Settings with all 12 modules
-  if (isTeamLead) {
-    return (
-      <TeamLeaderSettingsView
-        initialTab={(searchParams.get('tab') as any) || null}
-        onTabChange={(tab) => {
-          if (tab) {
-            setSearchParams({ tab });
-          } else {
-            setSearchParams({});
-          }
-        }}
-      />
-    );
-  }
 
   // Read initial category from query param if provided (e.g. /settings?tab=workflow)
   const initialCategory = (searchParams.get('tab') as SettingsCategoryId) || null;
@@ -805,6 +810,43 @@ export default function Settings() {
   // Revert changes
   const handleCancelChanges = () => {
     discardAppearance();
+    if (user) {
+      setProfileName(user.name || 'Vinay');
+      setProfileEmail(user.email || 'vinay.teamlead@company.com');
+      setProfilePhone(user.phone || '+1 (555) 234-5678');
+      setProfileDesignation(
+        user.designation || (isTeamLead ? 'Team Lead & Senior Engineer' : isAdmin ? 'System Administrator' : 'Software Engineer')
+      );
+      setProfileDepartment(user.department || 'Engineering');
+    }
+    try {
+      const saved = localStorage.getItem(storageKey);
+      if (saved) {
+        const data = JSON.parse(saved);
+        if (data.workspaceName) setWorkspaceName(data.workspaceName);
+        if (data.workspaceDesc) setWorkspaceDesc(data.workspaceDesc);
+        if (data.companyName) setCompanyName(data.companyName);
+        if (data.companyEmail) setCompanyEmail(data.companyEmail);
+        if (data.contactNumber) setContactNumber(data.contactNumber);
+        if (data.website) setWebsite(data.website);
+        if (data.address) setAddress(data.address);
+        if (data.wsCountry) setWsCountry(data.wsCountry);
+        if (data.workingDays) setWorkingDays(data.workingDays);
+        if (data.startTime) setStartTime(data.startTime);
+        if (data.endTime) setEndTime(data.endTime);
+        if (data.permissionMatrix) setPermissionMatrix(data.permissionMatrix);
+        if (data.notifications) setNotifications(data.notifications);
+        if (data.maxFileSize) setMaxFileSize(data.maxFileSize);
+        if (data.allowedExtensions) setAllowedExtensions(data.allowedExtensions);
+        if (data.sessionTimeout) setSessionTimeout(data.sessionTimeout);
+        if (data.twoFactorAuth !== undefined) setTwoFactorAuth(data.twoFactorAuth);
+        if (data.integrationStatuses) setIntegrationStatuses(data.integrationStatuses);
+        if (data.systemMaintenanceMode !== undefined) setSystemMaintenanceMode(data.systemMaintenanceMode);
+      } else {
+        setPermissionMatrix(initialPermissionMatrix);
+        setNotifications(initialNotificationEvents);
+      }
+    } catch (_e) {}
     setIsDirty(false);
     showToast('Changes discarded.', 'info');
   };
@@ -966,15 +1008,15 @@ export default function Settings() {
           <button
             type="button"
             onClick={() => handleSelectCategory('account')}
-            className="w-full text-left p-3.5 sm:p-5 rounded-2xl sm:rounded-3xl bg-gradient-to-r from-blue-500/12 via-indigo-500/10 to-purple-500/15 dark:from-blue-900/35 dark:via-indigo-900/30 dark:to-purple-900/35 border border-blue-500/20 dark:border-white/10 shadow-xs hover:shadow-md hover:border-blue-500/35 dark:hover:border-white/20 transition-all flex items-center justify-between gap-3.5 cursor-pointer group"
+            className="w-full text-left p-3.5 sm:p-5 rounded-xl bg-[var(--bg-card)] border border-[var(--border-color)] shadow-xs hover:bg-[var(--bg-hover)] transition-all flex items-center justify-between gap-3.5 cursor-pointer group"
           >
             <div className="flex items-center gap-3.5 min-w-0">
               {/* Avatar with camera badge */}
               <div className="relative shrink-0">
-                <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-black text-lg sm:text-xl flex items-center justify-center shadow-md ring-2 ring-white dark:ring-[#0e1322]">
+                <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-full bg-[var(--accent-solid)] text-white font-semibold text-lg sm:text-xl flex items-center justify-center shadow-xs ring-2 ring-[var(--bg-card)]">
                   {avatarInitial}
                 </div>
-                <div className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-white dark:bg-[#0e1322] border border-slate-200 dark:border-white/20 shadow-xs flex items-center justify-center text-slate-600 dark:text-slate-300">
+                <div className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-white dark:bg-[#18181B] border border-slate-200 dark:border-white/20 shadow-xs flex items-center justify-center text-slate-600 dark:text-slate-300">
                   <Camera className="w-2.5 h-2.5" />
                 </div>
               </div>
@@ -1005,7 +1047,7 @@ export default function Settings() {
                   key={cat.id}
                   type="button"
                   onClick={() => handleSelectCategory(cat.id)}
-                  className="w-full text-left p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#0e1322]/90 border border-slate-200/80 dark:border-white/10 shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover:shadow-md hover:border-blue-400/40 dark:hover:border-white/20 transition-all flex items-center justify-between gap-3.5 cursor-pointer group"
+                  className="w-full text-left p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/10 shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover:shadow-md hover:border-blue-400/40 dark:hover:border-white/20 transition-all flex items-center justify-between gap-3.5 cursor-pointer group"
                 >
                   <div className="flex items-center gap-3.5 min-w-0">
                     {/* Pastel Squircle Icon Badge */}
@@ -1017,12 +1059,9 @@ export default function Settings() {
 
                     {/* Text Details */}
                     <div className="truncate">
-                      <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate group-hover:text-blue-600 dark:group-hover:text-cyan-400 transition-colors">
+                      <h3 className="text-sm font-semibold text-slate-900 dark:text-white truncate group-hover:text-[var(--accent-primary)] transition-colors">
                         {cat.title}
                       </h3>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                        {cat.subtitle}
-                      </p>
                     </div>
                   </div>
 
@@ -1053,7 +1092,7 @@ export default function Settings() {
           className="space-y-3 sm:space-y-3.5 mt-1 sm:mt-1.5"
         >
           {/* Sub-Header Actions Banner */}
-          <div className="flex items-center justify-between p-3 rounded-2xl bg-white dark:bg-[#0e1322]/90 border border-slate-200/80 dark:border-white/10 shadow-xs">
+          <div className="flex items-center justify-between p-3 rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/10 shadow-xs">
             <button
               type="button"
               onClick={handleBackToMenu}
@@ -1074,7 +1113,7 @@ export default function Settings() {
                 type="button"
                 onClick={handleSaveAllChanges}
                 disabled={saving}
-                className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white shadow-xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[var(--accent-solid)] hover:bg-[var(--accent-solid-hover)] text-white shadow-xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 {saving ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
                 Save
@@ -1088,7 +1127,7 @@ export default function Settings() {
           {activeCategory === 'account' && (
             <div className="space-y-4">
               {/* Profile Details Card */}
-              <div className="p-4.5 sm:p-5 rounded-2xl sm:rounded-3xl bg-white dark:bg-[#0e1322]/90 border border-slate-200/80 dark:border-white/10 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
+              <div className="p-4.5 sm:p-5 rounded-2xl sm:rounded-3xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/10 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
                 <div className="border-b border-slate-100 dark:border-white/10 pb-3.5 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-10 h-10 rounded-2xl bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
@@ -1142,7 +1181,7 @@ export default function Settings() {
                           setIsEditingProfile(false);
                         }}
                         disabled={saving}
-                        className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white shadow-xs transition-all cursor-pointer disabled:opacity-50"
+                        className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[var(--accent-solid)] hover:bg-[var(--accent-solid-hover)] text-white shadow-xs transition-all cursor-pointer disabled:opacity-50"
                       >
                         {saving ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
                         <span>Save</span>
@@ -1459,7 +1498,7 @@ export default function Settings() {
               </div>
 
               {/* Account Preferences Card */}
-              <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0e1322]/90 border border-slate-200/80 dark:border-white/10 shadow-xs space-y-4">
+              <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/10 shadow-xs space-y-4">
                 <div className="border-b border-slate-100 dark:border-white/10 pb-3">
                   <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                     <Sliders className="w-4 h-4 text-indigo-500" />
@@ -1523,7 +1562,7 @@ export default function Settings() {
               </div>
 
               {/* Password Management Card */}
-              <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0e1322]/90 border border-slate-200/80 dark:border-white/10 shadow-xs space-y-4">
+              <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/10 shadow-xs space-y-4">
                 <div className="border-b border-slate-100 dark:border-white/10 pb-3">
                   <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                     <Lock className="w-4 h-4 text-amber-500" />
@@ -1621,7 +1660,7 @@ export default function Settings() {
           {/* ------------------------------------------------------------- */}
           {activeCategory === 'workspace' && (
             <div className="space-y-4">
-              <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0e1322]/90 border border-slate-200/80 dark:border-white/10 shadow-xs space-y-4">
+              <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/10 shadow-xs space-y-4">
                 <div className="border-b border-slate-100 dark:border-white/10 pb-3">
                   <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                     <Building2 className="w-4 h-4 text-teal-500" />
@@ -1672,7 +1711,7 @@ export default function Settings() {
               </div>
 
               {/* Working Days & Shifts Card */}
-              <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0e1322]/90 border border-slate-200/80 dark:border-white/10 shadow-xs space-y-4">
+              <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/10 shadow-xs space-y-4">
                 <div className="border-b border-slate-100 dark:border-white/10 pb-3">
                   <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                     <Clock className="w-4 h-4 text-emerald-500" />
@@ -1755,7 +1794,7 @@ export default function Settings() {
           {/* ------------------------------------------------------------- */}
           {activeCategory === 'roles' && (
             <div className="space-y-4">
-              <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0e1322]/90 border border-slate-200/80 dark:border-white/10 shadow-xs space-y-4">
+              <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/10 shadow-xs space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-white/10 pb-3">
                   <div>
                     <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -1852,7 +1891,7 @@ export default function Settings() {
           {/* ------------------------------------------------------------- */}
           {activeCategory === 'notifications' && (
             <div className="space-y-4">
-              <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0e1322]/90 border border-slate-200/80 dark:border-white/10 shadow-xs space-y-4">
+              <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/10 shadow-xs space-y-4">
                 <div className="flex items-center justify-between border-b border-slate-100 dark:border-white/10 pb-3">
                   <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                     <Bell className="w-4 h-4 text-rose-500" />
@@ -1914,7 +1953,7 @@ export default function Settings() {
           {activeCategory === 'workflow' && (
             <div className="space-y-4">
               {/* Task Stage Sequence Card */}
-              <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0e1322]/90 border border-slate-200/80 dark:border-white/10 shadow-xs space-y-3">
+              <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/10 shadow-xs space-y-3">
                 <div className="border-b border-slate-100 dark:border-white/10 pb-2.5">
                   <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                     <Workflow className="w-4 h-4 text-indigo-500" />
@@ -1935,7 +1974,7 @@ export default function Settings() {
               </div>
 
               {/* Approval Rules Card */}
-              <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0e1322]/90 border border-slate-200/80 dark:border-white/10 shadow-xs space-y-3">
+              <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/10 shadow-xs space-y-3">
                 <div className="border-b border-slate-100 dark:border-white/10 pb-2.5">
                   <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                     <ShieldCheck className="w-4 h-4 text-emerald-500" />
@@ -1976,7 +2015,7 @@ export default function Settings() {
               </div>
 
               {/* Verification Gates Card */}
-              <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0e1322]/90 border border-slate-200/80 dark:border-white/10 shadow-xs space-y-3">
+              <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/10 shadow-xs space-y-3">
                 <div className="border-b border-slate-100 dark:border-white/10 pb-2.5">
                   <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                     <CheckSquare className="w-4 h-4 text-cyan-500" />
@@ -2002,7 +2041,7 @@ export default function Settings() {
               </div>
 
               {/* Deadline Alerts Card */}
-              <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0e1322]/90 border border-slate-200/80 dark:border-white/10 shadow-xs space-y-3">
+              <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/10 shadow-xs space-y-3">
                 <div className="border-b border-slate-100 dark:border-white/10 pb-2.5">
                   <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                     <Clock className="w-4 h-4 text-rose-500" />
@@ -2046,7 +2085,7 @@ export default function Settings() {
           {/* ------------------------------------------------------------- */}
           {activeCategory === 'documents' && (
             <div className="space-y-4">
-              <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0e1322]/90 border border-slate-200/80 dark:border-white/10 shadow-xs space-y-4">
+              <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/10 shadow-xs space-y-4">
                 <div className="border-b border-slate-100 dark:border-white/10 pb-3">
                   <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                     <FileText className="w-4 h-4 text-cyan-500" />
@@ -2120,7 +2159,7 @@ export default function Settings() {
           {/* ------------------------------------------------------------- */}
           {activeCategory === 'security' && (
             <div className="space-y-4">
-              <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0e1322]/90 border border-slate-200/80 dark:border-white/10 shadow-xs space-y-4">
+              <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/10 shadow-xs space-y-4">
                 <div className="border-b border-slate-100 dark:border-white/10 pb-3">
                   <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                     <Shield className="w-4 h-4 text-emerald-500" />
@@ -2170,7 +2209,7 @@ export default function Settings() {
           {/* ------------------------------------------------------------- */}
           {activeCategory === 'integrations' && (
             <div className="space-y-4">
-              <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0e1322]/90 border border-slate-200/80 dark:border-white/10 shadow-xs space-y-4">
+              <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/10 shadow-xs space-y-4">
                 <div className="border-b border-slate-100 dark:border-white/10 pb-3">
                   <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                     <LinkIcon className="w-4 h-4 text-violet-500" />
@@ -2227,7 +2266,7 @@ export default function Settings() {
           {/* ------------------------------------------------------------- */}
           {activeCategory === 'system-audit' && (
             <div className="space-y-4">
-              <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0e1322]/90 border border-slate-200/80 dark:border-white/10 shadow-xs space-y-4">
+              <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/10 shadow-xs space-y-4">
                 <div className="border-b border-slate-100 dark:border-white/10 pb-3">
                   <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                     <ScrollText className="w-4 h-4 text-slate-500" />
@@ -2255,7 +2294,7 @@ export default function Settings() {
           )}
 
           {/* Bottom Floating Save / Cancel Bar */}
-          <div className="p-3 rounded-2xl bg-white dark:bg-[#0e1322]/95 border border-slate-200/80 dark:border-white/10 shadow-lg flex items-center justify-between gap-3">
+          <div className="p-3 rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/10 shadow-lg flex items-center justify-between gap-3">
             <button
               type="button"
               onClick={handleBackToMenu}
@@ -2287,7 +2326,7 @@ export default function Settings() {
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
-              className="w-full max-w-md p-5 rounded-2xl bg-white dark:bg-[#0f1422] border border-slate-200 dark:border-white/15 shadow-2xl space-y-4"
+              className="w-full max-w-md p-5 rounded-2xl bg-white dark:bg-[#202024] border border-slate-200 dark:border-white/15 shadow-2xl space-y-4"
             >
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 flex items-center justify-center shrink-0">
@@ -2334,19 +2373,19 @@ export default function Settings() {
           </div>
         )}
       </AnimatePresence>
-      {/* Floating Save Action Bar in Header Section */}
+      {/* Floating Save Action Bar Positioned Cleanly Below Header */}
       <AnimatePresence>
         {isDirty && (
           <motion.div
-            initial={{ opacity: 0, y: -24, scale: 0.96 }}
+            initial={{ opacity: 0, y: -12, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -24, scale: 0.96 }}
-            transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-            className="fixed top-5 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-xl mx-auto px-4 py-2 sm:py-2.5 rounded-full bg-slate-950/92 dark:bg-[#070913]/95 backdrop-blur-2xl text-white shadow-[0_16px_50px_rgba(0,0,0,0.65),0_0_25px_rgba(59,130,246,0.25)] flex items-center justify-between gap-3 border border-blue-500/35"
+            exit={{ opacity: 0, y: -12, scale: 0.97 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+            className="fixed top-[68px] sm:top-[72px] left-1/2 -translate-x-1/2 z-30 w-[calc(100%-1.5rem)] max-w-xl mx-auto px-4 py-2 sm:py-2.5 rounded-xl glass-modal text-[var(--text-primary)] flex items-center justify-between gap-3"
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0 shadow-[0_0_8px_rgba(251,191,36,0.8)]" />
-              <span className="text-xs font-bold whitespace-nowrap truncate text-slate-100">
+              <span className="w-2 h-2 rounded-full bg-[var(--status-warning)] shrink-0" />
+              <span className="text-xs font-semibold whitespace-nowrap truncate text-[var(--text-primary)]">
                 You have unsaved changes
               </span>
             </div>
@@ -2355,7 +2394,7 @@ export default function Settings() {
               <button
                 type="button"
                 onClick={handleCancelChanges}
-                className="px-3 py-1 rounded-full text-xs font-bold text-slate-300 hover:text-white hover:bg-white/10 transition cursor-pointer"
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition cursor-pointer"
               >
                 Discard
               </button>
@@ -2363,7 +2402,7 @@ export default function Settings() {
                 type="button"
                 onClick={handleSaveAllChanges}
                 disabled={saving}
-                className="px-4 py-1.5 rounded-full text-xs font-extrabold bg-blue-600 hover:bg-blue-500 text-white transition cursor-pointer shadow-md disabled:opacity-50 flex items-center gap-1.5 whitespace-nowrap"
+                className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white transition cursor-pointer shadow-xs disabled:opacity-50 flex items-center gap-1.5 whitespace-nowrap"
               >
                 {saving ? 'Saving...' : 'Save Changes'}
               </button>

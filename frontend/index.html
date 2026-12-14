@@ -3,8 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="/logo.png" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, shrink-to-fit=no, interactive-widget=resizes-content" />
-    <meta name="theme-color" content="#000000" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="theme-color" content="#F3F5F7" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -13,18 +13,41 @@
     <script>
       (function() {
         try {
-          var mode = localStorage.getItem('themeMode') || localStorage.getItem('theme');
-          var isDark = mode === 'dark' || (!mode && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          var p = window.location.pathname;
+          var h = window.location.hash;
+          if (p && p !== '/' && p !== '/index.html' && (!h || h === '#/')) {
+            window.location.replace('/#' + p + (window.location.search || ''));
+            return;
+          }
+        } catch (e) {}
+        try {
+          var mode = localStorage.getItem('themeMode') || localStorage.getItem('theme') || 'light';
+          if (mode !== 'light' && mode !== 'dark' && mode !== 'system') {
+            mode = 'light';
+          }
+          var isDark = mode === 'dark' || (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          var root = document.documentElement;
           if (isDark) {
-            document.documentElement.classList.add('dark');
+            root.classList.add('dark');
+            root.setAttribute('data-theme', 'obsidian');
+            root.style.backgroundColor = '#0C0D0E';
+            root.style.colorScheme = 'dark';
           } else {
-            document.documentElement.classList.remove('dark');
+            root.classList.remove('dark');
+            root.setAttribute('data-theme', 'pearl');
+            root.style.backgroundColor = '#F4F5F6';
+            root.style.colorScheme = 'light';
+          }
+          root.setAttribute('data-theme-mode', mode);
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) {
+            meta.setAttribute('content', isDark ? '#0C0D0E' : '#F4F5F6');
           }
         } catch (e) {}
       })();
     </script>
   </head>
-  <body style="margin: 0; background-color: #07090e;">
+  <body style="margin: 0;">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

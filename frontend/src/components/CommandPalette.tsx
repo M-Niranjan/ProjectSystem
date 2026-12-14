@@ -135,11 +135,11 @@ export default function CommandPalette() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -10, scale: 0.97 }}
             transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-            className="glass-panel w-full max-w-lg shadow-2xl max-h-[75vh] overflow-y-auto relative border border-slate-200/50 dark:border-white/10 modal-dialog-contain overscroll-contain"
+            className="bg-[var(--bg-elevated)] w-full max-w-lg rounded-2xl shadow-[var(--shadow-elevated)] max-h-[75vh] overflow-y-auto relative border border-[var(--border-color)] modal-dialog-contain overscroll-contain"
           >
             {/* Search Input */}
-            <div className="p-4 border-b border-slate-200/50 dark:border-white/5 flex items-center gap-3">
-              <Search className="w-5 h-5 text-slate-400" />
+            <div className="p-4 border-b border-[var(--border-color)] flex items-center gap-3">
+              <Search className="w-5 h-5 text-[var(--text-muted)]" />
               <input
                 ref={inputRef}
                 type="text"
@@ -147,9 +147,9 @@ export default function CommandPalette() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={handleKeyDown}
-                className="w-full bg-transparent border-none outline-none text-slate-800 dark:text-white placeholder-slate-400 font-medium text-sm"
+                className="w-full bg-transparent border-none outline-none text-[var(--text-primary)] placeholder-[var(--text-muted)] font-medium text-sm"
               />
-              <span className="text-[10px] font-black px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-400 rounded">
+              <span className="text-[10px] font-black px-1.5 py-0.5 bg-[var(--bg-secondary)] border border-[var(--border-color)] text-[var(--text-muted)] rounded">
                 ESC
               </span>
             </div>
@@ -157,8 +157,8 @@ export default function CommandPalette() {
             {/* Commands List */}
             <div className="max-h-80 overflow-y-auto p-2 space-y-1">
               {filtered.length === 0 ? (
-                <div className="p-8 text-center text-slate-400 text-xs font-bold flex flex-col items-center gap-2">
-                  <Sparkles className="w-6 h-6 text-slate-300 animate-spin-slow" />
+                <div className="p-8 text-center text-[var(--text-muted)] text-xs font-bold flex flex-col items-center gap-2">
+                  <Sparkles className="w-6 h-6 text-[var(--text-muted)] animate-spin-slow" />
                   No matching shortcuts found.
                 </div>
               ) : (
@@ -175,20 +175,20 @@ export default function CommandPalette() {
                       onMouseEnter={() => setSelectedIndex(idx)}
                       className={`w-full text-left px-3 py-2.5 rounded-xl flex items-center justify-between transition-colors cursor-pointer ${
                         isSelected
-                          ? 'bg-gradient-to-r from-blue-600/10 to-indigo-600/10 border-l-4 border-blue-500 bg-slate-100 dark:bg-white/5'
-                          : 'border-l-4 border-transparent'
+                          ? 'bg-[var(--bg-active-nav)] border-l-4 border-[var(--accent-primary)]'
+                          : 'border-l-4 border-transparent hover:bg-[var(--bg-hover)]'
                       }`}
                     >
                       <div className="flex items-center gap-3">
-                        <div className={`p-1.5 rounded-lg ${isSelected ? 'bg-blue-500 text-white' : 'bg-slate-100 dark:bg-white/5 text-slate-400'}`}>
+                        <div className={`p-1.5 rounded-lg ${isSelected ? 'bg-[var(--accent-primary)] text-white' : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)]'}`}>
                           <Icon className="w-4 h-4" />
                         </div>
                         <div>
-                          <p className="text-xs font-black text-slate-800 dark:text-slate-200">{cmd.title}</p>
-                          <p className="text-[10px] text-slate-400 font-bold mt-0.5">{cmd.subtitle}</p>
+                          <p className="text-xs font-bold text-[var(--text-primary)]">{cmd.title}</p>
+                          <p className="text-[10px] text-[var(--text-secondary)] font-medium mt-0.5">{cmd.subtitle}</p>
                         </div>
                       </div>
-                      <span className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest bg-slate-100 dark:bg-slate-800/50 px-2 py-0.5 rounded">
+                      <span className="text-[9px] font-bold text-[var(--text-muted)] uppercase tracking-widest bg-[var(--bg-secondary)] border border-[var(--border-color)] px-2 py-0.5 rounded">
                         {cmd.category}
                       </span>
                     </button>
@@ -198,7 +198,7 @@ export default function CommandPalette() {
             </div>
 
             {/* Footer tips */}
-            <div className="p-3 bg-slate-100/50 dark:bg-slate-900/40 border-t border-slate-200/50 dark:border-white/5 text-[9px] font-bold text-slate-400 flex items-center justify-between px-4">
+            <div className="p-3 bg-[var(--bg-secondary)] border-t border-[var(--border-color)] text-[9px] font-bold text-[var(--text-muted)] flex items-center justify-between px-4">
               <span className="flex items-center gap-2">
                 <span>↑↓ navigate</span>
                 <span>↵ select</span>

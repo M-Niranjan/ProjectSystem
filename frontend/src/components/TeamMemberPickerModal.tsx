@@ -4,6 +4,7 @@ import { Users, X, Search, Check, CheckSquare, Square, Shield, Briefcase, Code, 
 import api from '../services/api';
 import { getAvatarByName, resolveAvatar } from '../services/avatar';
 import { useScrollLock } from '../hooks/useScrollLock';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 export interface DirectoryMember {
   id: number | string;
@@ -29,8 +30,9 @@ export default function TeamMemberPickerModal({
   alreadySelectedEmails,
   onConfirm
 }: TeamMemberPickerModalProps) {
-  // Lock background scroll when Team Member Picker modal is open
+  // Lock background scroll and allow Escape to close when Team Member Picker modal is open
   useScrollLock(isOpen);
+  useEscapeKey(isOpen, onClose);
 
   const [members, setMembers] = useState<DirectoryMember[]>([]);
   const [loading, setLoading] = useState(false);
@@ -165,7 +167,7 @@ export default function TeamMemberPickerModal({
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 touch-none overscroll-contain select-none">
+        <div className="fixed inset-0 z-[100010] flex items-center justify-center p-3 sm:p-4 touch-none overscroll-contain select-none">
           {/* Backdrop */}
           <motion.div
             initial={{ opacity: 0 }}
@@ -181,22 +183,22 @@ export default function TeamMemberPickerModal({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.94, y: 16 }}
             transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-            className="glass-panel w-full max-w-xl p-5 sm:p-6 shadow-2xl relative border border-slate-200/50 dark:border-white/10 z-10 flex flex-col max-h-[88vh] overflow-hidden rounded-2xl sm:rounded-3xl modal-dialog-contain overscroll-contain"
+            className="glass-modal w-full max-w-xl p-5 sm:p-6 relative z-10 flex flex-col max-h-[88vh] overflow-hidden rounded-2xl sm:rounded-3xl modal-dialog-contain overscroll-contain"
           >
             {/* Header */}
-            <div className="flex items-start justify-between pb-3 border-b border-slate-200/50 dark:border-white/10">
+            <div className="flex items-start justify-between pb-3 border-b border-[var(--border-color)]">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-500 shadow-sm flex-shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-[var(--accent-light)] border border-[var(--border-glass-highlight)] flex items-center justify-center text-[var(--accent-primary)] shadow-sm flex-shrink-0">
                   <Users className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base sm:text-lg font-black text-slate-800 dark:text-white flex items-center gap-2 tracking-tight">
+                  <h3 className="text-base sm:text-lg font-black text-[var(--text-primary)] flex items-center gap-2 tracking-tight">
                     Choose Team Members
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20 font-mono">
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--accent-light)] text-[var(--accent-primary)] border border-[var(--border-glass-highlight)] font-mono">
                       {selectedEmails.size} selected
                     </span>
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+                  <p className="text-xs text-[var(--text-secondary)] font-medium">
                     Select registered staff to assign to this workspace project
                   </p>
                 </div>
@@ -205,8 +207,9 @@ export default function TeamMemberPickerModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                className="min-w-[44px] min-h-[44px] sm:min-w-8 sm:min-h-8 rounded-lg flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
                 title="Close"
+                aria-label="Close modal"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -376,7 +379,7 @@ export default function TeamMemberPickerModal({
                 <button
                   type="button"
                   onClick={handleSaveAndConfirm}
-                  className="flex-1 sm:flex-none px-5 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-xl font-bold text-xs cursor-pointer shadow-lg shadow-blue-500/20 transition-all flex items-center justify-center gap-1.5"
+                  className="flex-1 sm:flex-none px-5 py-2 bg-[var(--accent-primary)] hover:opacity-90 text-white rounded-lg font-semibold text-xs cursor-pointer shadow-sm transition-all flex items-center justify-center gap-1.5"
                 >
                   <Check className="w-3.5 h-3.5" />
                   Add to Project ({selectedEmails.size})

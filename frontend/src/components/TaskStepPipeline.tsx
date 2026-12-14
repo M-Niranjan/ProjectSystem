@@ -374,41 +374,41 @@ export default function TaskStepPipeline({ taskId, taskTitle, onProgressUpdate }
 
       {/* SUBMIT WORK FORM MODAL (Employee) */}
       {submittingStep && createPortal(
-        <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4 touch-none overscroll-contain select-none">
-          <div className="w-full max-w-lg max-h-[88vh] overflow-y-auto p-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl space-y-4 text-slate-900 dark:text-white modal-dialog-contain overscroll-contain">
-            <div className="flex items-center justify-between border-b border-slate-200/50 dark:border-white/10 pb-3">
-              <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
-                <Send className="w-4 h-4 text-blue-500" /> Submit Step Work for Review
+        <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/70 backdrop-blur-xs p-4 touch-none overscroll-contain select-none">
+          <div className="w-full max-w-lg max-h-[88vh] overflow-y-auto p-6 bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-3xl shadow-[var(--shadow-elevated)] space-y-4 text-[var(--text-primary)] modal-dialog-contain overscroll-contain">
+            <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-3">
+              <h3 className="text-sm font-black text-[var(--text-primary)] flex items-center gap-2">
+                <Send className="w-4 h-4 text-[var(--accent-primary)]" /> Submit Step Work for Review
               </h3>
-              <button onClick={() => setSubmittingStep(null)} className="text-slate-400 hover:text-white">
+              <button onClick={() => setSubmittingStep(null)} className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <p className="text-xs text-slate-500 font-semibold">
+            <p className="text-xs text-[var(--text-secondary)] font-semibold">
               Step {submittingStep.stepNumber}: {submittingStep.title}
             </p>
 
             <form onSubmit={handleSubmitWork} className="space-y-3.5">
               <div className="space-y-1">
-                <label className="text-[10px] font-black uppercase text-slate-400">Work Description & Accomplishments *</label>
+                <label className="text-[10px] font-black uppercase text-[var(--text-muted)]">Work Description & Accomplishments *</label>
                 <textarea
                   rows={3}
                   placeholder="Detail the work completed and how criteria were met..."
                   value={submitDescription}
                   onChange={(e) => setSubmitDescription(e.target.value)}
-                  className="w-full px-3.5 py-2 bg-white/5 border border-slate-200/50 dark:border-white/5 rounded-xl text-xs font-semibold outline-none focus:border-blue-500 resize-none"
+                  className="w-full px-3.5 py-2 bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl text-xs font-semibold text-[var(--text-primary)] outline-none focus:border-[var(--border-focus)] resize-none"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-[10px] font-black uppercase text-slate-400">Link / PR Reference (Optional)</label>
+                <label className="text-[10px] font-black uppercase text-[var(--text-muted)]">Link / PR Reference (Optional)</label>
                 <input
                   type="text"
                   placeholder="https://github.com/org/repo/pull/12"
                   value={submitLink}
                   onChange={(e) => setSubmitLink(e.target.value)}
-                  className="w-full px-3.5 py-2 bg-white/5 border border-slate-200/50 dark:border-white/5 rounded-xl text-xs font-semibold outline-none focus:border-blue-500"
+                  className="w-full px-3.5 py-2 bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl text-xs font-semibold text-[var(--text-primary)] outline-none focus:border-[var(--border-focus)]"
                 />
               </div>
 
@@ -451,21 +451,21 @@ export default function TaskStepPipeline({ taskId, taskTitle, onProgressUpdate }
 
       {/* TEAM LEADER VERIFICATION MODAL */}
       {verifyingStep && createPortal(
-        <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4 touch-none overscroll-contain select-none">
-          <div className="w-full max-w-lg max-h-[88vh] overflow-y-auto p-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl space-y-4 text-slate-900 dark:text-white modal-dialog-contain overscroll-contain">
-            <div className="flex items-center justify-between border-b border-slate-200/50 dark:border-white/10 pb-3">
-              <h3 className="text-sm font-black text-amber-500 flex items-center gap-2">
+        <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/70 backdrop-blur-xs p-4 touch-none overscroll-contain select-none">
+          <div className="w-full max-w-lg max-h-[88vh] overflow-y-auto p-6 bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-3xl shadow-[var(--shadow-elevated)] space-y-4 text-[var(--text-primary)] modal-dialog-contain overscroll-contain">
+            <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-3">
+              <h3 className="text-sm font-black text-[var(--status-warning)] flex items-center gap-2">
                 <UserCheck className="w-4 h-4" /> Team Leader Step Verification
               </h3>
-              <button onClick={() => setVerifyingStep(null)} className="text-slate-400 hover:text-white">
+              <button onClick={() => setVerifyingStep(null)} className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {verifyingStep.evidence && (
-              <div className="p-3 bg-white/5 border border-slate-200/50 dark:border-white/5 rounded-2xl text-xs space-y-2">
-                <p className="font-black text-blue-500">Submitted Proof by {verifyingStep.evidence.submittedBy.name}:</p>
-                <p className="font-semibold text-slate-700 dark:text-slate-300">{verifyingStep.evidence.description}</p>
+              <div className="p-3 bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-2xl text-xs space-y-2">
+                <p className="font-black text-[var(--accent-primary)]">Submitted Proof by {verifyingStep.evidence.submittedBy.name}:</p>
+                <p className="font-semibold text-[var(--text-secondary)]">{verifyingStep.evidence.description}</p>
 
                 <div className="pt-1">
                   <TaskPdfUploader

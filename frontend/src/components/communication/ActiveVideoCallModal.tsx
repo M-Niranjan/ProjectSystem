@@ -151,7 +151,7 @@ export const ActiveVideoCallModal: React.FC = () => {
           animate={{ opacity: 1, scale: 1 }}
           exit={{ opacity: 0, scale: 0.95 }}
           transition={{ duration: 0.2 }}
-          className={`relative flex flex-col bg-[#0f172a] overflow-hidden shadow-2xl border border-slate-700/50 ${
+          className={`relative flex flex-col bg-[#111113] overflow-hidden shadow-2xl border border-[#29292D] ${
             isFullscreen
               ? 'w-full h-full rounded-none'
               : 'w-full max-w-5xl h-[100dvh] sm:h-[88vh] max-h-[850px] sm:rounded-3xl'
@@ -209,19 +209,23 @@ export const ActiveVideoCallModal: React.FC = () => {
             {/* Top Right Controls */}
             <div className="flex items-center gap-2">
               <button
+                type="button"
                 onClick={toggleSpeaker}
-                className="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 text-slate-300 hover:text-white transition-colors cursor-pointer border border-slate-700/50 backdrop-blur-md"
+                aria-label={isSpeakerMuted ? 'Unmute Speaker' : 'Mute Speaker'}
+                className="min-w-[44px] min-h-[44px] sm:min-w-9 sm:min-h-9 p-2 rounded-xl bg-[#202024]/90 hover:bg-[#252529] text-[#A1A1AA] hover:text-[#F5F5F5] transition-colors cursor-pointer border border-[#29292D] backdrop-blur-md flex items-center justify-center"
                 title={isSpeakerMuted ? 'Unmute Speaker (Sound Off)' : 'Mute Speaker (Sound On)'}
               >
                 {isSpeakerMuted || volume === 0 ? (
-                  <VolumeX className="w-4 h-4 text-rose-400" />
+                  <VolumeX className="w-4 h-4 text-[#F87171]" />
                 ) : (
-                  <Volume2 className="w-4 h-4 text-emerald-400" />
+                  <Volume2 className="w-4 h-4 text-[#34D399]" />
                 )}
               </button>
               <button
+                type="button"
                 onClick={toggleFullscreen}
-                className="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 text-slate-300 hover:text-white transition-colors cursor-pointer border border-slate-700/50 backdrop-blur-md"
+                aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+                className="min-w-[44px] min-h-[44px] sm:min-w-9 sm:min-h-9 p-2 rounded-xl bg-[#202024]/90 hover:bg-[#252529] text-[#A1A1AA] hover:text-[#F5F5F5] transition-colors cursor-pointer border border-[#29292D] backdrop-blur-md flex items-center justify-center"
                 title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
               >
                 {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
@@ -230,7 +234,7 @@ export const ActiveVideoCallModal: React.FC = () => {
           </div>
 
           {/* MAIN VIEWPORT: REMOTE PARTICIPANT */}
-          <div className="relative flex-1 w-full h-full bg-[#0b1120] flex items-center justify-center overflow-hidden">
+          <div className="relative flex-1 w-full h-full bg-[#0A0A0B] flex items-center justify-center overflow-hidden">
             {/* Live Remote Video Feed */}
             <video
               ref={remoteVideoRef}
@@ -385,7 +389,7 @@ export const ActiveVideoCallModal: React.FC = () => {
                   <div
                     onMouseEnter={() => setShowVolumeSlider(true)}
                     onMouseLeave={() => setShowVolumeSlider(false)}
-                    className="absolute bottom-16 left-1/2 -translate-x-1/2 p-3 bg-slate-900/95 border border-slate-700/80 rounded-2xl shadow-2xl backdrop-blur-xl flex flex-col items-center gap-2 w-12 z-50"
+                    className="absolute bottom-16 left-1/2 -translate-x-1/2 p-3 bg-[#18181B]/95 border border-[#29292D] rounded-2xl shadow-2xl backdrop-blur-xl flex flex-col items-center gap-2 w-12 z-50"
                   >
                     <span className="text-[10px] font-bold text-slate-300">
                       {isSpeakerMuted ? '0%' : `${Math.round(volume * 100)}%`}

@@ -1476,14 +1476,14 @@ ${item.content || ''}
       transition={{ type: 'spring', damping: 30, stiffness: 280, mass: 0.85 }}
       className={`${
         isZenMode
-          ? 'fixed inset-0 z-50 w-full h-full flex flex-col bg-slate-900/98 backdrop-blur-2xl p-2 sm:p-5'
-          : 'absolute inset-0 z-30 w-full h-full flex flex-col bg-slate-50/95 dark:bg-slate-950/95 backdrop-blur-md shadow-[20px_0_40px_rgba(0,0,0,0.25)]'
+          ? 'fixed inset-0 z-50 w-full h-full flex flex-col bg-[var(--bg-main)] backdrop-blur-2xl p-2 sm:p-5'
+          : 'absolute inset-0 z-30 w-full h-full flex flex-col bg-[var(--bg-main)] backdrop-blur-md shadow-[20px_0_40px_rgba(0,0,0,0.25)]'
       }`}
     >
       {/* Editor Main Frame */}
       <div className="flex-1 glass-panel border border-slate-200/80 dark:border-white/10 rounded-2xl md:rounded-3xl shadow-2xl flex flex-col overflow-hidden relative">
         {/* Top Bar: Navigation, Title & Primary Actions */}
-        <div className="border-b border-slate-200/60 dark:border-white/10 bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl shrink-0">
+        <div className="border-b border-slate-200/60 dark:border-white/10 bg-white/80 dark:bg-[#18181B] backdrop-blur-xl shrink-0">
             <div className="px-3 sm:px-6 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-2.5">
               {/* Left Side: Back Button & Title Input */}
               <div className="flex items-center gap-2.5 flex-1 min-w-[240px]">
@@ -1580,12 +1580,12 @@ ${item.content || ''}
                 </button>
 
                 {/* View Mode Toggle: Edit vs Preview */}
-                <div className="flex items-center p-0.5 bg-slate-100 dark:bg-slate-800/80 rounded-xl border border-slate-200/80 dark:border-white/10">
+                <div className="flex items-center p-0.5 bg-slate-100 dark:bg-[#202024] rounded-xl border border-slate-200/80 dark:border-white/10">
                   <button
                     onClick={() => setEditorViewMode('edit')}
                     className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                       editorViewMode === 'edit'
-                        ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-xs'
+                        ? 'bg-white dark:bg-[#18181B] text-blue-600 dark:text-blue-400 shadow-xs'
                         : 'text-slate-500 hover:text-white'
                     }`}
                     title="Editor Mode"
@@ -1597,7 +1597,7 @@ ${item.content || ''}
                     onClick={() => setEditorViewMode('preview')}
                     className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                       editorViewMode === 'preview'
-                        ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-xs'
+                        ? 'bg-white dark:bg-[#18181B] text-blue-600 dark:text-blue-400 shadow-xs'
                         : 'text-slate-500 hover:text-white'
                     }`}
                     title="Clean Preview"
@@ -1915,7 +1915,7 @@ ${item.content || ''}
           </div>
 
           {/* Main Editing Canvas Area (Human-Readable WYSIWYG) */}
-          <div className="flex-1 overflow-y-auto p-4 sm:p-8 bg-slate-100/50 dark:bg-slate-950/40">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-8 bg-slate-100/50 dark:bg-[#141416]">
             <AnimatePresence mode="wait">
               {editorViewMode === 'edit' ? (
                 <motion.div
@@ -1941,7 +1941,7 @@ ${item.content || ''}
                     onInput={() => handleEditorInput(false)}
                     onClick={handleEditorClick}
                     data-placeholder="Start typing your human-readable documentation here..."
-                    className="rich-editor-canvas min-h-[550px] p-6 sm:p-12 outline-none bg-white dark:bg-slate-900/90 rounded-2xl md:rounded-3xl border border-slate-200/80 dark:border-white/10 shadow-xl text-slate-800 dark:text-slate-100 transition-all focus:ring-2 focus:ring-blue-500/20"
+                    className="rich-editor-canvas min-h-[550px] p-6 sm:p-12 outline-none bg-white dark:bg-[#18181B] rounded-2xl md:rounded-3xl border border-slate-200/80 dark:border-white/10 shadow-xl text-slate-800 dark:text-slate-100 transition-all focus:ring-2 focus:ring-blue-500/20"
                   />
                 </motion.div>
               ) : (
@@ -1957,7 +1957,7 @@ ${item.content || ''}
                   <div
                     onClick={handleEditorClick}
                     dangerouslySetInnerHTML={{ __html: ensureHumanReadableHtml(editContent) }}
-                    className="rich-editor-canvas min-h-[550px] p-6 sm:p-12 bg-white dark:bg-slate-900/90 rounded-2xl md:rounded-3xl border border-slate-200/80 dark:border-white/10 shadow-xl text-slate-800 dark:text-slate-100"
+                    className="rich-editor-canvas min-h-[550px] p-6 sm:p-12 bg-white dark:bg-[#18181B] rounded-2xl md:rounded-3xl border border-slate-200/80 dark:border-white/10 shadow-xl text-slate-800 dark:text-slate-100"
                   />
                 </motion.div>
               )}
@@ -1965,7 +1965,7 @@ ${item.content || ''}
           </div>
 
           {/* Footer Info & Autosave Status */}
-          <div className="h-10 px-4 sm:px-6 border-t border-slate-200/50 dark:border-white/10 bg-white/70 dark:bg-slate-900/70 backdrop-blur-xl flex items-center justify-between text-[10px] text-slate-400 font-bold shrink-0">
+          <div className="h-10 px-4 sm:px-6 border-t border-slate-200/50 dark:border-white/10 bg-white/70 dark:bg-[#18181B] backdrop-blur-xl flex items-center justify-between text-[10px] text-slate-400 font-bold shrink-0">
             <div className="flex items-center gap-2 sm:gap-3">
               <span className="flex items-center gap-1.5">
                 <span className={`w-2 h-2 rounded-full ${
@@ -2023,9 +2023,9 @@ ${item.content || ''}
           {/* ========================================================================= */}
           {/* MAIN HUB AREA: TOOLBAR, SMART FILTERS & MIXED GRID                       */}
           {/* ========================================================================= */}
-          <div className="flex-1 flex flex-col min-w-0 overflow-y-auto bg-slate-50/30 dark:bg-slate-950/20">
+          <div className="flex-1 flex flex-col min-w-0 overflow-y-auto bg-slate-50/30 dark:bg-[#141416]">
             {/* Top Bar: Title & Primary Actions */}
-            <div className="p-4 sm:p-5 border-b border-slate-200/60 dark:border-white/10 bg-white/70 dark:bg-slate-900/70 backdrop-blur-xl shrink-0 space-y-3.5 relative z-20">
+            <div className="p-4 sm:p-5 border-b border-slate-200/60 dark:border-white/10 bg-white/70 dark:bg-[#18181B] backdrop-blur-xl shrink-0 space-y-3.5 relative z-20">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 {/* Header Title */}
                 <div className="flex items-center gap-2.5">
@@ -2050,7 +2050,7 @@ ${item.content || ''}
                   {/* 1. WRITE DOCUMENT (Blue Gradient) */}
                   <button
                     onClick={() => handleCreateNewDoc()}
-                    className="h-10 px-3 sm:px-4 w-full sm:w-auto inline-flex items-center justify-center gap-1.5 sm:gap-2 bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-500 hover:from-blue-500 hover:to-indigo-500 text-white rounded-xl text-xs font-bold shadow-md shadow-blue-500/25 transition-all cursor-pointer active:scale-95 whitespace-nowrap leading-none"
+                    className="h-10 px-3 sm:px-4 w-full sm:w-auto inline-flex items-center justify-center gap-1.5 sm:gap-2 bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white rounded-lg text-xs font-semibold shadow-xs transition-colors cursor-pointer active:scale-[0.99] whitespace-nowrap leading-none"
                   >
                     <Edit3 className="w-4 h-4 shrink-0" />
                     <span>Write Document</span>
@@ -2078,7 +2078,7 @@ ${item.content || ''}
                           animate={{ opacity: 1, y: 0, scale: 1 }}
                           exit={{ opacity: 0, y: 6, scale: 0.96 }}
                           transition={{ duration: 0.15, ease: 'easeOut' }}
-                          className="absolute right-0 top-full mt-2 w-72 p-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl z-50 divide-y divide-slate-100 dark:divide-slate-800/80"
+                          className="absolute right-0 top-full mt-2 w-72 p-2 rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200 dark:border-[#29292D] shadow-2xl z-50 divide-y divide-slate-100 dark:divide-[#29292D]"
                         >
                           <div className="px-2.5 py-1.5 text-[10px] font-black uppercase tracking-wider text-slate-400">
                             Starter Templates
@@ -2158,12 +2158,12 @@ ${item.content || ''}
                     />
                   </div>
 
-                  <div className="flex items-center p-0.5 bg-slate-100 dark:bg-slate-800/80 rounded-xl border border-slate-200/80 dark:border-white/10 shrink-0">
+                  <div className="flex items-center p-0.5 bg-slate-100 dark:bg-[#202024] rounded-xl border border-slate-200/80 dark:border-white/10 shrink-0">
                     <button
                       onClick={() => setDisplayMode('grid')}
                       className={`p-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                         displayMode === 'grid'
-                          ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-xs'
+                          ? 'bg-white dark:bg-[#18181B] text-blue-600 dark:text-blue-400 shadow-xs'
                           : 'text-slate-500 hover:text-white'
                       }`}
                       title="Grid View"
@@ -2174,7 +2174,7 @@ ${item.content || ''}
                       onClick={() => setDisplayMode('list')}
                       className={`p-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                         displayMode === 'list'
-                          ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-xs'
+                          ? 'bg-white dark:bg-[#18181B] text-blue-600 dark:text-blue-400 shadow-xs'
                           : 'text-slate-500 hover:text-white'
                       }`}
                       title="List View"
@@ -2190,8 +2190,8 @@ ${item.content || ''}
               <div className="flex items-center gap-1 shrink-0 bg-slate-200/60 dark:bg-white/5 p-1 rounded-xl border border-slate-200/60 dark:border-white/5 relative">
                 {[
                   { id: 'all', label: 'All Items', count: counts.total },
-                  { id: 'written', label: '✏️ Written', count: counts.written },
-                  { id: 'uploaded', label: '📁 Uploaded', count: counts.uploaded }
+                  { id: 'written', label: 'Written', count: counts.written },
+                  { id: 'uploaded', label: 'Uploaded', count: counts.uploaded }
                 ].map((tab) => (
                   <button
                     key={tab.id}
@@ -2329,7 +2329,7 @@ ${item.content || ''}
                         className={`group relative rounded-2xl sm:rounded-3xl border transition-all cursor-pointer flex flex-col justify-between overflow-hidden shadow-xs hover:shadow-xl hover:-translate-y-0.5 ${
                           isWritten
                             ? 'bg-gradient-to-b from-white via-white to-blue-50/30 dark:from-slate-900/90 dark:via-slate-900/70 dark:to-blue-950/20 border-slate-200/80 dark:border-white/10 hover:border-blue-500/50'
-                            : 'bg-white/80 dark:bg-slate-900/80 border-slate-200/80 dark:border-white/10 hover:border-slate-300 dark:hover:border-white/20'
+                            : 'bg-white/80 dark:bg-[#18181B] border-slate-200/80 dark:border-white/10 hover:border-slate-300 dark:hover:border-white/20'
                         }`}
                       >
                         {/* Top Accent Stripe */}
@@ -2608,7 +2608,12 @@ ${item.content || ''}
                     <p className="text-[10px] text-slate-400">PDFs, Word docs, Excel sheets, diagrams, and assets.</p>
                   </div>
                 </div>
-                <button onClick={() => setIsUploadModalOpen(false)} className="p-1 rounded-lg text-slate-400 hover:text-white">
+                <button
+                  type="button"
+                  onClick={() => setIsUploadModalOpen(false)}
+                  aria-label="Close upload modal"
+                  className="min-w-[44px] min-h-[44px] sm:min-w-8 sm:min-h-8 flex items-center justify-center p-1.5 rounded-xl bg-[var(--bg-secondary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                >
                   <X className="w-4 h-4" />
                 </button>
               </div>
@@ -2654,7 +2659,7 @@ ${item.content || ''}
               <button
                 type="button"
                 onClick={() => directFileInputRef.current?.click()}
-                className="w-full py-2.5 px-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-xl text-xs font-black shadow-md shadow-blue-500/25 transition-all cursor-pointer flex items-center justify-center gap-2 active:scale-98"
+                className="w-full py-2.5 px-4 bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white rounded-lg text-xs font-semibold shadow-xs transition-colors cursor-pointer flex items-center justify-center gap-2 active:scale-[0.99]"
               >
                 <Upload className="w-4 h-4" />
                 <span>Select Files to Upload</span>
@@ -2694,7 +2699,12 @@ ${item.content || ''}
                     <p className="text-[10px] text-slate-400">{previewFile.fileSize || 'Image'} · {previewFile.category} · {previewFile.author}</p>
                   </div>
                 </div>
-                <button onClick={() => setPreviewFile(null)} className="p-1.5 rounded-xl bg-slate-100 dark:bg-white/10 text-slate-500 hover:text-white hover:bg-slate-200 dark:hover:bg-white/20 transition-colors cursor-pointer">
+                <button
+                  type="button"
+                  onClick={() => setPreviewFile(null)}
+                  aria-label="Close image preview"
+                  className="min-w-[44px] min-h-[44px] sm:min-w-8 sm:min-h-8 flex items-center justify-center p-1.5 rounded-xl bg-[var(--bg-secondary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                >
                   <X className="w-4 h-4" />
                 </button>
               </div>
@@ -2715,7 +2725,7 @@ ${item.content || ''}
                     handleDownloadFile(previewFile);
                     setPreviewFile(null);
                   }}
-                  className="px-4 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-xl text-xs font-bold shadow-md shadow-blue-500/20 transition-all cursor-pointer inline-flex items-center gap-1.5"
+                  className="px-4 py-2 bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white rounded-lg text-xs font-semibold shadow-xs transition-colors cursor-pointer inline-flex items-center gap-1.5"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>Download</span>

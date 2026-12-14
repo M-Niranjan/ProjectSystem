@@ -38,7 +38,7 @@ export const ChatNotificationBadge: React.FC<ChatNotificationBadgeProps> = ({
     const dotSizeClass = size === 'xs' ? 'h-2 w-2' : size === 'sm' ? 'h-2.5 w-2.5' : 'h-3 w-3';
     return (
       <span className={`relative inline-flex items-center justify-center shrink-0 ${dotSizeClass} ${className}`}>
-        <span className={`relative inline-flex rounded-full ${dotSizeClass} bg-gradient-to-tr from-cyan-400 to-blue-500 ring-2 ring-white dark:ring-[#070913] shadow-[0_0_8px_rgba(6,182,212,0.8)]`} />
+        <span className={`relative inline-flex rounded-full ${dotSizeClass} bg-[var(--accent-primary)] ring-2 ring-[var(--bg-header)]`} />
       </span>
     );
   }
@@ -52,7 +52,7 @@ export const ChatNotificationBadge: React.FC<ChatNotificationBadgeProps> = ({
 
   return (
     <span
-      className={`inline-flex items-center justify-center rounded-full font-black text-white leading-none tracking-tight bg-gradient-to-r from-blue-600 via-indigo-600 to-cyan-500 shadow-[0_0_10px_rgba(59,130,246,0.6)] dark:shadow-[0_0_12px_rgba(99,102,241,0.7)] border border-white/30 dark:border-white/20 ring-2 ring-white dark:ring-[#070913] select-none ${showPulse ? 'animate-pulse' : ''} ${sizeClasses} ${className}`}
+      className={`inline-flex items-center justify-center rounded-full font-black text-white leading-none tracking-tight bg-[#3458CE] dark:bg-[#7895F5] dark:text-[#0A0A0B] ring-2 ring-[var(--bg-header)] select-none ${showPulse ? 'animate-pulse' : ''} ${sizeClasses} ${className}`}
     >
       {displayCount}
     </span>

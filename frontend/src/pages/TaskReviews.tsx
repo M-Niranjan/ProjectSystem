@@ -272,7 +272,7 @@ export default function TaskReviews() {
           <button
             type="button"
             onClick={handleResetQueue}
-            className="px-4 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-xl text-xs font-bold shadow-md cursor-pointer transition-all inline-flex items-center gap-1.5"
+            className="px-4 py-2 bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white rounded-lg text-xs font-semibold shadow-xs cursor-pointer transition-colors inline-flex items-center gap-1.5"
           >
             <Sparkles className="w-3.5 h-3.5" /> Reload Sample Review Queue
           </button>
@@ -280,13 +280,13 @@ export default function TaskReviews() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {tasks.map(task => (
-            <div key={task.id} className="glass-card-dashboard group p-5 flex flex-col justify-between space-y-4 hover:border-blue-500/40 hover:shadow-lg transition-all rounded-2xl">
+            <div key={task.id} className="glass-card-dashboard group p-5 flex flex-col justify-between space-y-4 transition-all rounded-xl">
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[9px] font-black px-2 py-0.5 rounded bg-blue-500/10 text-blue-500 uppercase border border-blue-500/20 truncate max-w-[170px]">
-                    📁 {task.project?.name || task.project?.title || 'Workspace Project'}
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-[var(--accent-light)] text-[var(--accent-primary)] border border-[var(--border-glass-highlight)] truncate max-w-[170px]">
+                    {task.project?.name || task.project?.title || 'Workspace Project'}
                   </span>
-                  <span className="text-[9px] font-black px-2 py-0.5 rounded bg-amber-500/10 text-amber-500 uppercase border border-amber-500/20 animate-pulse whitespace-nowrap">
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-[var(--status-warning-bg)] text-[var(--status-warning)] border border-[var(--status-warning)]/20 whitespace-nowrap">
                     Pending Review
                   </span>
                 </div>
@@ -372,7 +372,8 @@ export default function TaskReviews() {
                 <button
                   type="button"
                   onClick={() => setSelectedTask(null)}
-                  className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                  aria-label="Close review modal"
+                  className="min-w-[44px] min-h-[44px] sm:min-w-8 sm:min-h-8 rounded-lg flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -380,18 +381,18 @@ export default function TaskReviews() {
 
               <div className="space-y-3.5 text-xs">
                 <div>
-                  <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider">Task Title</span>
-                  <p className="font-black text-sm text-slate-800 dark:text-white mt-0.5">{selectedTask.title}</p>
+                  <span className="text-[10px] font-black uppercase text-[var(--text-muted)] tracking-wider">Task Title</span>
+                  <p className="font-black text-sm text-[var(--text-primary)] mt-0.5">{selectedTask.title}</p>
                 </div>
 
                 <div>
-                  <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider">Description & Deliverables</span>
-                  <p className="font-medium text-slate-600 dark:text-slate-300 mt-1 leading-relaxed bg-slate-50 dark:bg-white/5 p-3 rounded-xl border border-slate-200/40 dark:border-white/5">
+                  <span className="text-[10px] font-black uppercase text-[var(--text-muted)] tracking-wider">Description & Deliverables</span>
+                  <p className="font-medium text-[var(--text-secondary)] mt-1 leading-relaxed bg-[var(--bg-secondary)] p-3 rounded-xl border border-[var(--border-color)]">
                     {selectedTask.description}
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-white/5 rounded-xl border border-slate-200/40 dark:border-white/5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-[var(--bg-secondary)] rounded-xl border border-[var(--border-color)]">
                   <div>
                     <span className="text-[9px] font-black uppercase text-slate-400">Submitted By</span>
                     <p className="font-extrabold text-blue-500 flex items-center gap-1.5 mt-0.5">

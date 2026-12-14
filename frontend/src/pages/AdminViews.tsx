@@ -9,6 +9,7 @@ import { upsertFirestoreUserDoc, deleteFirestoreUserDoc, fetchAllFirestoreUserDo
 import { useScrollLock } from '../hooks/useScrollLock';
 import LuxurySelect from '../components/common/LuxurySelect';
 import { useAuthStore } from '../store/useAuthStore';
+import { useUIStore } from '../store/useUIStore';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
 
 // ==========================================
@@ -407,7 +408,7 @@ export function UserManagementView() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-black tracking-tight text-slate-800 dark:text-white flex items-center gap-3">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center bg-rose-500/15 border border-rose-500/30 text-rose-600 dark:text-rose-400 shadow-[0_0_12px_rgba(244,63,94,0.2)] shrink-0">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center bg-rose-500/15 border border-rose-500/30 text-rose-600 dark:text-rose-400 shrink-0">
               <Users className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2]" />
             </div>
             Team
@@ -428,7 +429,7 @@ export function UserManagementView() {
       </div>
 
       {/* Filter Bar */}
-      <div className="bg-white dark:bg-[#0e131f]/85 border border-slate-200/90 dark:border-slate-800/80 rounded-2xl shadow-sm p-4 flex flex-col sm:flex-row gap-3 items-center justify-between">
+      <div className="bg-white dark:bg-[#18181B] border border-slate-200/90 dark:border-[#29292D] rounded-2xl shadow-sm p-4 flex flex-col sm:flex-row gap-3 items-center justify-between">
         <div className="relative flex-1 w-full">
           <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
@@ -495,7 +496,7 @@ export function UserManagementView() {
                   {selectedUserKeys.size} {selectedUserKeys.size === 1 ? 'user' : 'users'} selected
                 </span>
                 <span className="hidden sm:inline-block ml-2 text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                  (Hold <kbd className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-[10px] font-mono font-bold text-slate-700 dark:text-slate-300">Ctrl</kbd> + click • Press & hold 1s on Mobile/Tablet)
+                  (Hold <kbd className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-[#202024] text-[10px] font-mono font-bold text-slate-700 dark:text-slate-300">Ctrl</kbd> + click • Press & hold 1s on Mobile/Tablet)
                 </span>
               </div>
             </div>
@@ -537,7 +538,7 @@ export function UserManagementView() {
       {/* Mobile Card View (for mobile screens < md) */}
       <div className="md:hidden space-y-3 w-full">
         {filteredUsers.length === 0 ? (
-          <div className="bg-white dark:bg-[#0e131f]/85 p-8 text-center text-slate-400 text-xs font-bold rounded-2xl border border-slate-200/90 dark:border-slate-800/80 shadow-sm">
+          <div className="bg-white dark:bg-[#18181B] p-8 text-center text-slate-400 text-xs font-bold rounded-2xl border border-slate-200/90 dark:border-[#29292D] shadow-sm">
             No users found matching the selected filter.
           </div>
         ) : (
@@ -552,12 +553,12 @@ export function UserManagementView() {
                 onTouchMove={handleTouchMove}
                 onTouchEnd={handleTouchEnd}
                 onTouchCancel={handleTouchEnd}
-                className={`bg-white dark:bg-[#0e131f]/85 p-4 rounded-2xl border shadow-sm space-y-3.5 transition-all cursor-pointer select-none ${
+                className={`bg-white dark:bg-[#18181B] p-4 rounded-2xl border shadow-sm space-y-3.5 transition-all cursor-pointer select-none ${
                   isSelected 
                     ? 'border-blue-500/70 bg-blue-500/5 dark:bg-blue-500/10 ring-2 ring-blue-500/30' 
                     : isSelectionModeActive
-                      ? 'border-slate-300 dark:border-slate-700 hover:border-blue-400'
-                      : 'border-slate-200/90 dark:border-slate-800/80 hover:border-slate-300 dark:hover:border-slate-700'
+                      ? 'border-slate-300 dark:border-[#29292D] hover:border-blue-400'
+                      : 'border-slate-200/90 dark:border-[#29292D] hover:border-slate-300 dark:hover:border-[#3A3A40]'
                 }`}
               >
                 {/* Top Row: (Checkbox if selection mode active) + Avatar + Name & Email + Actions */}
@@ -663,11 +664,11 @@ export function UserManagementView() {
       </div>
 
       {/* Desktop/Tablet Users Table (hidden on mobile, visible on md+) */}
-      <div className="hidden md:block bg-white dark:bg-[#0e131f]/85 rounded-2xl border border-slate-200/90 dark:border-slate-800/80 shadow-sm overflow-hidden w-full min-w-0">
+      <div className="hidden md:block bg-white dark:bg-[#18181B] rounded-2xl border border-slate-200/90 dark:border-[#29292D] shadow-sm overflow-hidden w-full min-w-0">
         <div className="overflow-x-auto w-full min-w-0">
           <table className="w-full text-left text-xs border-collapse min-w-[700px]">
             <thead>
-              <tr className="bg-slate-50 dark:bg-slate-800/40 border-b border-slate-200/80 dark:border-slate-800 text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+              <tr className="bg-slate-50 dark:bg-[#202024] border-b border-slate-200/80 dark:border-[#29292D] text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                 {isAdmin && isSelectionModeActive && (
                   <th className="p-4 w-10 text-center animate-fadeIn">
                     <input
@@ -814,7 +815,7 @@ export function UserManagementView() {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
               transition={{ duration: 0.2, ease: "easeOut" }}
-              className="bg-white dark:bg-slate-900 w-full max-w-md relative z-10 shadow-2xl max-h-[85dvh] sm:max-h-[90vh] flex flex-col overflow-hidden my-auto border border-slate-200/90 dark:border-slate-800 rounded-2xl sm:rounded-3xl modal-dialog-contain overscroll-contain"
+              className="bg-white dark:bg-[#18181B] w-full max-w-md relative z-10 shadow-2xl max-h-[85dvh] sm:max-h-[90vh] flex flex-col overflow-hidden my-auto border border-slate-200/90 dark:border-[#29292D] rounded-2xl sm:rounded-3xl modal-dialog-contain overscroll-contain"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Pinned Header */}
@@ -894,7 +895,7 @@ export function UserManagementView() {
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     onFocus={handleInputFocus}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 rounded-xl text-slate-900 dark:text-white text-xs font-semibold outline-none focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-[#202024] border border-slate-200 dark:border-[#29292D] rounded-xl text-slate-900 dark:text-white text-xs font-semibold outline-none focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900"
                   />
                 </div>
 
@@ -910,7 +911,7 @@ export function UserManagementView() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     onFocus={handleInputFocus}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 rounded-xl text-slate-900 dark:text-white text-xs font-semibold outline-none focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-[#202024] border border-slate-200 dark:border-[#29292D] rounded-xl text-slate-900 dark:text-white text-xs font-semibold outline-none focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900"
                   />
                 </div>
 
@@ -930,7 +931,7 @@ export function UserManagementView() {
                       onChange={(e) => setPassword(e.target.value)}
                       onFocus={handleInputFocus}
                       placeholder={editingUser ? '•••••••• (unchanged)' : 'Enter initial account password'}
-                      className="w-full pl-3 pr-10 py-2.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 rounded-xl text-slate-900 dark:text-white text-xs font-semibold outline-none focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 focus:ring-1 focus:ring-blue-500/30 transition-all"
+                      className="w-full pl-3 pr-10 py-2.5 bg-slate-50 dark:bg-[#202024] border border-slate-200 dark:border-[#29292D] rounded-xl text-slate-900 dark:text-white text-xs font-semibold outline-none focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 focus:ring-1 focus:ring-blue-500/30 transition-all"
                     />
                     <button
                       type="button"
@@ -964,7 +965,7 @@ export function UserManagementView() {
                       value={department}
                       onChange={(e) => setDepartment(e.target.value)}
                       onFocus={handleInputFocus}
-                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 rounded-xl text-slate-900 dark:text-white text-xs font-semibold outline-none focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900"
+                      className="w-full px-3 py-2 bg-slate-50 dark:bg-[#202024] border border-slate-200 dark:border-[#29292D] rounded-xl text-slate-900 dark:text-white text-xs font-semibold outline-none focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900"
                     />
                   </div>
                 </div>
@@ -977,13 +978,13 @@ export function UserManagementView() {
                     onChange={(e) => setDesignation(e.target.value)}
                     onFocus={handleInputFocus}
                     placeholder="e.g. Senior Software Architect"
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 rounded-xl text-slate-900 dark:text-white text-xs font-semibold outline-none focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-[#202024] border border-slate-200 dark:border-[#29292D] rounded-xl text-slate-900 dark:text-white text-xs font-semibold outline-none focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900"
                   />
                 </div>
               </div>
 
               {/* Pinned Action Footer */}
-              <div className="flex justify-end gap-2.5 px-5 sm:px-6 py-3.5 border-t border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-slate-900/95 shrink-0 rounded-b-2xl sm:rounded-b-3xl">
+              <div className="flex justify-end gap-2.5 px-5 sm:px-6 py-3.5 border-t border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#18181B] shrink-0 rounded-b-2xl sm:rounded-b-3xl">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
@@ -1019,7 +1020,7 @@ export function UserManagementView() {
               initial={{ opacity: 0, scale: 0.95, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
-              className="bg-white dark:bg-slate-900 w-full max-w-md relative z-10 shadow-2xl border border-slate-200/90 dark:border-slate-800 rounded-3xl p-6 space-y-4"
+              className="bg-white dark:bg-[#18181B] w-full max-w-md relative z-10 shadow-2xl border border-slate-200/90 dark:border-[#29292D] rounded-3xl p-6 space-y-4"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-start justify-between">
@@ -1105,8 +1106,8 @@ export function UserManagementView() {
 
               <div className="p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl text-xs text-rose-600 dark:text-rose-400 font-medium leading-relaxed">
                 {usersToDelete.length === 1
-                  ? '⚠️ Are you sure you want to permanently delete this user? Their account credentials, workspace memberships, and permissions will be permanently removed. This action cannot be undone.'
-                  : `⚠️ Are you sure you want to permanently delete these ${usersToDelete.length} users? All of their account credentials, workspace memberships, and permissions will be permanently removed. This action cannot be undone.`}
+                  ? 'Are you sure you want to permanently delete this user? Their account credentials, workspace memberships, and permissions will be permanently removed. This action cannot be undone.'
+                  : `Are you sure you want to permanently delete these ${usersToDelete.length} users? All of their account credentials, workspace memberships, and permissions will be permanently removed. This action cannot be undone.`}
               </div>
 
               {/* Action buttons */}
@@ -1200,7 +1201,7 @@ export function RolesPermissionsView() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-black tracking-tight text-slate-800 dark:text-white flex items-center gap-3">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center bg-blue-500/15 border border-blue-500/30 text-blue-600 dark:text-blue-400 shadow-[0_0_12px_rgba(59,130,246,0.2)] shrink-0">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center bg-blue-500/15 border border-blue-500/30 text-blue-600 dark:text-blue-400 shrink-0">
               <KeyRound className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2]" />
             </div>
             Role & Permission Matrix
@@ -1470,7 +1471,7 @@ export function OrganizationSettingsView() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-black tracking-tight text-slate-800 dark:text-white flex items-center gap-3">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center bg-cyan-500/15 border border-cyan-500/30 text-cyan-600 dark:text-cyan-400 shadow-[0_0_12px_rgba(6,182,212,0.2)] shrink-0">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center bg-cyan-500/15 border border-cyan-500/30 text-cyan-600 dark:text-cyan-400 shrink-0">
               <Building2 className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2]" />
             </div>
             Organization Management
@@ -1491,9 +1492,9 @@ export function OrganizationSettingsView() {
       </div>
 
       {/* Active Organization Info Banner */}
-      <div className="p-4 rounded-2xl bg-gradient-to-r from-blue-600/10 via-indigo-600/10 to-purple-600/10 border border-blue-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="p-4 rounded-xl bg-[var(--bg-card)] border border-[var(--border-color)] shadow-[var(--shadow-sm)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white font-black text-base shadow-md shrink-0">
+          <div className="w-10 h-10 rounded-lg bg-[var(--accent-light)] border border-[var(--border-glass-highlight)] flex items-center justify-center text-[var(--accent-primary)] font-semibold text-base shrink-0">
             {(activeOrganization?.organizationName || orgName || 'O').charAt(0).toUpperCase()}
           </div>
           <div className="min-w-0">
@@ -1593,7 +1594,7 @@ export function OrganizationSettingsView() {
                     onClick={() => {
                       if (orgCode) {
                         navigator.clipboard.writeText(orgCode);
-                        alert(`Workspace Code '${orgCode}' copied to clipboard!`);
+                        useUIStore.getState().showToast(`Workspace Code '${orgCode}' copied to clipboard.`, 'success');
                       }
                     }}
                     className="absolute right-2 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[10px] font-bold transition cursor-pointer shadow-sm"
@@ -1696,7 +1697,7 @@ export function OrganizationSettingsView() {
                     className={`p-5 rounded-2xl border transition-all ${
                       isActive
                         ? 'bg-blue-500/10 border-blue-500/40 ring-2 ring-blue-500/20'
-                        : 'bg-white dark:bg-[#0e131f]/85 border-slate-200 dark:border-white/10 hover:border-blue-500/30'
+                        : 'bg-white dark:bg-[#18181B] border-slate-200 dark:border-white/10 hover:border-blue-500/30'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-3">
@@ -1853,7 +1854,7 @@ export function OrganizationSettingsView() {
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-white dark:bg-slate-900 p-6 w-full max-w-md relative z-10 shadow-2xl rounded-3xl border border-slate-200 dark:border-slate-800 space-y-4 max-h-[90vh] overflow-y-auto modal-dialog-contain overscroll-contain"
+              className="bg-white dark:bg-[#18181B] p-6 w-full max-w-md relative z-10 shadow-2xl rounded-3xl border border-slate-200 dark:border-[#29292D] space-y-4 max-h-[90vh] overflow-y-auto modal-dialog-contain overscroll-contain"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-white/5">
@@ -1940,7 +1941,7 @@ export function OrganizationSettingsView() {
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-white dark:bg-slate-900 p-6 w-full max-w-md relative z-10 shadow-2xl rounded-3xl border border-slate-200 dark:border-slate-800 space-y-4 max-h-[90vh] overflow-y-auto modal-dialog-contain overscroll-contain"
+              className="bg-white dark:bg-[#18181B] p-6 w-full max-w-md relative z-10 shadow-2xl rounded-3xl border border-slate-200 dark:border-[#29292D] space-y-4 max-h-[90vh] overflow-y-auto modal-dialog-contain overscroll-contain"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-white/5">
@@ -2079,7 +2080,7 @@ export function AuditLogsView() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-black tracking-tight text-slate-800 dark:text-white flex items-center gap-3">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 shadow-[0_0_12px_rgba(16,185,129,0.2)] shrink-0">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 shrink-0">
               <ScrollText className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2]" />
             </div>
             Security & Audit Logs

@@ -1,59 +1,93 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { Suspense, lazy, useEffect, useRef } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from './store/useAuthStore';
 import { useUIStore } from './store/useUIStore';
 import { getDashboardPathForRole, normalizeRole } from './services/authRoles';
 import { forceUnlockAllScroll } from './hooks/useScrollLock';
 
-// Components & Modules
+// Core Layout Shell & Instant Entry
 import Sidebar from './components/Sidebar';
 import Navbar from './components/Navbar';
-import CommandPalette from './components/CommandPalette';
-import VoiceController from './components/VoiceController';
-import PomodoroTimer from './components/PomodoroTimer';
-import TaskDetailModal from './components/TaskDetailModal';
-import CreateProjectModal from './components/CreateProjectModal';
-import CreateTaskModal from './components/CreateTaskModal';
 import LuxuryToast from './components/common/LuxuryToast';
 import SignOutConfirmModal from './components/common/SignOutConfirmModal';
 import LiveRefreshProvider from './components/LiveRefreshProvider';
 import GlobalCommunicationSyncProvider from './components/communication/GlobalCommunicationSyncProvider';
 import IncomingCallPopup from './components/communication/IncomingCallPopup';
-import ActiveVideoCallModal from './components/communication/ActiveVideoCallModal';
 import { useCallStore } from './store/useCallStore';
 import MobileBottomNav from './components/MobileBottomNav';
-
-// Pages
 import Login from './pages/Login';
-import RegisterOrganization from './pages/RegisterOrganization';
-import OrgSelector from './pages/OrgSelector';
-import ResetPassword from './pages/ResetPassword';
-import AcceptInvitation from './pages/AcceptInvitation';
-import Dashboard, { AdminDashboard, TeamLeaderDashboard, EmployeeDashboard } from './pages/Dashboard';
-import Projects from './pages/Projects';
-import Boards from './pages/Boards';
-import Calendar from './pages/Calendar';
-import Timeline from './pages/Timeline';
-import Teams from './pages/Teams';
-import Messages from './pages/Messages';
-import Reports from './pages/Reports';
-import Settings from './pages/Settings';
-import Profile from './pages/Profile';
-import Documents from './pages/Documents';
-import Tasks from './pages/Tasks';
-import TeamWorkTracking from './pages/TeamWorkTracking';
-import StepVerificationDashboard from './pages/StepVerificationDashboard';
-import EmployeeWorkProfilePage from './pages/EmployeeWorkProfilePage';
-import WorkspaceActivity from './pages/WorkspaceActivity';
 
-// Admin & Role Specific Views
-import { UserManagementView, RolesPermissionsView, OrganizationSettingsView, AuditLogsView } from './pages/AdminViews';
-import TaskReviews from './pages/TaskReviews';
-import MyPerformance from './pages/MyPerformance';
+// Lazy-loaded global overlays
+const CommandPalette = lazy(() => import('./components/CommandPalette'));
+const VoiceController = lazy(() => import('./components/VoiceController'));
+const PomodoroTimer = lazy(() => import('./components/PomodoroTimer'));
+const TaskDetailModal = lazy(() => import('./components/TaskDetailModal'));
+const CreateProjectModal = lazy(() => import('./components/CreateProjectModal'));
+const CreateTaskModal = lazy(() => import('./components/CreateTaskModal'));
+const ActiveVideoCallModal = lazy(() => import('./components/communication/ActiveVideoCallModal'));
 
-const queryClient = new QueryClient();
+// Route-split Pages & Modules
+const RegisterOrganization = lazy(() => import('./pages/RegisterOrganization'));
+const OrgSelector = lazy(() => import('./pages/OrgSelector'));
+const ResetPassword = lazy(() => import('./pages/ResetPassword'));
+const AcceptInvitation = lazy(() => import('./pages/AcceptInvitation'));
+
+const AdminDashboard = lazy(() => import('./pages/Dashboard').then((m) => ({ default: m.AdminDashboard })));
+const TeamLeaderDashboard = lazy(() => import('./pages/Dashboard').then((m) => ({ default: m.TeamLeaderDashboard })));
+const EmployeeDashboard = lazy(() => import('./pages/Dashboard').then((m) => ({ default: m.EmployeeDashboard })));
+
+const Projects = lazy(() => import('./pages/Projects'));
+const Tasks = lazy(() => import('./pages/Tasks'));
+const Boards = lazy(() => import('./pages/Boards'));
+const Calendar = lazy(() => import('./pages/Calendar'));
+const Timeline = lazy(() => import('./pages/Timeline'));
+const Teams = lazy(() => import('./pages/Teams'));
+const Messages = lazy(() => import('./pages/Messages'));
+const Reports = lazy(() => import('./pages/Reports'));
+const Settings = lazy(() => import('./pages/Settings'));
+const Profile = lazy(() => import('./pages/Profile'));
+const Documents = lazy(() => import('./pages/Documents'));
+const TeamWorkTracking = lazy(() => import('./pages/TeamWorkTracking'));
+const StepVerificationDashboard = lazy(() => import('./pages/StepVerificationDashboard'));
+const EmployeeWorkProfilePage = lazy(() => import('./pages/EmployeeWorkProfilePage'));
+const WorkspaceActivity = lazy(() => import('./pages/WorkspaceActivity'));
+const TaskReviews = lazy(() => import('./pages/TaskReviews'));
+const MyPerformance = lazy(() => import('./pages/MyPerformance'));
+
+const UserManagementView = lazy(() => import('./pages/AdminViews').then((m) => ({ default: m.UserManagementView })));
+const RolesPermissionsView = lazy(() => import('./pages/AdminViews').then((m) => ({ default: m.RolesPermissionsView })));
+const OrganizationSettingsView = lazy(() => import('./pages/AdminViews').then((m) => ({ default: m.OrganizationSettingsView })));
+const AuditLogsView = lazy(() => import('./pages/AdminViews').then((m) => ({ default: m.AuditLogsView })));
+
+const PageLoadingSkeleton = () => (
+  <div className="space-y-5 py-2 animate-pulse" aria-busy="true" aria-label="Loading module">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="space-y-2">
+        <div className="h-7 w-48 rounded-xl bg-[var(--bg-hover)]" />
+        <div className="h-3.5 w-64 rounded-lg bg-[var(--bg-hover)]" />
+      </div>
+      <div className="h-9 w-36 rounded-xl bg-[var(--bg-hover)]" />
+    </div>
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {[0, 1, 2, 3].map((idx) => (
+        <div key={idx} className="glass-panel h-28 p-5" />
+      ))}
+    </div>
+    <div className="glass-panel h-64 p-6" />
+  </div>
+);
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 30_000,
+      refetchOnWindowFocus: false,
+      retry: 1,
+    },
+  },
+});
 
 const VIEW_TO_PATH: Record<string, string> = {
   dashboard: '/dashboard',
@@ -168,12 +202,12 @@ class ErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="p-8 max-w-xl mx-auto my-12 glass-panel border border-rose-500/30 rounded-3xl text-center space-y-4">
-          <div className="w-14 h-14 mx-auto rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-500 flex items-center justify-center font-bold text-xl">
+        <div className="p-8 max-w-xl mx-auto my-12 bg-[var(--bg-card)] border border-[var(--status-error)]/30 rounded-3xl text-center space-y-4 shadow-[var(--shadow-card)]">
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-[var(--status-error-bg)] border border-[var(--status-error)]/25 text-[var(--status-error)] flex items-center justify-center font-bold text-xl">
             ⚠️
           </div>
-          <h2 className="text-lg font-black text-slate-900 dark:text-white">Workspace View Exception</h2>
-          <p className="text-xs font-semibold text-slate-400">
+          <h2 className="text-lg font-black text-[var(--text-primary)]">Workspace View Exception</h2>
+          <p className="text-xs font-semibold text-[var(--text-secondary)]">
             {this.state.error?.message || 'An unexpected rendering error occurred.'}
           </p>
           <button
@@ -181,7 +215,7 @@ class ErrorBoundary extends React.Component<
               this.setState({ hasError: false, error: null });
               window.location.hash = '#/dashboard';
             }}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs rounded-xl shadow-md cursor-pointer"
+            className="px-4 py-2 bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white font-bold text-xs rounded-xl shadow-xs cursor-pointer transition-colors"
           >
             Return to Work Tracking
           </button>
@@ -295,15 +329,31 @@ function AppContent() {
   let mainContent: React.ReactNode = null;
 
   if (location.pathname === '/reset-password' || location.search.includes('oobCode')) {
-    mainContent = <ResetPassword />;
+    mainContent = (
+      <Suspense fallback={<div className="min-h-screen bg-[var(--bg-main)]" />}>
+        <ResetPassword />
+      </Suspense>
+    );
   } else if (location.pathname === '/accept-invitation') {
-    mainContent = <AcceptInvitation />;
+    mainContent = (
+      <Suspense fallback={<div className="min-h-screen bg-[var(--bg-main)]" />}>
+        <AcceptInvitation />
+      </Suspense>
+    );
   } else if (location.pathname === '/register-organization') {
-    mainContent = <RegisterOrganization />;
+    mainContent = (
+      <Suspense fallback={<div className="min-h-screen bg-[var(--bg-main)]" />}>
+        <RegisterOrganization />
+      </Suspense>
+    );
   } else if (!token || !user) {
     mainContent = <Login />;
   } else if (!activeOrganizationId || location.pathname === '/select-organization') {
-    mainContent = <OrgSelector />;
+    mainContent = (
+      <Suspense fallback={<div className="min-h-screen bg-[var(--bg-main)]" />}>
+        <OrgSelector />
+      </Suspense>
+    );
   } else {
     const isMessagesPage = location.pathname === '/messages';
     mainContent = (
@@ -332,15 +382,14 @@ function AppContent() {
                 : 'main-workspace-frame overflow-x-hidden px-3 sm:px-6 md:px-8 pb-24 sm:pb-20 lg:pb-12 w-full max-w-7xl mx-auto'
             }`}>
               <ErrorBoundary>
-                <AnimatePresence mode="wait" initial={false}>
-                  <motion.div
-                    key={location.pathname}
-                    initial={{ opacity: 0, y: isMessagesPage ? 0 : 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: isMessagesPage ? 0 : -6 }}
-                    transition={{ duration: 0.16, ease: 'easeOut' }}
-                    className={`w-full ${isMessagesPage ? 'h-full' : ''}`}
-                  >
+                <motion.div
+                  key={location.pathname}
+                  initial={{ opacity: 0, y: isMessagesPage ? 0 : 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.15, ease: 'easeOut' }}
+                  className={`w-full ${isMessagesPage ? 'h-full' : ''}`}
+                >
+                  <Suspense fallback={<PageLoadingSkeleton />}>
                     <Routes location={location}>
                       <Route path="/" element={<RoleDashboardRedirect />} />
                       <Route path="/dashboard" element={<RoleDashboardRedirect />} />
@@ -388,20 +437,22 @@ function AppContent() {
 
                       <Route path="*" element={<RoleDashboardRedirect />} />
                     </Routes>
-                  </motion.div>
-                </AnimatePresence>
+                  </Suspense>
+                </motion.div>
               </ErrorBoundary>
             </main>
           </div>
         </div>
 
         {/* Floating Utilities */}
-        <CommandPalette />
-        <VoiceController />
-        <PomodoroTimer />
-        <TaskDetailModal />
-        <CreateProjectModal />
-        <CreateTaskModal />
+        <Suspense fallback={null}>
+          <CommandPalette />
+          <VoiceController />
+          <PomodoroTimer />
+          <TaskDetailModal />
+          <CreateProjectModal />
+          <CreateTaskModal />
+        </Suspense>
       </div>
     );
   }
@@ -410,7 +461,9 @@ function AppContent() {
     <>
       {mainContent}
       <IncomingCallPopup />
-      <ActiveVideoCallModal />
+      <Suspense fallback={null}>
+        <ActiveVideoCallModal />
+      </Suspense>
       <LuxuryToast />
       <SignOutConfirmModal />
     </>

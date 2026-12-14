@@ -126,13 +126,15 @@ export default function MobileBottomNav() {
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 100, opacity: 0 }}
               transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-              className="fixed bottom-24 left-4 right-4 z-50 rounded-2xl bg-white dark:bg-[#121624] border border-slate-200 dark:border-white/10 p-3 shadow-2xl sm:hidden"
+              className="fixed bottom-24 left-4 right-4 z-50 rounded-2xl glass-modal p-3 sm:hidden"
             >
-              <div className="flex items-center justify-between px-2 pb-2 mb-1 border-b border-slate-100 dark:border-white/5">
-                <span className="text-xs font-black uppercase tracking-wider text-slate-400">Quick Actions</span>
+              <div className="flex items-center justify-between px-2 pb-2 mb-1 border-b border-[var(--border-color)]">
+                <span className="text-xs font-black uppercase tracking-wider text-[var(--text-muted)]">Quick Actions</span>
                 <button
+                  type="button"
                   onClick={() => setShowCreateSheet(false)}
-                  className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+                  aria-label="Close quick actions"
+                  className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -144,14 +146,14 @@ export default function MobileBottomNav() {
                     setShowCreateSheet(false);
                     setTaskModalOpen(true);
                   }}
-                  className="w-full p-2.5 rounded-xl flex items-center gap-3 hover:bg-slate-100 dark:hover:bg-white/5 text-left transition-colors cursor-pointer group"
+                  className="w-full p-2.5 rounded-xl flex items-center gap-3 hover:bg-[var(--bg-hover)] text-left transition-colors cursor-pointer group"
                 >
-                  <div className="w-8 h-8 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold">
+                  <div className="w-8 h-8 rounded-lg bg-[var(--status-success-bg)] text-[var(--status-success)] flex items-center justify-center font-bold">
                     <CheckSquare className="w-4 h-4" />
                   </div>
                   <div>
-                    <p className="text-xs font-bold text-slate-900 dark:text-white">Create New Task</p>
-                    <p className="text-[10px] text-slate-500 dark:text-slate-400">Assign milestone steps & deliverables</p>
+                    <p className="text-xs font-bold text-[var(--text-primary)]">Create New Task</p>
+                    <p className="text-[10px] text-[var(--text-secondary)]">Assign milestone steps & deliverables</p>
                   </div>
                 </button>
 
@@ -160,14 +162,14 @@ export default function MobileBottomNav() {
                     setShowCreateSheet(false);
                     setProjectModalOpen(true);
                   }}
-                  className="w-full p-2.5 rounded-xl flex items-center gap-3 hover:bg-slate-100 dark:hover:bg-white/5 text-left transition-colors cursor-pointer group"
+                  className="w-full p-2.5 rounded-xl flex items-center gap-3 hover:bg-[var(--bg-hover)] text-left transition-colors cursor-pointer group"
                 >
-                  <div className="w-8 h-8 rounded-lg bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold">
+                  <div className="w-8 h-8 rounded-lg bg-[var(--accent-light)] text-[var(--accent-primary)] flex items-center justify-center font-bold">
                     <FolderGit2 className="w-4 h-4" />
                   </div>
                   <div>
-                    <p className="text-xs font-bold text-slate-900 dark:text-white">Create New Project</p>
-                    <p className="text-[10px] text-slate-500 dark:text-slate-400">Initiate workspace projects & boards</p>
+                    <p className="text-xs font-bold text-[var(--text-primary)]">Create New Project</p>
+                    <p className="text-[10px] text-[var(--text-secondary)]">Initiate workspace projects & boards</p>
                   </div>
                 </button>
 
@@ -176,14 +178,14 @@ export default function MobileBottomNav() {
                     setShowCreateSheet(false);
                     setPomodoroTimer(true);
                   }}
-                  className="w-full p-2.5 rounded-xl flex items-center gap-3 hover:bg-slate-100 dark:hover:bg-white/5 text-left transition-colors cursor-pointer group"
+                  className="w-full p-2.5 rounded-xl flex items-center gap-3 hover:bg-[var(--bg-hover)] text-left transition-colors cursor-pointer group"
                 >
-                  <div className="w-8 h-8 rounded-lg bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold">
+                  <div className="w-8 h-8 rounded-lg bg-[var(--accent-light)] text-[var(--accent-primary)] flex items-center justify-center font-bold">
                     <Clock className="w-4 h-4" />
                   </div>
                   <div>
-                    <p className="text-xs font-bold text-slate-900 dark:text-white">Focus Timer</p>
-                    <p className="text-[10px] text-slate-500 dark:text-slate-400">Pomodoro focus sprint timer</p>
+                    <p className="text-xs font-bold text-[var(--text-primary)]">Focus Timer</p>
+                    <p className="text-[10px] text-[var(--text-secondary)]">Pomodoro focus sprint timer</p>
                   </div>
                 </button>
               </div>
@@ -196,11 +198,11 @@ export default function MobileBottomNav() {
       <div className="sm:hidden fixed bottom-[max(0.85rem,env(safe-area-inset-bottom,0.85rem))] left-3.5 right-3.5 z-40 max-w-sm mx-auto pointer-events-none select-none">
         <nav
           aria-label="Mobile Navigation Pill"
-          className="pointer-events-auto h-[64px] p-1.5 rounded-full bg-slate-900/85 dark:bg-[#0a0f1d]/90 backdrop-blur-2xl border border-white/15 dark:border-white/10 shadow-[0_12px_36px_rgba(0,0,0,0.5)] dark:shadow-[0_16px_42px_rgba(0,0,0,0.7)] flex items-center relative overflow-hidden select-none"
+          className="pointer-events-auto h-[64px] p-1.5 rounded-full bg-[var(--bg-glass-elevated)] backdrop-blur-md border border-[var(--border-glass)] shadow-[var(--shadow-elevated)] flex items-center relative overflow-hidden select-none"
         >
           {/* Inner Unified 4-Tab Track */}
           <div className="relative w-full h-full flex items-center">
-            {/* Sliding Active Capsule - Option 3: Concentric Squircle (rounded-[22px]) */}
+            {/* Sliding Active Capsule */}
             {activeTabIndex !== -1 && (
               <motion.div
                 initial={false}
@@ -210,7 +212,7 @@ export default function MobileBottomNav() {
                 transition={{ type: 'spring', damping: 28, stiffness: 350 }}
                 className="absolute inset-y-0 w-1/4 pointer-events-none z-0 p-[2px]"
               >
-                <div className="w-full h-full rounded-[22px] bg-gradient-to-b from-white/[0.15] to-white/[0.04] backdrop-blur-md border border-white/20 shadow-[0_2px_10px_rgba(0,0,0,0.25),inset_0_1px_1px_rgba(255,255,255,0.22)]" />
+                <div className="w-full h-full rounded-[22px] bg-[var(--bg-active-nav)] border border-[var(--accent-primary)]/25" />
               </motion.div>
             )}
 
@@ -222,15 +224,15 @@ export default function MobileBottomNav() {
               <LayoutGrid
                 className={`w-[22px] h-[22px] transition-colors ${
                   isDashboardActive
-                    ? 'text-white stroke-[2.2]'
-                    : 'text-slate-400 dark:text-slate-400 group-hover:text-white stroke-[1.8]'
+                    ? 'text-[var(--accent-primary)] stroke-[2.2]'
+                    : 'text-[var(--text-secondary)] stroke-[1.8]'
                 }`}
               />
               <span
                 className={`text-[11px] mt-1 tracking-tight transition-colors ${
                   isDashboardActive
-                    ? 'text-white font-medium'
-                    : 'text-slate-400 dark:text-slate-400 font-normal'
+                    ? 'text-[var(--accent-primary)] font-semibold'
+                    : 'text-[var(--text-secondary)] font-normal'
                 }`}
               >
                 Dashboard
@@ -245,15 +247,15 @@ export default function MobileBottomNav() {
               <List
                 className={`w-[22px] h-[22px] transition-colors ${
                   isTasksActive
-                    ? 'text-white stroke-[2.2]'
-                    : 'text-slate-400 dark:text-slate-400 group-hover:text-white stroke-[1.8]'
+                    ? 'text-[var(--accent-primary)] stroke-[2.2]'
+                    : 'text-[var(--text-secondary)] stroke-[1.8]'
                 }`}
               />
               <span
                 className={`text-[11px] mt-1 tracking-tight transition-colors ${
                   isTasksActive
-                    ? 'text-white font-medium'
-                    : 'text-slate-400 dark:text-slate-400 font-normal'
+                    ? 'text-[var(--accent-primary)] font-semibold'
+                    : 'text-[var(--text-secondary)] font-normal'
                 }`}
               >
                 Tasks
@@ -269,8 +271,8 @@ export default function MobileBottomNav() {
                 <svg
                   className={`w-[22px] h-[22px] transition-colors ${
                     isChatActive
-                      ? 'text-white'
-                      : 'text-slate-400 dark:text-slate-400 group-hover:text-white'
+                      ? 'text-[var(--accent-primary)]'
+                      : 'text-[var(--text-secondary)]'
                   }`}
                   viewBox="0 0 24 24"
                   fill="none"
@@ -294,8 +296,8 @@ export default function MobileBottomNav() {
               <span
                 className={`text-[11px] mt-1 tracking-tight transition-colors ${
                   isChatActive
-                    ? 'text-white font-medium'
-                    : 'text-slate-400 dark:text-slate-400 font-normal'
+                    ? 'text-[var(--accent-primary)] font-semibold'
+                    : 'text-[var(--text-secondary)] font-normal'
                 }`}
               >
                 Chat
@@ -310,15 +312,15 @@ export default function MobileBottomNav() {
               <SettingsIcon
                 className={`w-[22px] h-[22px] transition-colors ${
                   isSettingsActive
-                    ? 'text-white stroke-[2.2]'
-                    : 'text-slate-400 dark:text-slate-400 group-hover:text-white stroke-[1.8]'
+                    ? 'text-[var(--accent-primary)] stroke-[2.2]'
+                    : 'text-[var(--text-secondary)] stroke-[1.8]'
                 }`}
               />
               <span
                 className={`text-[11px] mt-1 tracking-tight transition-colors ${
                   isSettingsActive
-                    ? 'text-white font-medium'
-                    : 'text-slate-400 dark:text-slate-400 font-normal'
+                    ? 'text-[var(--accent-primary)] font-semibold'
+                    : 'text-[var(--text-secondary)] font-normal'
                 }`}
               >
                 Settings

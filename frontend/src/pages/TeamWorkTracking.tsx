@@ -305,14 +305,14 @@ export default function TeamWorkTracking() {
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 w-full min-w-0">
         <div>
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-purple-600 text-white flex items-center justify-center shadow-md">
-              <TrendingUp className="w-4.5 h-4.5" />
+            <div className="w-8 h-8 rounded-lg bg-[var(--nav-active-bg)] text-[var(--accent-primary)] border border-[var(--border-subtle)] flex items-center justify-center">
+              <TrendingUp className="w-4 h-4" />
             </div>
-            <h1 className="text-2xl font-black tracking-tight text-slate-800 dark:text-white">
+            <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
               Team Work Tracking & Performance Insights
             </h1>
           </div>
-          <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-1">
+          <p className="text-xs font-medium text-[var(--text-secondary)] mt-1">
             Monitor team workload, task completion velocity, project contributions, and reported blockers.
           </p>
         </div>
@@ -328,9 +328,9 @@ export default function TeamWorkTracking() {
           {isTeamLeader && (
             <button
               onClick={() => setView('tasks')}
-              className="px-4 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-xl font-bold text-xs shadow-md shadow-blue-500/20 flex items-center gap-1.5 cursor-pointer transition-all"
+              className="px-4 py-2 bg-[var(--accent-primary)] hover:opacity-90 text-white rounded-lg font-semibold text-xs shadow-sm flex items-center gap-1.5 cursor-pointer transition-all"
             >
-              <CheckSquare className="w-4 h-4" /> Assign Tasks →
+              <CheckSquare className="w-4 h-4" /> Assign Tasks
             </button>
           )}
         </div>
@@ -352,7 +352,7 @@ export default function TeamWorkTracking() {
       {/* Tab Navigation & Filters Bar */}
       <div className="glass-panel p-3 border border-slate-200/50 dark:border-white/5 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4">
         {/* Navigation Tabs */}
-        <div className="flex items-center gap-1 bg-white/5 border border-slate-200/50 dark:border-white/5 p-1 rounded-xl overflow-x-auto">
+        <div className="flex items-center gap-1 bg-[var(--bg-secondary)] border border-[var(--border-subtle)] p-1 rounded-lg overflow-x-auto">
           {[
             { id: 'dashboard', label: 'Overview Dashboard', icon: BarChart3 },
             { id: 'blockers', label: 'Blockers & Help', icon: AlertTriangle, count: activeBlockersCount },
@@ -365,10 +365,10 @@ export default function TeamWorkTracking() {
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id as TrackingTab)}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap ${
+                className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap ${
                   isActive
-                    ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-500/20 scale-[1.02]'
-                    : 'text-slate-500 dark:text-slate-400 hover:bg-white/10 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-[var(--accent-primary)] text-white shadow-sm'
+                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 <Icon className="w-4 h-4" />
@@ -514,18 +514,20 @@ export default function TeamWorkTracking() {
                         <stop offset="95%" stopColor="#8B5CF6" stopOpacity={0.0} />
                       </linearGradient>
                     </defs>
-                    <CartesianGrid strokeDasharray="3 3" opacity={0.1} />
-                    <XAxis dataKey="day" stroke="#94A3B8" fontSize={11} tickLine={false} />
-                    <YAxis stroke="#94A3B8" fontSize={11} tickLine={false} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
+                    <XAxis dataKey="day" stroke="var(--chart-axis)" fontSize={11} tickLine={false} />
+                    <YAxis stroke="var(--chart-axis)" fontSize={11} tickLine={false} />
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: 'rgba(15, 23, 42, 0.9)',
-                        borderColor: 'rgba(255, 255, 255, 0.1)',
+                        backgroundColor: 'var(--chart-tooltip-bg)',
+                        borderColor: 'var(--chart-tooltip-border)',
                         borderRadius: '12px',
-                        color: '#FFF',
+                        color: 'var(--chart-tooltip-text)',
                         fontSize: '12px',
                         fontWeight: 'bold',
+                        boxShadow: 'var(--shadow-elevated)',
                       }}
+                      itemStyle={{ color: 'var(--chart-tooltip-text)' }}
                     />
                     <Area type="monotone" dataKey="completed" stroke="#3B82F6" strokeWidth={2.5} fillOpacity={1} fill="url(#colorCompleted)" name="Completed Tasks" />
                     <Area type="monotone" dataKey="assigned" stroke="#8B5CF6" strokeWidth={2} strokeDasharray="4 4" fillOpacity={1} fill="url(#colorAssigned)" name="Assigned Tasks" />
@@ -555,13 +557,15 @@ export default function TeamWorkTracking() {
                     </Pie>
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: 'rgba(15, 23, 42, 0.9)',
-                        borderColor: 'rgba(255, 255, 255, 0.1)',
+                        backgroundColor: 'var(--chart-tooltip-bg)',
+                        borderColor: 'var(--chart-tooltip-border)',
                         borderRadius: '12px',
-                        color: '#FFF',
+                        color: 'var(--chart-tooltip-text)',
                         fontSize: '12px',
                         fontWeight: 'bold',
+                        boxShadow: 'var(--shadow-elevated)',
                       }}
+                      itemStyle={{ color: 'var(--chart-tooltip-text)' }}
                     />
                   </PieChart>
                 </ResponsiveContainer>
@@ -672,7 +676,7 @@ export default function TeamWorkTracking() {
                                 alt="avatar"
                                 className="w-8 h-8 rounded-xl object-cover ring-2 ring-blue-500/20 group-hover:scale-105 transition-transform"
                               />
-                              <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-slate-900 bg-emerald-500" />
+                              <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-[#29292D] bg-emerald-500" />
                             </div>
                             <div>
                               <p className="font-black text-slate-900 dark:text-white group-hover:text-blue-500 transition-colors">
@@ -882,7 +886,7 @@ export default function TeamWorkTracking() {
           <div className="relative pl-6 space-y-6 border-l-2 border-slate-200 dark:border-white/10">
             {activities.map((act) => (
               <div key={act.id} className="relative space-y-1">
-                <span className="absolute -left-[31px] top-0 w-4 h-4 rounded-full bg-blue-500 border-2 border-white dark:border-slate-900" />
+                <span className="absolute -left-[31px] top-0 w-4 h-4 rounded-full bg-blue-500 border-2 border-white dark:border-[#29292D]" />
                 <div className="flex items-center justify-between">
                   <h4 className="text-xs font-black text-slate-900 dark:text-white">{act.title}</h4>
                   <span className="text-[10px] font-bold text-slate-400">
@@ -912,10 +916,21 @@ export default function TeamWorkTracking() {
             <div className="h-64 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={workloadDistributionData}>
-                  <CartesianGrid strokeDasharray="3 3" opacity={0.1} />
-                  <XAxis dataKey="name" stroke="#94A3B8" fontSize={11} />
-                  <YAxis stroke="#94A3B8" fontSize={11} />
-                  <Tooltip />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
+                  <XAxis dataKey="name" stroke="var(--chart-axis)" fontSize={11} />
+                  <YAxis stroke="var(--chart-axis)" fontSize={11} />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: 'var(--chart-tooltip-bg)',
+                      borderColor: 'var(--chart-tooltip-border)',
+                      borderRadius: '12px',
+                      color: 'var(--chart-tooltip-text)',
+                      fontSize: '12px',
+                      fontWeight: 'bold',
+                      boxShadow: 'var(--shadow-elevated)',
+                    }}
+                    itemStyle={{ color: 'var(--chart-tooltip-text)' }}
+                  />
                   <Bar dataKey="completed" fill="#22C55E" name="Completed" radius={[4, 4, 0, 0]} />
                   <Bar dataKey="inProgress" fill="#3B82F6" name="In Progress" radius={[4, 4, 0, 0]} />
                   <Bar dataKey="overdue" fill="#EF4444" name="Overdue" radius={[4, 4, 0, 0]} />
@@ -941,30 +956,35 @@ export default function TeamWorkTracking() {
       {/* REPORT BLOCKER FORM MODAL */}
       {isReportBlockerModalOpen && createPortal(
         <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4 touch-none overscroll-contain select-none">
-          <div className="w-full max-w-md max-h-[88vh] overflow-y-auto p-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl space-y-4 text-slate-900 dark:text-white modal-dialog-contain overscroll-contain">
-            <div className="flex items-center justify-between border-b border-slate-200/50 dark:border-white/10 pb-3">
-              <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-amber-500" /> Report Work Blocker / Request Assistance
+          <div className="w-full max-w-md max-h-[88vh] overflow-y-auto p-6 glass-modal rounded-3xl space-y-4 text-[var(--text-primary)] modal-dialog-contain overscroll-contain">
+            <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-3">
+              <h3 className="text-sm font-black text-[var(--text-primary)] flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-[var(--status-warning)]" /> Report Work Blocker / Request Assistance
               </h3>
-              <button onClick={() => setIsReportBlockerModalOpen(false)} className="text-slate-400 hover:text-white">
+              <button
+                type="button"
+                onClick={() => setIsReportBlockerModalOpen(false)}
+                aria-label="Close modal"
+                className="min-w-[44px] min-h-[44px] sm:min-w-8 sm:min-h-8 flex items-center justify-center rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <form onSubmit={handleBlockerSubmit} className="space-y-3">
               <div className="space-y-1">
-                <label className="text-[10px] font-black uppercase text-slate-400">Blocker Title</label>
+                <label className="text-[10px] font-black uppercase text-[var(--text-muted)]">Blocker Title</label>
                 <input
                   type="text"
                   placeholder="e.g. Database connection timeout on staging server"
                   value={newBlockerTitle}
                   onChange={(e) => setNewBlockerTitle(e.target.value)}
-                  className="w-full px-3.5 py-2 bg-white/5 border border-slate-200/50 dark:border-white/5 rounded-xl text-xs font-semibold outline-none focus:border-blue-500"
+                  className="w-full px-3.5 py-2 bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl text-xs font-semibold text-[var(--text-primary)] outline-none focus:border-[var(--border-focus)]"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-[10px] font-black uppercase text-slate-400">Priority Level</label>
+                <label className="text-[10px] font-black uppercase text-[var(--text-muted)]">Priority Level</label>
                 <LuxurySelect
                   value={newBlockerPriority}
                   onChange={(val) => setNewBlockerPriority(val as any)}
@@ -978,13 +998,13 @@ export default function TeamWorkTracking() {
               </div>
 
               <div className="space-y-1">
-                <label className="text-[10px] font-black uppercase text-slate-400">Detailed Description & Symptoms</label>
+                <label className="text-[10px] font-black uppercase text-[var(--text-muted)]">Detailed Description & Symptoms</label>
                 <textarea
                   rows={3}
                   placeholder="Describe the issue preventing task progress..."
                   value={newBlockerDesc}
                   onChange={(e) => setNewBlockerDesc(e.target.value)}
-                  className="w-full px-3.5 py-2 bg-white/5 border border-slate-200/50 dark:border-white/5 rounded-xl text-xs font-semibold outline-none focus:border-blue-500 resize-none"
+                  className="w-full px-3.5 py-2 bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl text-xs font-semibold text-[var(--text-primary)] outline-none focus:border-[var(--border-focus)] resize-none"
                 />
               </div>
 
@@ -1012,7 +1032,7 @@ export default function TeamWorkTracking() {
       {/* RESOLVE BLOCKER MODAL */}
       {resolvingBlockerId !== null && createPortal(
         <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4 touch-none overscroll-contain select-none">
-          <div className="w-full max-w-md max-h-[88vh] overflow-y-auto p-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl space-y-4 text-slate-900 dark:text-white modal-dialog-contain overscroll-contain">
+          <div className="w-full max-w-md max-h-[88vh] overflow-y-auto p-6 bg-white dark:bg-[#18181B] border border-slate-200 dark:border-[#29292D] rounded-3xl shadow-2xl space-y-4 text-slate-900 dark:text-white modal-dialog-contain overscroll-contain">
             <h3 className="text-sm font-black text-emerald-500 flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4" /> Resolve Blocker
             </h3>
@@ -1021,10 +1041,10 @@ export default function TeamWorkTracking() {
             </p>
             <textarea
               rows={3}
-              placeholder="Resolution details (e.g. Fixed OAuth2 token expiration configuration in Spring Security filter chain)..."
+              placeholder="Resolution details..."
               value={resolutionNotes}
               onChange={(e) => setResolutionNotes(e.target.value)}
-              className="w-full px-3.5 py-2 bg-white/5 border border-slate-200/50 dark:border-white/5 rounded-xl text-xs font-semibold outline-none focus:border-emerald-500 resize-none"
+              className="w-full px-3.5 py-2 bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl text-xs font-semibold text-[var(--text-primary)] outline-none focus:border-[var(--status-success)] resize-none"
             />
             <div className="flex justify-end gap-2">
               <button
@@ -1083,7 +1103,7 @@ function EmployeeWorkProfileModal({
         animate={{ opacity: 1, scale: 1 }}
         exit={{ opacity: 0, scale: 0.95 }}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-3xl max-h-[90vh] overflow-y-auto p-4 sm:p-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-3xl shadow-2xl space-y-5 sm:space-y-6 text-slate-850 dark:text-white select-none modal-dialog-contain overscroll-contain"
+        className="w-full max-w-3xl max-h-[90vh] overflow-y-auto p-4 sm:p-6 bg-white dark:bg-[#18181B] border border-slate-200 dark:border-white/10 rounded-3xl shadow-2xl space-y-5 sm:space-y-6 text-slate-850 dark:text-white select-none modal-dialog-contain overscroll-contain"
       >
         {/* Modal Header */}
         <div className="flex flex-col sm:flex-row sm:items-start justify-between border-b border-slate-200/50 dark:border-white/10 pb-4 gap-3">
@@ -1129,8 +1149,10 @@ function EmployeeWorkProfileModal({
               </button>
             )}
             <button
+              type="button"
               onClick={onClose}
-              className="p-1.5 sm:p-2 text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-xl bg-slate-100 dark:bg-white/5 transition-colors cursor-pointer"
+              aria-label="Close modal"
+              className="min-w-[44px] min-h-[44px] sm:min-w-8 sm:min-h-8 flex items-center justify-center p-1.5 sm:p-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)] rounded-xl bg-[var(--bg-secondary)] hover:bg-[var(--bg-hover)] border border-[var(--border-color)] transition-colors cursor-pointer"
             >
               <X className="w-4 h-4 sm:w-5 sm:h-5" />
             </button>
@@ -1147,9 +1169,9 @@ function EmployeeWorkProfileModal({
 
         {/* 4 Metric Cards */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 text-center">
-          <div className="p-3 bg-white/5 border border-slate-200/50 dark:border-white/5 rounded-2xl">
-            <p className="text-[10px] font-black uppercase text-slate-400 tracking-wider">Assigned</p>
-            <p className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">{profile.assignedTasksCount}</p>
+          <div className="p-3 bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-2xl">
+            <p className="text-[10px] font-black uppercase text-[var(--text-muted)] tracking-wider">Assigned</p>
+            <p className="text-xl sm:text-2xl font-black text-[var(--text-primary)]">{profile.assignedTasksCount}</p>
           </div>
           <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl">
             <p className="text-[10px] font-black uppercase text-emerald-500 tracking-wider">Completed</p>
@@ -1167,26 +1189,26 @@ function EmployeeWorkProfileModal({
 
         {/* Assigned Tasks Detail List */}
         <div className="space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 border-b border-slate-200/40 dark:border-white/5 pb-2">
-            <span className="text-xs font-black uppercase text-slate-400 tracking-wider">Active Assigned Tasks ({(profile.tasksList || []).length})</span>
-            <span className="text-[11px] font-bold text-blue-500">Completion Rate: {profile.completionRate}%</span>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 border-b border-[var(--border-color)] pb-2">
+            <span className="text-xs font-black uppercase text-[var(--text-muted)] tracking-wider">Active Assigned Tasks ({(profile.tasksList || []).length})</span>
+            <span className="text-[11px] font-bold text-[var(--accent-primary)]">Completion Rate: {profile.completionRate}%</span>
           </div>
           <div className="space-y-2 max-h-44 overflow-y-auto pr-1">
             {(profile.tasksList || []).length > 0 ? (
               (profile.tasksList || []).map((t: any) => (
-                <div key={t.id} className="p-3 bg-white/5 border border-slate-200/50 dark:border-white/5 rounded-2xl flex items-center justify-between gap-3 text-xs hover:border-blue-500/30 transition-colors">
+                <div key={t.id} className="p-3 bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-2xl flex items-center justify-between gap-3 text-xs hover:border-[var(--border-glass-highlight)] transition-colors">
                   <div className="min-w-0 flex-1">
-                    <p className="font-black text-slate-900 dark:text-white truncate">{t.title}</p>
-                    <p className="text-[10px] text-slate-400 font-semibold truncate">Due: {t.dueDate || 'N/A'} • Priority: {t.priority || 'NORMAL'}</p>
+                    <p className="font-black text-[var(--text-primary)] truncate">{t.title}</p>
+                    <p className="text-[10px] text-[var(--text-muted)] font-semibold truncate">Due: {t.dueDate || 'N/A'} • Priority: {t.priority || 'NORMAL'}</p>
                   </div>
-                  <span className="px-2.5 py-1 bg-blue-500/10 text-blue-500 border border-blue-500/20 rounded-xl font-black text-[9px] uppercase shrink-0">
+                  <span className="px-2.5 py-1 bg-[var(--accent-light)] text-[var(--accent-primary)] border border-[var(--border-glass-highlight)] rounded-xl font-black text-[9px] uppercase shrink-0">
                     {(t.status || 'TO_DO').replace(/_/g, ' ')}
                   </span>
                 </div>
               ))
             ) : (
-              <div className="p-4 text-center bg-white/5 border border-slate-200/40 dark:border-white/5 rounded-2xl">
-                <p className="text-xs text-slate-400 italic">
+              <div className="p-4 text-center bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-2xl">
+                <p className="text-xs text-[var(--text-muted)] italic">
                   No active tasks assigned to this employee.
                 </p>
               </div>
@@ -1196,18 +1218,18 @@ function EmployeeWorkProfileModal({
 
         {/* Active Reported Blockers */}
         {(profile.blockersList || []).length > 0 && (
-          <div className="space-y-2 border-t border-slate-200/30 dark:border-white/10 pt-3">
-            <h3 className="text-xs font-black uppercase text-amber-500 tracking-wider flex items-center gap-1.5">
+          <div className="space-y-2 border-t border-[var(--border-color)] pt-3">
+            <h3 className="text-xs font-black uppercase text-[var(--status-warning)] tracking-wider flex items-center gap-1.5">
               <AlertTriangle className="w-3.5 h-3.5" /> Reported Blockers ({(profile.blockersList || []).length})
             </h3>
             <div className="space-y-2">
               {(profile.blockersList || []).map((b) => (
                 <div key={b.id} className="p-2.5 bg-amber-500/10 border border-amber-500/20 rounded-xl text-xs space-y-1">
-                  <div className="flex justify-between font-black text-slate-900 dark:text-white">
+                  <div className="flex justify-between font-black text-[var(--text-primary)]">
                     <span>{b.title}</span>
-                    <span className="text-[9px] text-amber-500 uppercase">{b.priority} PRIORITY</span>
+                    <span className="text-[9px] text-[var(--status-warning)] uppercase">{b.priority} PRIORITY</span>
                   </div>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-350">{b.description}</p>
+                  <p className="text-[11px] text-[var(--text-secondary)]">{b.description}</p>
                 </div>
               ))}
             </div>

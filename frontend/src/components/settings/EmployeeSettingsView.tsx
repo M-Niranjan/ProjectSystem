@@ -764,7 +764,7 @@ export default function EmployeeSettingsView({
 
       const success = await updateProfile(profilePayload);
       if (success) {
-        commitAppearance();
+        commitAppearance({ skipRemoteSync: true });
         setIsDirty(false);
         showToast('Settings & preferences saved successfully.', 'success');
       } else {
@@ -781,10 +781,48 @@ export default function EmployeeSettingsView({
     setName(user?.name || '');
     setPhone(user?.phone || '');
     setDesignation(user?.designation || 'Software Engineer');
+    setDepartment(user?.department || 'Engineering');
     setBio(user?.bio || '');
     setSkills(user?.skills || '');
     setProfilePhoto(user?.profilePhoto || '');
     setPhotoPreview(null);
+    setTwoFactorEnabled(userPreferences.twoFactorEnabled ?? false);
+    setOnlineStatus(userPreferences.onlineStatus || 'online');
+    setLastSeenPrivacy(userPreferences.lastSeenPrivacy || 'everyone');
+    setReadReceipts(userPreferences.readReceipts ?? true);
+    setTypingIndicator(userPreferences.typingIndicator ?? true);
+    setChatSound(userPreferences.chatSound ?? true);
+    setFileSharingNotifications(userPreferences.fileSharingNotifications ?? true);
+    setDensity(userPreferences.density || 'comfortable');
+    setWorkStartTime(userPreferences.workStartTime || '09:00 AM');
+    setWorkEndTime(userPreferences.workEndTime || '06:00 PM');
+    setWorkingDays(userPreferences.workingDays || ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']);
+    setDefaultTaskView(userPreferences.defaultTaskView || 'list');
+    setDefaultProjectView(userPreferences.defaultProjectView || 'grid');
+    setTaskSortBy(userPreferences.taskSortBy || 'priority');
+    setTaskGroupBy(userPreferences.taskGroupBy || 'status');
+    setDeadlineDisplay(userPreferences.deadlineDisplay || 'relative');
+    setLanguage(userPreferences.language || 'English (US)');
+    setTimezone(userPreferences.timezone || 'UTC+05:30');
+    setDateFormat(userPreferences.dateFormat || 'YYYY-MM-DD');
+    setTimeFormat(userPreferences.timeFormat || '12-hour');
+    setFirstDayOfWeek(userPreferences.firstDayOfWeek || 'Monday');
+    setConnectedApps((prev) =>
+      prev.map((app) => {
+        const key =
+          app.id === 'google-calendar'
+            ? 'googleCalendar'
+            : app.id === 'google-drive'
+            ? 'googleDrive'
+            : app.id === 'microsoft-teams'
+            ? 'msTeams'
+            : app.id;
+        return {
+          ...app,
+          connected: userPreferences.apps?.[key] ?? (app.id === 'slack' || app.id === 'github' || app.id === 'google-calendar'),
+        };
+      })
+    );
     discardAppearance();
     setIsDirty(false);
     showToast('Changes discarded.', 'info');
@@ -832,7 +870,7 @@ export default function EmployeeSettingsView({
             value={searchFilter}
             onChange={(e) => setSearchFilter(e.target.value)}
             placeholder="Search settings..."
-            className="w-full pl-10 pr-4 py-2 rounded-xl text-xs bg-white dark:bg-[#0e1322] border border-slate-200 dark:border-white/10 text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:border-blue-500 transition shadow-xs"
+            className="w-full pl-10 pr-4 py-2 rounded-xl text-xs bg-white dark:bg-[#18181B] border border-slate-200 dark:border-white/10 text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:border-blue-500 transition shadow-xs"
           />
           {searchFilter && (
             <button
@@ -853,7 +891,7 @@ export default function EmployeeSettingsView({
             activeTab ? 'hidden lg:block' : 'block'
           }`}
         >
-          <div className="bg-white dark:bg-[#0e1322] border border-slate-200 dark:border-white/10 rounded-2xl p-2 sm:p-2.5 shadow-xs space-y-1">
+          <div className="bg-white dark:bg-[#18181B] border border-slate-200 dark:border-white/10 rounded-2xl p-2 sm:p-2.5 shadow-xs space-y-1">
             {filteredModules.map((mod) => {
               const IconComp = mod.icon;
               const isSelected = activeTab === mod.id;
@@ -882,16 +920,13 @@ export default function EmployeeSettingsView({
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
                         <span
-                          className={`text-xs font-bold truncate ${
+                          className={`text-sm font-medium truncate ${
                             isSelected ? 'text-blue-600 dark:text-blue-400' : 'text-slate-800 dark:text-slate-200'
                           }`}
                         >
                           {mod.title}
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-400 dark:text-slate-500 truncate">
-                        {mod.subtitle}
-                      </p>
                     </div>
                   </div>
 
@@ -908,7 +943,7 @@ export default function EmployeeSettingsView({
           </div>
 
           {/* Quick Sign Out Card (Concept A: Apple Crimson Pill) */}
-          <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#0e1322] border border-slate-200/80 dark:border-white/10 shadow-xs hover:border-rose-500/30 dark:hover:border-rose-500/30 transition-all flex items-center justify-between gap-3 group">
+          <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/10 shadow-xs hover:border-rose-500/30 dark:hover:border-rose-500/30 transition-all flex items-center justify-between gap-3 group">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-9.5 h-9.5 rounded-xl bg-gradient-to-tr from-rose-500/15 to-red-500/20 text-rose-500 dark:text-rose-400 border border-rose-500/30 flex items-center justify-center shrink-0 shadow-xs group-hover:scale-105 transition-transform">
                 <LogOut className="w-4.5 h-4.5 stroke-[2.2]" />
@@ -936,7 +971,7 @@ export default function EmployeeSettingsView({
         <div className={`lg:col-span-8 ${!activeTab ? 'hidden lg:block' : 'block'}`}>
           {!activeTab ? (
             /* Desktop Empty State placeholder */
-            <div className="h-full min-h-[400px] flex flex-col items-center justify-center p-8 bg-white dark:bg-[#0e1322] border border-slate-200 dark:border-white/10 rounded-2xl text-center shadow-xs">
+            <div className="h-full min-h-[400px] flex flex-col items-center justify-center p-8 bg-white dark:bg-[#18181B] border border-slate-200 dark:border-white/10 rounded-2xl text-center shadow-xs">
               <div className="w-14 h-14 rounded-2xl bg-blue-50 dark:bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center mb-4">
                 <Sliders className="w-7 h-7" />
               </div>
@@ -962,7 +997,7 @@ export default function EmployeeSettingsView({
             /* Active Module Card Content */
             <div className="space-y-6">
               {/* Mobile Back Button Header */}
-              <div className="lg:hidden flex items-center justify-between bg-white dark:bg-[#0e1322] border border-slate-200 dark:border-white/10 rounded-2xl p-3 shadow-xs">
+              <div className="lg:hidden flex items-center justify-between bg-white dark:bg-[#18181B] border border-slate-200 dark:border-white/10 rounded-2xl p-3 shadow-xs">
                 <button
                   type="button"
                   onClick={() => handleSelectTab(null)}
@@ -978,7 +1013,7 @@ export default function EmployeeSettingsView({
 
               {/* Module 1: PROFILE */}
               {activeTab === 'profile' && (
-                <div className="bg-white dark:bg-[#0e1322] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
+                <div className="bg-white dark:bg-[#18181B] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
                   <div className="border-b border-slate-100 dark:border-white/10 pb-4">
                     <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                       <User className="w-5 h-5 text-blue-500" />
@@ -995,7 +1030,7 @@ export default function EmployeeSettingsView({
                       <img
                         src={photoPreview || resolveAvatar(profilePhoto, user?.gender, name || userEmail)}
                         alt={name || 'Employee Avatar'}
-                        className="w-20 h-20 rounded-2xl object-cover border-2 border-white dark:border-slate-800 shadow-md"
+                        className="w-20 h-20 rounded-2xl object-cover border-2 border-white dark:border-[#29292D] shadow-md"
                       />
                       <button
                         type="button"
@@ -1189,7 +1224,7 @@ export default function EmployeeSettingsView({
 
               {/* Module 2: ACCOUNT & LOGIN */}
               {activeTab === 'account' && (
-                <div className="bg-white dark:bg-[#0e1322] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
+                <div className="bg-white dark:bg-[#18181B] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
                   <div className="border-b border-slate-100 dark:border-white/10 pb-4">
                     <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                       <KeyRound className="w-5 h-5 text-indigo-500" />
@@ -1338,7 +1373,7 @@ export default function EmployeeSettingsView({
 
               {/* Module 3: SECURITY & PRIVACY */}
               {activeTab === 'security' && (
-                <div className="bg-white dark:bg-[#0e1322] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
+                <div className="bg-white dark:bg-[#18181B] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
                   <div className="border-b border-slate-100 dark:border-white/10 pb-4">
                     <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                       <Shield className="w-5 h-5 text-emerald-500" />
@@ -1407,7 +1442,7 @@ export default function EmployeeSettingsView({
                       {activeSessions.map((sess) => (
                         <div
                           key={sess.id}
-                          className="p-3.5 rounded-xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#07090e] flex items-center justify-between"
+                          className="p-3.5 rounded-xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#0A0A0B] flex items-center justify-between"
                         >
                           <div className="flex items-center gap-3">
                             <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-white/5 flex items-center justify-center text-slate-500">
@@ -1479,7 +1514,7 @@ export default function EmployeeSettingsView({
 
               {/* Module 4: NOTIFICATIONS */}
               {activeTab === 'notifications' && (
-                <div className="bg-white dark:bg-[#0e1322] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
+                <div className="bg-white dark:bg-[#18181B] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
                   <div className="border-b border-slate-100 dark:border-white/10 pb-4 flex items-center justify-between">
                     <div>
                       <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -1709,7 +1744,7 @@ export default function EmployeeSettingsView({
 
               {/* Module 5: COMMUNICATION & CHAT */}
               {activeTab === 'communication' && (
-                <div className="bg-white dark:bg-[#0e1322] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
+                <div className="bg-white dark:bg-[#18181B] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
                   <div className="border-b border-slate-100 dark:border-white/10 pb-4">
                     <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                       <MessageSquare className="w-5 h-5 text-purple-500" />
@@ -1827,7 +1862,7 @@ export default function EmployeeSettingsView({
 
               {/* Module 7: WORK PREFERENCES */}
               {activeTab === 'work' && (
-                <div className="bg-white dark:bg-[#0e1322] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
+                <div className="bg-white dark:bg-[#18181B] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
                   <div className="border-b border-slate-100 dark:border-white/10 pb-4">
                     <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                       <Briefcase className="w-5 h-5 text-teal-500" />
@@ -1981,7 +2016,7 @@ export default function EmployeeSettingsView({
 
               {/* Module 8: LANGUAGE & REGION */}
               {activeTab === 'regional' && (
-                <div className="bg-white dark:bg-[#0e1322] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
+                <div className="bg-white dark:bg-[#18181B] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
                   <div className="border-b border-slate-100 dark:border-white/10 pb-4">
                     <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                       <Globe className="w-5 h-5 text-sky-500" />
@@ -2074,7 +2109,7 @@ export default function EmployeeSettingsView({
 
               {/* Module 9: CONNECTED APPS */}
               {activeTab === 'integrations' && (
-                <div className="bg-white dark:bg-[#0e1322] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
+                <div className="bg-white dark:bg-[#18181B] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
                   <div className="border-b border-slate-100 dark:border-white/10 pb-4">
                     <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                       <Grid className="w-5 h-5 text-cyan-500" />
@@ -2091,7 +2126,7 @@ export default function EmployeeSettingsView({
                       return (
                         <div
                           key={app.id}
-                          className="p-4 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#07090e] flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                          className="p-4 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#0A0A0B] flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                         >
                           <div className="flex items-start gap-3.5">
                             <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${app.iconColor}`}>
@@ -2148,7 +2183,7 @@ export default function EmployeeSettingsView({
 
               {/* Module 10: HELP & SUPPORT */}
               {activeTab === 'support' && (
-                <div className="bg-white dark:bg-[#0e1322] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
+                <div className="bg-white dark:bg-[#18181B] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
                   <div className="border-b border-slate-100 dark:border-white/10 pb-4">
                     <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                       <HelpCircle className="w-5 h-5 text-orange-500" />
@@ -2207,7 +2242,7 @@ export default function EmployeeSettingsView({
                   </div>
 
                   {/* Report Bug / Problem Form */}
-                  <div className="p-5 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#07090e] space-y-4">
+                  <div className="p-5 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0A0A0B] space-y-4">
                     <h3 className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                       <AlertCircle className="w-4 h-4 text-rose-500" />
                       Report a Problem or Submit a Bug Ticket
@@ -2338,7 +2373,7 @@ export default function EmployeeSettingsView({
 
               {/* Module 11: ABOUT */}
               {activeTab === 'about' && (
-                <div className="bg-white dark:bg-[#0e1322] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
+                <div className="bg-white dark:bg-[#18181B] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
                   <div className="border-b border-slate-100 dark:border-white/10 pb-4">
                     <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                       <Info className="w-5 h-5 text-slate-500" />
@@ -2418,19 +2453,19 @@ export default function EmployeeSettingsView({
         </div>
       </div>
 
-      {/* Floating Save Action Bar in Header Section */}
+      {/* Floating Save Action Bar Positioned Cleanly Below Header */}
       <AnimatePresence>
         {isDirty && (
           <motion.div
-            initial={{ opacity: 0, y: -24, scale: 0.96 }}
+            initial={{ opacity: 0, y: -12, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -24, scale: 0.96 }}
-            transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-            className="fixed top-5 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-xl mx-auto px-4 py-2 sm:py-2.5 rounded-full bg-slate-950/92 dark:bg-[#070913]/95 backdrop-blur-2xl text-white shadow-[0_16px_50px_rgba(0,0,0,0.65),0_0_25px_rgba(59,130,246,0.25)] flex items-center justify-between gap-3 border border-blue-500/35"
+            exit={{ opacity: 0, y: -12, scale: 0.97 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+            className="fixed top-[68px] sm:top-[72px] left-1/2 -translate-x-1/2 z-30 w-[calc(100%-1.5rem)] max-w-xl mx-auto px-4 py-2 sm:py-2.5 rounded-xl glass-modal text-[var(--text-primary)] flex items-center justify-between gap-3"
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0 shadow-[0_0_8px_rgba(251,191,36,0.8)]" />
-              <span className="text-xs font-bold whitespace-nowrap truncate text-slate-100">
+              <span className="w-2 h-2 rounded-full bg-[var(--status-warning)] shrink-0" />
+              <span className="text-xs font-semibold whitespace-nowrap truncate text-[var(--text-primary)]">
                 You have unsaved changes
               </span>
             </div>
@@ -2439,7 +2474,7 @@ export default function EmployeeSettingsView({
               <button
                 type="button"
                 onClick={handleDiscardChanges}
-                className="px-3 py-1 rounded-full text-xs font-bold text-slate-300 hover:text-white hover:bg-white/10 transition cursor-pointer"
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition cursor-pointer"
               >
                 Discard
               </button>
@@ -2447,7 +2482,7 @@ export default function EmployeeSettingsView({
                 type="button"
                 onClick={handleSaveAllPreferences}
                 disabled={saving}
-                className="px-4 py-1.5 rounded-full text-xs font-extrabold bg-blue-600 hover:bg-blue-500 text-white transition cursor-pointer shadow-md disabled:opacity-50 flex items-center gap-1.5 whitespace-nowrap"
+                className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white transition cursor-pointer shadow-xs disabled:opacity-50 flex items-center gap-1.5 whitespace-nowrap"
               >
                 {saving ? 'Saving...' : 'Save Preferences'}
               </button>
@@ -2459,7 +2494,7 @@ export default function EmployeeSettingsView({
       {/* Privacy Policy Modal */}
       {privacyModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white dark:bg-[#0e1322] border border-slate-200 dark:border-white/10 rounded-2xl p-6 max-w-lg w-full max-h-[80vh] overflow-y-auto space-y-4 shadow-2xl">
+          <div className="bg-white dark:bg-[#18181B] border border-slate-200 dark:border-white/10 rounded-2xl p-6 max-w-lg w-full max-h-[80vh] overflow-y-auto space-y-4 shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-white/10 pb-3">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">Privacy Policy</h3>
               <button onClick={() => setPrivacyModalOpen(false)} className="text-slate-400 hover:text-slate-600">
@@ -2492,7 +2527,7 @@ export default function EmployeeSettingsView({
       {/* Terms of Service Modal */}
       {termsModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white dark:bg-[#0e1322] border border-slate-200 dark:border-white/10 rounded-2xl p-6 max-w-lg w-full max-h-[80vh] overflow-y-auto space-y-4 shadow-2xl">
+          <div className="bg-white dark:bg-[#18181B] border border-slate-200 dark:border-white/10 rounded-2xl p-6 max-w-lg w-full max-h-[80vh] overflow-y-auto space-y-4 shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-white/10 pb-3">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">Terms of Service</h3>
               <button onClick={() => setTermsModalOpen(false)} className="text-slate-400 hover:text-slate-600">

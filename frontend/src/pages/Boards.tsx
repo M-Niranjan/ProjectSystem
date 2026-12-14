@@ -6,7 +6,7 @@ import { useDraggable } from '@dnd-kit/core';
 import { 
   Plus, Search, Calendar, Users, Eye, CheckSquare, Clock, 
   ArrowUpRight, Flame, Layers, HelpCircle, FileText, ChevronRight, 
-  GripVertical, Undo2, CheckCircle2, AlertCircle, Sparkles, UserCheck, Pencil
+  GripVertical, Undo2, CheckCircle2, AlertCircle, Sparkles, UserCheck, Pencil, Lock
 } from 'lucide-react';
 import api from '../services/api';
 import { useUIStore } from '../store/useUIStore';
@@ -14,6 +14,7 @@ import { useAuthStore } from '../store/useAuthStore';
 import { motion } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import { useScrollLock } from '../hooks/useScrollLock';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import LuxurySelect from '../components/common/LuxurySelect';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
 
@@ -79,6 +80,7 @@ export default function Boards() {
 
   // Lock background scroll when quality gate modal is open
   useScrollLock(!!gatePrompt);
+  useEscapeKey(!!gatePrompt, () => setGatePrompt(null));
 
   const [completionNote, setCompletionNote] = useState('');
   const [qaChecked, setQaChecked] = useState({ test: false, ui: false, review: false });
@@ -151,7 +153,6 @@ export default function Boards() {
 
   // Hook into global live auto-refresh
   useLiveRefresh(fetchTasks);
-  useScrollLock(!!gatePrompt);
 
   // Validation function checks constraints step-by-step
   const validateTransition = (task: Task, targetStatus: string): { valid: boolean; error?: string } => {
@@ -166,7 +167,7 @@ export default function Boards() {
     if (targetStatus === 'COMPLETED' && user?.role === 'ROLE_EMPLOYEE') {
       return {
         valid: false,
-        error: '🔒 Access Denied: Employees cannot mark tasks as COMPLETED. Please submit your task for REVIEW so your Team Leader can inspect and sign off.'
+        error: 'Access Denied: Employees cannot mark tasks as COMPLETED. Submit your task for REVIEW so your Team Leader can inspect and sign off.'
       };
     }
 
@@ -393,32 +394,33 @@ export default function Boards() {
         {/* Filters */}
         <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
           {user?.role === 'ROLE_EMPLOYEE' && (
-            <label className="flex items-center gap-2 text-xs font-black text-slate-700 dark:text-slate-300 cursor-pointer bg-white/5 border border-slate-200/50 dark:border-white/5 rounded-xl px-3.5 py-2">
+            <label className="flex items-center gap-2 text-xs font-black text-[var(--text-primary)] cursor-pointer bg-[var(--bg-card)] border border-[var(--border-color)] rounded-xl px-3.5 py-2">
               <input
                 type="checkbox"
                 checked={showMyTasksOnly}
                 onChange={(e) => setShowMyTasksOnly(e.target.checked)}
-                className="w-3.5 h-3.5 rounded border-slate-300 text-blue-600 cursor-pointer"
+                className="w-4 h-4 rounded border-[var(--border-color)] accent-[var(--accent-primary)] cursor-pointer"
               />
-              🧑 My Tasks Only
+              <span>My Tasks Only</span>
             </label>
           )}
 
           <div className="relative flex-1 sm:flex-initial max-w-xs">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--text-muted)]" />
             <input
               type="text"
               placeholder="Filter board tasks..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9 pr-4 py-2 bg-white/5 border border-slate-200/50 dark:border-white/5 rounded-xl text-slate-800 dark:text-white outline-none focus:border-blue-500/50 transition-all font-semibold text-xs w-full sm:w-48"
+              className="pl-9 pr-4 py-2 bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl text-[var(--text-primary)] outline-none focus:border-[var(--border-focus)] transition-all font-semibold text-xs w-full sm:w-48"
             />
           </div>
 
           {isTeamLeader && (
             <button
+              type="button"
               onClick={() => setTaskModalOpen(true)}
-              className="flex items-center gap-1.5 px-4 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-xl font-bold text-xs shadow-md shadow-blue-500/10 cursor-pointer transition-colors whitespace-nowrap flex-shrink-0"
+              className="flex items-center gap-1.5 px-4 py-2 bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white rounded-lg font-semibold text-xs shadow-xs cursor-pointer transition-colors whitespace-nowrap flex-shrink-0"
             >
               <Plus className="w-4 h-4" /> Add Task
             </button>
@@ -432,13 +434,13 @@ export default function Boards() {
         <div className="relative">
           <input
             type="text"
-            className="w-full pl-9 pr-10 py-2.5 bg-white/5 border border-slate-200/50 dark:border-white/5 rounded-xl text-slate-800 dark:text-white outline-none focus:border-blue-500/50 transition-all font-bold text-xs cursor-pointer"
+            className="w-full pl-9 pr-10 py-2.5 bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl text-[var(--text-primary)] outline-none focus:border-[var(--border-focus)] transition-all font-bold text-xs cursor-pointer"
             placeholder="Select Project"
             value={
               isProjectFocused
                 ? projectSearchQuery
                 : (projectsList.find(p => p.id === activeProjectId)
-                    ? `📁 ${projectsList.find(p => p.id === activeProjectId).name}`
+                    ? projectsList.find(p => p.id === activeProjectId).name
                     : '')
             }
             onFocus={() => {
@@ -465,14 +467,15 @@ export default function Boards() {
 
           {/* Floating Dropdown Suggestion List */}
           {isProjectDropdownOpen && (
-            <div className="absolute left-0 right-0 mt-1.5 max-h-60 overflow-y-auto glass-panel border border-slate-200/50 dark:border-white/5 shadow-2xl z-40 rounded-xl py-1">
+            <div className="absolute left-0 right-0 mt-1.5 max-h-60 overflow-y-auto glass-dropdown z-40 rounded-xl py-1">
               {projectsList.filter(p => p.name.toLowerCase().includes(projectSearchQuery.toLowerCase())).length === 0 ? (
-                <div className="px-4 py-2.5 text-xs text-slate-400">No projects found</div>
+                <div className="px-4 py-2.5 text-xs text-[var(--text-muted)]">No projects found</div>
               ) : (
                 projectsList.filter(p => p.name.toLowerCase().includes(projectSearchQuery.toLowerCase())).map(p => {
                   const isActive = p.id === activeProjectId;
                   return (
                     <button
+                      type="button"
                       key={p.id}
                       onMouseDown={(e) => {
                         e.preventDefault();
@@ -485,11 +488,10 @@ export default function Boards() {
                       }}
                       className={`w-full text-left px-4 py-2.5 text-xs font-black uppercase transition-colors flex items-center gap-2 cursor-pointer ${
                         isActive
-                          ? 'bg-blue-600 text-white'
-                          : 'text-slate-700 dark:text-slate-300 hover:bg-white/10 hover:text-slate-900 dark:hover:text-white'
+                          ? 'bg-[var(--accent-primary)] text-white'
+                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
                       }`}
                     >
-                      <span>📁</span>
                       <span className="truncate">{p.name}</span>
                       {isActive && <span className="ml-auto">✓</span>}
                     </button>
@@ -567,7 +569,7 @@ export default function Boards() {
                     placeholder="Outlining what was completed and built..."
                     value={completionNote}
                     onChange={(e) => setCompletionNote(e.target.value)}
-                    className="w-full px-4 py-2.5 bg-white/5 border border-slate-200/50 dark:border-white/5 rounded-xl text-slate-800 dark:text-white outline-none focus:border-blue-500/50 transition-all font-semibold text-xs h-20 resize-none"
+                    className="w-full px-4 py-2.5 bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl text-[var(--text-primary)] outline-none focus:border-[var(--border-focus)] transition-all font-semibold text-xs h-20 resize-none"
                   ></textarea>
                 </div>
               )}
@@ -648,7 +650,7 @@ export default function Boards() {
                     placeholder="Describe bugs or QA issues found..."
                     value={sendBackReason}
                     onChange={(e) => setSendBackReason(e.target.value)}
-                    className="w-full px-4 py-2.5 bg-white/5 border border-slate-200/50 dark:border-white/5 rounded-xl text-slate-800 dark:text-white outline-none focus:border-blue-500/50 transition-all font-semibold text-xs h-20 resize-none"
+                    className="w-full px-4 py-2.5 bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl text-[var(--text-primary)] outline-none focus:border-[var(--border-focus)] transition-all font-semibold text-xs h-20 resize-none"
                   ></textarea>
                 </div>
               )}
@@ -657,7 +659,7 @@ export default function Boards() {
                 <button
                   type="button"
                   onClick={() => setGatePrompt(null)}
-                  className="px-3.5 py-2 border border-slate-200/50 dark:border-white/5 rounded-xl hover:bg-white/10 text-slate-500 dark:text-slate-400 font-bold text-xs cursor-pointer"
+                  className="min-h-[40px] px-3.5 py-2 bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-xl hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-bold text-xs cursor-pointer transition-colors"
                 >
                   Cancel
                 </button>
@@ -716,7 +718,8 @@ function KanbanColumn({ column, tasks, onCardClick, onActionClick, onSendBackCli
           <button
             type="button"
             onClick={() => setTaskModalOpen(true, column.id)}
-            className="w-5.5 h-5.5 flex items-center justify-center rounded-lg border border-slate-200/50 dark:border-white/5 hover:bg-white/10 text-slate-400 hover:text-slate-800 dark:hover:text-white transition-colors cursor-pointer"
+            aria-label={`Add task to ${column.title}`}
+            className="min-w-[36px] min-h-[36px] sm:min-w-7 sm:min-h-7 flex items-center justify-center rounded-lg border border-[var(--border-color)] bg-[var(--bg-secondary)] hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
             title={`Add task directly to ${column.title}`}
           >
             <Plus className="w-3.5 h-3.5" />
@@ -776,25 +779,25 @@ function KanbanCard({ task, onClick, onActionClick, onSendBackClick }: CardProps
   const getActionSpecs = () => {
     if (!canEdit && task.status !== 'COMPLETED') {
       return { 
-        label: '🔒 Locked (Assignee Only)', 
-        color: 'bg-slate-100 dark:bg-white/5 text-slate-400/50 cursor-not-allowed', 
+        label: 'Locked (Assignee Only)', 
+        color: 'bg-[var(--bg-secondary)] text-[var(--text-muted)] cursor-not-allowed border border-[var(--border-color)]', 
         disabled: true 
       };
     }
     switch (task.status) {
       case 'BACKLOG':
-        return { label: 'Plan Task', color: 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white hover:opacity-90' };
+        return { label: 'Plan Task', color: 'bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white' };
       case 'TO_DO':
-        return { label: 'Start Work', color: 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white hover:opacity-90' };
+        return { label: 'Start Work', color: 'bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white' };
       case 'IN_PROGRESS':
-        return { label: 'Mark Built', color: 'bg-gradient-to-r from-amber-500 to-orange-500 text-white hover:opacity-90' };
+        return { label: 'Mark Built', color: 'bg-amber-600 hover:bg-amber-700 text-white' };
       case 'TESTING':
-        return { label: 'Analyze / QA', color: 'bg-gradient-to-r from-purple-600 to-pink-600 text-white hover:opacity-90' };
+        return { label: 'Analyze / QA', color: 'bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white' };
       case 'REVIEW':
-        return { label: 'Approve & Complete', color: 'bg-gradient-to-r from-green-600 to-emerald-600 text-white hover:opacity-90' };
+        return { label: 'Approve & Complete', color: 'bg-emerald-700 hover:bg-emerald-600 text-white' };
       case 'COMPLETED':
       default:
-        return { label: '🔒 Signed Off', color: 'bg-slate-200 dark:bg-white/5 text-slate-400 cursor-not-allowed', disabled: true };
+        return { label: 'Signed Off', color: 'bg-[var(--bg-secondary)] text-[var(--text-muted)] cursor-not-allowed border border-[var(--border-color)]', disabled: true };
     }
   };
 
@@ -848,8 +851,8 @@ function KanbanCard({ task, onClick, onActionClick, onSendBackClick }: CardProps
                 <Pencil className="w-3.5 h-3.5" />
               </button>
             ) : (
-              <span className="text-slate-400 cursor-not-allowed p-0.5" title="Only Team Leaders can edit this task.">
-                🔒
+              <span className="text-[var(--text-muted)] cursor-not-allowed p-0.5 inline-flex items-center" title="Only Team Leaders can edit this task.">
+                <Lock className="w-3.5 h-3.5" />
               </span>
             )}
             
@@ -893,7 +896,7 @@ function KanbanCard({ task, onClick, onActionClick, onSendBackClick }: CardProps
             <span>Checklist</span>
             <span>{task.completedSubtasksCount || 0}/{task.subtasksCount}</span>
           </div>
-          <div className="w-full h-1 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+          <div className="w-full h-1 bg-slate-100 dark:bg-[#202024] rounded-full overflow-hidden">
             <div
               className="h-full bg-blue-500 rounded-full"
               style={{ width: `${((task.completedSubtasksCount || 0) / task.subtasksCount) * 100}%` }}

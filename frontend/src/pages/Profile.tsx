@@ -31,16 +31,16 @@ export default function Profile() {
   const isAdmin = role === 'ROLE_ADMIN';
   const isTeamLead = role === 'ROLE_MANAGER';
 
-  // Display Fields
-  const name = user?.name || 'Niranjan S M';
-  const email = user?.email || 'niranjan.sm@example.com';
-  const phone = user?.phone || '+91 98765 43210';
-  const department = user?.department || 'Development';
+  // Display Fields (strictly derived from verified user object, no placeholder person data)
+  const name = user?.name || (user?.email ? user.email.split('@')[0] : 'Workspace Member');
+  const email = user?.email || 'Not provided';
+  const phone = user?.phone || 'Not provided';
+  const department = user?.department || 'General';
   const designation =
-    user?.designation || (isTeamLead ? 'Team Lead' : isAdmin ? 'System Administrator' : 'Software Developer');
+    user?.designation || (isTeamLead ? 'Team Lead' : isAdmin ? 'System Administrator' : 'Team Member');
   const employeeId = formatDisplayId((user as any)?.employeeId || user?.uid || user?.id, isTeamLead ? 'TL' : isAdmin ? 'ADM' : 'EMP');
   const formatJoiningDate = (dateVal: any) => {
-    if (!dateVal) return '15 Aug 2024';
+    if (!dateVal) return 'Not recorded';
     try {
       let d: Date;
       if (typeof dateVal === 'number') {
@@ -52,12 +52,12 @@ export default function Profile() {
       } else if (typeof dateVal === 'string') {
         d = new Date(dateVal);
       } else {
-        return '15 Aug 2024';
+        return 'Not recorded';
       }
-      if (isNaN(d.getTime())) return '15 Aug 2024';
+      if (isNaN(d.getTime())) return 'Not recorded';
       return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
     } catch {
-      return '15 Aug 2024';
+      return 'Not recorded';
     }
   };
   const joiningDate = formatJoiningDate(user?.createdAt);
@@ -66,235 +66,141 @@ export default function Profile() {
 
   return (
     <div className="w-full max-w-2xl mx-auto pb-28 sm:pb-20 lg:pb-12 min-w-0 transition-colors duration-200">
-      {/* ========================================================================= */}
-      {/* 1. TOP APP BAR                                                            */}
-      {/* ========================================================================= */}
-      <div className="flex items-center justify-between pb-1.5 sm:pb-2 px-0.5">
+      {/* Top Bar */}
+      <div className="flex items-center justify-between pb-2 px-0.5">
         <button
           type="button"
           onClick={() => navigate(-1)}
-          className="p-1.5 rounded-xl text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+          aria-label="Go back"
+          className="min-w-[44px] min-h-[44px] sm:min-w-9 sm:min-h-9 flex items-center justify-center p-1.5 rounded-lg text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
           title="Go Back"
         >
           <ArrowLeft className="w-5 h-5" />
         </button>
 
-        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white font-heading">
-          My Profile
+        <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--text-primary)] font-heading">
+          Profile &amp; Credentials
         </h1>
 
         <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={toggleTheme}
-            className="p-1.5 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
-            title={darkMode ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
+            aria-label={darkMode ? 'Switch to Pearl Platinum' : 'Switch to Obsidian Black'}
+            className="min-w-[44px] min-h-[44px] sm:min-w-9 sm:min-h-9 flex items-center justify-center p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+            title={darkMode ? 'Switch to Pearl Platinum' : 'Switch to Obsidian Black'}
           >
-            {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-blue-600" />}
+            {darkMode ? <Sun className="w-4 h-4 text-[var(--status-warning)]" /> : <Moon className="w-4 h-4 text-[var(--accent-primary)]" />}
           </button>
         </div>
       </div>
 
-      {/* ========================================================================= */}
-      {/* 2. TOP HERO PROFILE CARD (Variation 1 Clean Executive Layout)             */}
-      {/* ========================================================================= */}
-      <div className="p-3.5 sm:p-5 rounded-2xl sm:rounded-3xl bg-gradient-to-r from-blue-500/12 via-indigo-500/10 to-purple-500/15 dark:from-blue-900/35 dark:via-indigo-900/30 dark:to-purple-900/35 border border-blue-500/20 dark:border-white/10 shadow-xs flex items-center justify-between gap-3 sm:gap-3.5 mt-1 sm:mt-1.5">
+      {/* Header Summary Card (Restrained, Recruiter & ATS-Clean Presentation) */}
+      <section aria-label="Profile overview" className="glass-panel p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 mt-1.5">
         <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
-          {/* Avatar with Ring */}
           <div className="relative shrink-0">
             <img
               src={displayAvatar}
               alt={name}
-              className="w-16 h-16 sm:w-20 sm:h-20 rounded-full object-cover ring-4 ring-white dark:ring-[#0e1322] shadow-md"
+              className="w-16 h-16 sm:w-18 sm:h-18 rounded-full object-cover ring-2 ring-[var(--border-color)] shadow-sm"
             />
           </div>
 
-          {/* User identity & Live status */}
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white truncate">
+              <h2 className="text-lg font-semibold text-[var(--text-primary)] truncate">
                 {name}
               </h2>
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-500/10 text-blue-600 dark:text-cyan-400 border border-blue-500/20">
+              <span className="px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-[var(--accent-light)] text-[var(--accent-primary)] border border-[var(--border-glass-highlight)]">
                 {formatRoleName(user?.role)}
               </span>
             </div>
 
-            <p className="text-xs font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1.5 truncate">
-              <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            <p className="text-xs font-medium text-[var(--text-secondary)] flex items-center gap-1.5 truncate">
+              <Building2 className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
               <span className="truncate">{activeOrganization?.organizationName || 'Project System Workspace'}</span>
             </p>
 
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5 pt-0.5">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0 shadow-[0_0_8px_rgba(16,185,129,0.7)]" />
-              <span>Active • Last seen today, 10:30 AM</span>
+            <p className="text-xs text-[var(--text-muted)] flex items-center gap-1.5 pt-0.5">
+              <span className="w-2 h-2 rounded-full bg-[var(--status-success)] shrink-0" />
+              <span>{designation} &bull; {department}</span>
             </p>
           </div>
         </div>
 
-        {/* Quick Navigate to Settings Pill */}
         <button
           type="button"
           onClick={() => navigate('/settings?tab=account&edit=true')}
-          className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-white/10 border border-slate-200/80 dark:border-white/10 text-xs font-bold text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-cyan-400 shadow-2xs hover:shadow-xs transition-all shrink-0 cursor-pointer"
-          title="Edit Profile in Settings"
+          className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-lg bg-[var(--bg-secondary)] hover:bg-[var(--bg-hover)] border border-[var(--border-color)] text-xs font-semibold text-[var(--text-primary)] transition-colors shrink-0 cursor-pointer"
         >
-          <SettingsIcon className="w-3.5 h-3.5" />
+          <SettingsIcon className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
           <span>Edit in Settings</span>
         </button>
-      </div>
+      </section>
 
-      {/* ========================================================================= */}
-      {/* 3. PERSONAL INFORMATION CARD (About Display)                              */}
-      {/* ========================================================================= */}
+      {/* Single-Column Structured ATS-Readable Identity Details */}
       <motion.div
-        initial={{ opacity: 0, y: 6 }}
+        initial={{ opacity: 0, y: 4 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.16 }}
-        className="space-y-3 sm:space-y-3.5 mt-2.5 sm:mt-3"
+        transition={{ duration: 0.14 }}
+        className="space-y-3.5 mt-3.5"
       >
-        {/* Personal Information Container Card */}
-        <div className="p-3.5 sm:p-5 rounded-2xl sm:rounded-3xl bg-white dark:bg-[#0e1322]/90 border border-slate-200/80 dark:border-white/10 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-3 sm:space-y-4">
-          {/* Card Header without edit button */}
-          <div className="flex items-center gap-3 border-b border-slate-100 dark:border-white/10 pb-3.5">
-            <div className="w-10 h-10 rounded-2xl bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-              <User className="w-5 h-5" />
+        <section aria-label="Personal and employment details" className="p-4 sm:p-5 rounded-xl bg-[var(--bg-card)] border border-[var(--border-color)] shadow-[var(--shadow-sm)] space-y-4">
+          <div className="flex items-center gap-3 border-b border-[var(--border-color)] pb-3">
+            <div className="w-9 h-9 rounded-lg bg-[var(--bg-secondary)] border border-[var(--border-color)] text-[var(--text-secondary)] flex items-center justify-center shrink-0">
+              <User className="w-4.5 h-4.5" />
             </div>
             <div>
-              <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                Personal Information
+              <h3 className="text-sm sm:text-base font-semibold text-[var(--text-primary)]">
+                Personal &amp; Organization Information
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Overview of your identity and organization credentials
+              <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                Verified identity, role title, and contact records
               </p>
             </div>
           </div>
 
-          {/* Vertical Display Rows with Colored Pastel Squircle Badges */}
-          <div className="space-y-3 pt-1">
-            {/* 1. Full Name */}
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-                <User className="w-4.5 h-4.5" />
-              </div>
-              <div className="w-28 sm:w-32 shrink-0">
-                <span className="text-xs font-bold text-slate-700 dark:text-slate-300">Full Name</span>
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200/90 dark:border-white/10 bg-slate-50/70 dark:bg-white/5 text-xs font-semibold text-slate-900 dark:text-white truncate">
-                  {name}
+          <dl className="divide-y divide-[var(--border-color)] text-sm">
+            {[
+              { label: 'Full Name', value: name, icon: User, locked: false },
+              { label: 'Employee ID', value: employeeId, icon: IdCard, locked: true, mono: true },
+              { label: 'Email Address', value: email, icon: Mail, locked: false },
+              { label: 'Phone Number', value: phone, icon: Phone, locked: false },
+              { label: 'Department', value: department, icon: Building2, locked: true },
+              { label: 'Job Title', value: designation, icon: Briefcase, locked: true },
+              { label: 'Joining Date', value: joiningDate, icon: Calendar, locked: true },
+            ].map((row) => {
+              const IconComp = row.icon;
+              return (
+                <div key={row.label} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-4">
+                  <dt className="flex items-center gap-2 text-xs font-medium text-[var(--text-secondary)] shrink-0 sm:w-44">
+                    <IconComp className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+                    <span>{row.label}</span>
+                  </dt>
+                  <dd className={`text-xs sm:text-[13px] font-medium text-[var(--text-primary)] flex items-center justify-between gap-2 min-w-0 flex-1 px-3 py-1.5 rounded-lg border border-[var(--border-color)] ${
+                    row.locked ? 'bg-[var(--bg-secondary)] text-[var(--text-secondary)]' : 'bg-[var(--bg-input)]'
+                  } ${row.mono ? 'font-mono' : ''}`}>
+                    <span className="truncate">{row.value}</span>
+                    {row.locked && <Lock className="w-3 h-3 text-[var(--text-muted)] shrink-0" aria-label="Managed by administrator" />}
+                  </dd>
                 </div>
-              </div>
-            </div>
+              );
+            })}
+          </dl>
+        </section>
 
-            {/* 2. Employee ID */}
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-purple-50 dark:bg-purple-500/15 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
-                <IdCard className="w-4.5 h-4.5" />
-              </div>
-              <div className="w-28 sm:w-32 shrink-0">
-                <span className="text-xs font-bold text-slate-700 dark:text-slate-300">Employee ID</span>
-              </div>
-              <div className="flex-1 min-w-0 relative">
-                <div className="w-full pl-3.5 pr-8 py-2.5 rounded-xl border border-slate-200/70 dark:border-white/5 bg-slate-100/80 dark:bg-white/[0.03] text-xs font-mono font-medium text-slate-600 dark:text-slate-400 truncate flex items-center justify-between">
-                  <span className="truncate" title={String((user as any)?.employeeId || user?.uid || user?.id || employeeId)}>{employeeId}</span>
-                  <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0 ml-2" />
-                </div>
-              </div>
-            </div>
-
-            {/* 3. Email Address */}
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                <Mail className="w-4.5 h-4.5" />
-              </div>
-              <div className="w-28 sm:w-32 shrink-0">
-                <span className="text-xs font-bold text-slate-700 dark:text-slate-300">Email Address</span>
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200/90 dark:border-white/10 bg-slate-50/70 dark:bg-white/5 text-xs font-semibold text-slate-900 dark:text-white truncate">
-                  {email}
-                </div>
-              </div>
-            </div>
-
-            {/* 4. Phone Number */}
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
-                <Phone className="w-4.5 h-4.5" />
-              </div>
-              <div className="w-28 sm:w-32 shrink-0">
-                <span className="text-xs font-bold text-slate-700 dark:text-slate-300">Phone Number</span>
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200/90 dark:border-white/10 bg-slate-50/70 dark:bg-white/5 text-xs font-semibold text-slate-900 dark:text-white truncate">
-                  {phone}
-                </div>
-              </div>
-            </div>
-
-            {/* 5. Department */}
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-                <Building2 className="w-4.5 h-4.5" />
-              </div>
-              <div className="w-28 sm:w-32 shrink-0">
-                <span className="text-xs font-bold text-slate-700 dark:text-slate-300">Department</span>
-              </div>
-              <div className="flex-1 min-w-0 relative">
-                <div className="w-full pl-3.5 pr-8 py-2.5 rounded-xl border border-slate-200/70 dark:border-white/5 bg-slate-100/80 dark:bg-white/[0.03] text-xs font-medium text-slate-600 dark:text-slate-400 truncate flex items-center justify-between">
-                  <span>{department}</span>
-                  <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                </div>
-              </div>
-            </div>
-
-            {/* 6. Job Title */}
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-                <Briefcase className="w-4.5 h-4.5" />
-              </div>
-              <div className="w-28 sm:w-32 shrink-0">
-                <span className="text-xs font-bold text-slate-700 dark:text-slate-300">Job Title</span>
-              </div>
-              <div className="flex-1 min-w-0 relative">
-                <div className="w-full pl-3.5 pr-8 py-2.5 rounded-xl border border-slate-200/70 dark:border-white/5 bg-slate-100/80 dark:bg-white/[0.03] text-xs font-medium text-slate-600 dark:text-slate-400 truncate flex items-center justify-between">
-                  <span>{designation}</span>
-                  <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                </div>
-              </div>
-            </div>
-
-            {/* 7. Joining Date */}
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-cyan-50 dark:bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 flex items-center justify-center shrink-0">
-                <Calendar className="w-4.5 h-4.5" />
-              </div>
-              <div className="w-28 sm:w-32 shrink-0">
-                <span className="text-xs font-bold text-slate-700 dark:text-slate-300">Joining Date</span>
-              </div>
-              <div className="flex-1 min-w-0 relative">
-                <div className="w-full pl-3.5 pr-8 py-2.5 rounded-xl border border-slate-200/70 dark:border-white/5 bg-slate-100/80 dark:bg-white/[0.03] text-xs font-medium text-slate-600 dark:text-slate-400 truncate flex items-center justify-between">
-                  <span>{joiningDate}</span>
-                  <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Change Profile CTA -> Directs to Settings */}
-        <div className="p-4.5 sm:p-5 rounded-2xl sm:rounded-3xl bg-blue-50/70 dark:bg-blue-500/10 border border-blue-200/70 dark:border-blue-500/20 shadow-xs space-y-3">
+        {/* Settings Action Panel */}
+        <div className="p-4 sm:p-5 rounded-xl bg-[var(--bg-card)] border border-[var(--border-color)] shadow-[var(--shadow-sm)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-3">
-            <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-xs mt-0.5">
-              <SettingsIcon className="w-4.5 h-4.5" />
+            <div className="w-9 h-9 rounded-lg bg-[var(--accent-light)] text-[var(--accent-primary)] flex items-center justify-center shrink-0 mt-0.5">
+              <SettingsIcon className="w-4 h-4" />
             </div>
             <div className="flex-1 min-w-0">
-              <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
-                Need to change your profile information?
+              <h4 className="text-xs sm:text-sm font-semibold text-[var(--text-primary)]">
+                Manage Account &amp; Credentials
               </h4>
-              <p className="text-[11px] sm:text-xs text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed">
-                Personal credentials, phone number, password updates, and workspace configuration are managed in Settings.
+              <p className="text-xs text-[var(--text-secondary)] mt-0.5 leading-relaxed">
+                Update contact details, password, or theme settings inside Account Preferences.
               </p>
             </div>
           </div>
@@ -302,11 +208,10 @@ export default function Profile() {
           <button
             type="button"
             onClick={() => navigate('/settings?tab=account&edit=true')}
-            className="w-full py-3 px-5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs sm:text-sm shadow-md shadow-blue-600/20 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
+            className="min-h-[42px] py-2 px-4 rounded-lg bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white font-semibold text-xs shadow-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
           >
-            <SettingsIcon className="w-4 h-4" />
-            <span>Go to Settings to Edit Profile</span>
-            <ArrowRight className="w-4 h-4 ml-0.5" />
+            <span>Open Settings</span>
+            <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
       </motion.div>

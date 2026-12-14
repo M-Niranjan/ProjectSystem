@@ -6,6 +6,7 @@ import api from '../services/api';
 import { dispatchNotificationAlert } from '../services/notificationService';
 import TeamMemberPickerModal from './TeamMemberPickerModal';
 import { useScrollLock } from '../hooks/useScrollLock';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import LuxurySelect from './common/LuxurySelect';
 
 interface CurrencyOption {
@@ -30,6 +31,7 @@ export default function CreateProjectModal() {
 
   // Lock background scroll when Create Project modal is open
   useScrollLock(projectModalOpen);
+  useEscapeKey(projectModalOpen, () => setProjectModalOpen(false));
 
   const [name, setName] = useState('');
   const [nameError, setNameError] = useState<string | null>(null);
@@ -93,7 +95,7 @@ export default function CreateProjectModal() {
       
       // Save members if invited
       if (newProjectId && invitedEmails.length > 0) {
-        await api.post(`/api/projects/${newProjectId}/members`, invitedEmails);
+        await api.post(`/api/projects/${newProjectId}/members`, { invitedEmails });
       }
 
       dispatchNotificationAlert({
@@ -104,19 +106,13 @@ export default function CreateProjectModal() {
       });
 
       window.dispatchEvent(new Event('project-created'));
+      showToast(`Project workspace "${name}" created.`, 'success');
       setProjectModalOpen(false);
       resetForm();
-    } catch (err) {
-      console.error('Failed to create project, running simulated save.', err);
-      dispatchNotificationAlert({
-        title: 'New Project Created by Team Leader',
-        message: `Team Leader created project workspace "${name}".`,
-        type: 'PROJECT_UPDATE',
-        recipientId: 'ALL'
-      });
-      window.dispatchEvent(new Event('project-created'));
-      setProjectModalOpen(false);
-      resetForm();
+    } catch (err: any) {
+      console.error('Failed to create project:', err);
+      const errMsg = err?.response?.data?.message || err?.response?.data || 'Unable to create project. Please try again.';
+      showToast(typeof errMsg === 'string' ? errMsg : 'Unable to create project.', 'error');
     } finally {
       setLoading(false);
     }
@@ -150,18 +146,20 @@ export default function CreateProjectModal() {
             ></motion.div>
 
             <motion.div
-              initial={{ opacity: 0, scale: 0.9, y: 15 }}
+              initial={{ opacity: 0, scale: 0.94, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.9, y: 15 }}
-              transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-              className="glass-panel w-full max-w-lg p-4 sm:p-6 shadow-2xl relative border border-slate-200/50 dark:border-white/10 z-50 max-h-[90vh] overflow-y-auto rounded-2xl sm:rounded-3xl modal-dialog-contain overscroll-contain"
+              exit={{ opacity: 0, scale: 0.94, y: 12 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              className="glass-modal w-full max-w-lg p-4 sm:p-6 relative z-50 max-h-[90vh] overflow-y-auto rounded-2xl sm:rounded-3xl modal-dialog-contain overscroll-contain"
             >
               <button
+                type="button"
                 onClick={() => setProjectModalOpen(false)}
-                className="absolute top-3.5 right-3.5 sm:top-4 sm:right-4 p-1.5 rounded-full bg-slate-100 dark:bg-white/10 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+                className="absolute top-3 right-3 sm:top-4 sm:right-4 min-w-[44px] min-h-[44px] sm:min-w-9 sm:min-h-9 flex items-center justify-center rounded-full bg-[var(--bg-secondary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-color)] cursor-pointer transition-colors"
                 title="Close"
+                aria-label="Close modal"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4.5 h-4.5" />
               </button>
 
               <h2 className="text-md font-black text-slate-800 dark:text-white flex items-center gap-2 mb-4">
@@ -379,13 +377,13 @@ export default function CreateProjectModal() {
                             addMemberEmail();
                           }
                         }}
-                        className="w-full pl-9 pr-4 py-2 bg-white/5 border border-slate-200/50 dark:border-white/5 rounded-xl text-slate-800 dark:text-white outline-none focus:border-blue-500/50 transition-all font-semibold text-xs"
+                        className="w-full pl-9 pr-4 py-2 bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl text-[var(--text-primary)] outline-none focus:border-[var(--border-focus)] transition-all font-semibold text-xs"
                       />
                     </div>
                     <button
                       type="button"
                       onClick={addMemberEmail}
-                      className="px-4 py-2 bg-slate-100 dark:bg-white/5 border border-slate-200/50 dark:border-white/5 hover:bg-white/10 text-slate-800 dark:text-white rounded-xl font-black text-xs cursor-pointer transition-colors"
+                      className="min-h-[40px] px-4 py-2 bg-[var(--bg-secondary)] border border-[var(--border-color)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] rounded-xl font-bold text-xs cursor-pointer transition-colors"
                     >
                       Add
                     </button>
@@ -433,14 +431,14 @@ export default function CreateProjectModal() {
                   <button
                     type="button"
                     onClick={() => setProjectModalOpen(false)}
-                    className="px-4 py-2 border border-slate-200/50 dark:border-white/5 rounded-xl hover:bg-white/10 text-slate-500 dark:text-slate-400 font-bold text-xs cursor-pointer transition-colors"
+                    className="min-h-[42px] px-4 py-2 bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-xl hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-bold text-xs cursor-pointer transition-colors"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={loading}
-                    className="px-5 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-bold text-xs cursor-pointer shadow-md shadow-blue-500/20 transition-all active:scale-98 disabled:opacity-50"
+                    className="min-h-[42px] px-5 py-2 bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white rounded-xl font-bold text-xs cursor-pointer shadow-sm transition-all active:scale-98 disabled:opacity-50"
                   >
                     {loading ? 'Initializing...' : 'Initialize Workspace'}
                   </button>

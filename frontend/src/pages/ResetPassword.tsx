@@ -83,22 +83,18 @@ export default function ResetPassword() {
   };
 
   return (
-    <div className="relative min-h-screen flex items-center justify-center p-4 md:p-8 overflow-y-auto bg-slate-950">
-      {/* Background wallpaper */}
-      <div 
-        className="absolute inset-0 z-0 bg-cover bg-center bg-no-repeat filter brightness-90 contrast-105"
-        style={{
-          backgroundImage: `url('/login_bg_wallpaper.jpg'), url('https://images.unsplash.com/photo-1506744038136-46273834b3fb?q=80&w=2000&auto=format&fit=crop')`
-        }}
-      >
-        <div className="absolute inset-0 bg-gradient-to-tr from-slate-950/70 via-purple-950/40 to-blue-950/50 backdrop-blur-[3px]"></div>
-      </div>
+    <div className="relative min-h-screen flex items-center justify-center p-4 md:p-8 overflow-y-auto bg-[var(--bg-main)]">
+      {/* Subtle theme background */}
+      <div
+        className="animated-bg"
+        aria-hidden="true"
+      />
 
       <motion.div
-        initial={{ opacity: 0, y: 30, scale: 0.95 }}
+        initial={{ opacity: 0, y: 20, scale: 0.96 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-        className="w-full max-w-md relative z-10 overflow-hidden rounded-[28px] sm:rounded-[32px] border border-white/40 shadow-[0_32px_80px_rgba(0,0,0,0.4)] backdrop-blur-2xl bg-white/90 dark:bg-slate-900/90 p-5 sm:p-8 md:p-10 text-slate-900 dark:text-white my-auto"
+        transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+        className="w-full max-w-md relative z-10 overflow-hidden rounded-[28px] sm:rounded-[32px] obsidian-glass-card p-5 sm:p-8 md:p-10 text-[var(--text-primary)] my-auto"
       >
         {/* Header Icon */}
         <div className="w-16 h-16 rounded-3xl bg-gradient-to-tr from-purple-600 to-indigo-600 border border-white/40 flex items-center justify-center shadow-xl mb-6 mx-auto">
@@ -127,7 +123,7 @@ export default function ResetPassword() {
             </div>
             <button
               onClick={() => navigate('/')}
-              className="w-full py-3.5 px-6 bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-black text-xs rounded-2xl shadow-xl hover:from-purple-500 hover:to-indigo-500 transition-all cursor-pointer"
+              className="w-full py-3 px-6 bg-[var(--accent-primary)] hover:opacity-90 text-white font-semibold text-xs rounded-lg shadow-sm transition-all cursor-pointer"
             >
               Return to Login Page
             </button>
@@ -140,7 +136,7 @@ export default function ResetPassword() {
             </div>
             <button
               onClick={() => navigate('/')}
-              className="w-full py-3.5 px-6 bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-black text-xs rounded-2xl shadow-xl hover:from-emerald-500 hover:to-teal-500 transition-all cursor-pointer flex items-center justify-center gap-2"
+              className="w-full py-3 px-6 bg-[var(--status-success)] hover:opacity-90 text-white font-semibold text-xs rounded-lg shadow-sm transition-all cursor-pointer flex items-center justify-center gap-2"
             >
               <span>Back to Login & Sign In</span>
               <ArrowRight className="w-4 h-4" />
@@ -168,12 +164,13 @@ export default function ResetPassword() {
                   placeholder="Letters, numbers & special characters"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  className="w-full pl-11 pr-11 py-3 bg-white/95 dark:bg-slate-900/90 border border-slate-200 dark:border-white/20 rounded-2xl text-slate-900 dark:text-white outline-none focus:border-purple-600 focus:ring-4 focus:ring-purple-500/20 transition-all font-semibold text-xs shadow-sm"
+                  className="w-full pl-11 pr-11 py-3 bg-white/95 dark:bg-[#18181B] border border-slate-200 dark:border-white/20 rounded-2xl text-slate-900 dark:text-white outline-none focus:border-purple-600 focus:ring-4 focus:ring-purple-500/20 transition-all font-semibold text-xs shadow-sm"
                 />
                 <button
                   type="button"
                   onClick={() => setShowNewPass(!showNewPass)}
-                  className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                  aria-label={showNewPass ? 'Hide password' : 'Show password'}
+                  className="absolute right-4 top-1/2 -translate-y-1/2 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
                 >
                   {showNewPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -196,7 +193,7 @@ export default function ResetPassword() {
                   placeholder="••••••••••••"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  className={`w-full pl-11 pr-11 py-3 bg-white/95 dark:bg-slate-900/90 border rounded-2xl text-slate-900 dark:text-white outline-none font-semibold text-xs transition-all shadow-sm ${
+                  className={`w-full pl-11 pr-11 py-3 bg-white/95 dark:bg-[#18181B] border rounded-2xl text-slate-900 dark:text-white outline-none font-semibold text-xs transition-all shadow-sm ${
                     confirmPassword && confirmPassword !== newPassword
                       ? 'border-rose-500/70 focus:ring-2 focus:ring-rose-500/20'
                       : confirmPassword && confirmPassword === newPassword
@@ -207,7 +204,8 @@ export default function ResetPassword() {
                 <button
                   type="button"
                   onClick={() => setShowConfirmPass(!showConfirmPass)}
-                  className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                  aria-label={showConfirmPass ? 'Hide password confirmation' : 'Show password confirmation'}
+                  className="absolute right-4 top-1/2 -translate-y-1/2 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
                 >
                   {showConfirmPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -222,7 +220,7 @@ export default function ResetPassword() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3.5 px-6 mt-4 bg-gradient-to-r from-purple-600 via-indigo-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 text-white rounded-2xl font-black text-xs shadow-xl shadow-indigo-500/25 transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60"
+              className="w-full py-3 px-6 mt-4 bg-[var(--accent-primary)] hover:opacity-90 text-white rounded-lg font-semibold text-xs shadow-sm transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60"
             >
               {loading ? (
                 <>

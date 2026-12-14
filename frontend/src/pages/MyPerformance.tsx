@@ -163,8 +163,8 @@ export default function MyPerformance() {
               <Award className="w-5 h-5 hd-icon-badge text-emerald-500" />
             </div>
           </div>
-          <p className="text-[10px] text-emerald-500 font-bold mt-3 truncate">
-            {stats.overdue === 0 ? '✓ All deadlines met' : `⚠️ ${stats.overdue} overdue task(s)`}
+          <p className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold mt-3 truncate">
+            {stats.overdue === 0 ? 'All deadlines met' : `${stats.overdue} overdue task(s)`}
           </p>
         </div>
       </div>
@@ -177,12 +177,21 @@ export default function MyPerformance() {
         <div className="h-64 sm:h-72 w-full min-w-0 overflow-hidden">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={weeklyData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
-              <XAxis dataKey="day" stroke="#94A3B8" fontSize={11} />
-              <YAxis stroke="#94A3B8" fontSize={11} />
-              <Tooltip contentStyle={{ background: '#0F172A', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '12px' }} />
-              <Bar dataKey="hours" name="Working Hours" fill="#3B82F6" radius={[6, 6, 0, 0]} />
-              <Bar dataKey="completed" name="Tasks Delivered" fill="#10B981" radius={[6, 6, 0, 0]} />
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
+              <XAxis dataKey="day" stroke="var(--chart-axis)" fontSize={11} />
+              <YAxis stroke="var(--chart-axis)" fontSize={11} />
+              <Tooltip
+                contentStyle={{
+                  backgroundColor: 'var(--chart-tooltip-bg)',
+                  borderColor: 'var(--chart-tooltip-border)',
+                  color: 'var(--chart-tooltip-text)',
+                  borderRadius: '12px',
+                  boxShadow: 'var(--shadow-elevated)',
+                }}
+                itemStyle={{ color: 'var(--chart-tooltip-text)' }}
+              />
+              <Bar dataKey="hours" name="Working Hours" fill="var(--accent-primary)" radius={[6, 6, 0, 0]} />
+              <Bar dataKey="completed" name="Tasks Delivered" fill="var(--status-success)" radius={[6, 6, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>

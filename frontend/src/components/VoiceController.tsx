@@ -3,12 +3,17 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Mic, MicOff, X, Sparkles, Volume2, ShieldAlert } from 'lucide-react';
 import { useUIStore } from '../store/useUIStore';
 import { useScrollLock } from '../hooks/useScrollLock';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 export default function VoiceController() {
   const { voiceOverlayOpen, setVoiceOverlay, setView, toggleTheme, setPomodoroTimer } = useUIStore();
 
-  // Lock background scroll when Voice Controller modal is open
+  // Lock background scroll and close cleanly on Escape
   useScrollLock(voiceOverlayOpen);
+  useEscapeKey(voiceOverlayOpen, () => {
+    recognitionRef.current?.stop();
+    setVoiceOverlay(false);
+  });
   const [transcript, setTranscript] = useState('');
   const [isListening, setIsListening] = useState(false);
   const [recognitionError, setRecognitionError] = useState<string | null>(null);
@@ -179,44 +184,43 @@ export default function VoiceController() {
 
           {/* Voice card container */}
           <motion.div
-            initial={{ opacity: 0, scale: 0.9, y: 10 }}
+            initial={{ opacity: 0, scale: 0.94, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.9, y: 10 }}
-            transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-            className="glass-panel w-full max-w-sm max-h-[88vh] overflow-y-auto p-6 text-center shadow-2xl relative border border-slate-200/50 dark:border-white/10 flex flex-col items-center modal-dialog-contain overscroll-contain"
+            exit={{ opacity: 0, scale: 0.94, y: 10 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className="glass-modal w-full max-w-sm max-h-[88vh] overflow-y-auto p-6 text-center relative flex flex-col items-center rounded-3xl modal-dialog-contain overscroll-contain"
           >
             {/* Close button */}
             <button
+              type="button"
               onClick={() => {
                 recognitionRef.current?.stop();
                 setVoiceOverlay(false);
               }}
-              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors cursor-pointer"
+              aria-label="Close Voice Command Center"
+              className="absolute top-3 right-3 min-w-[44px] min-h-[44px] sm:min-w-9 sm:min-h-9 flex items-center justify-center rounded-full bg-[var(--bg-secondary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-color)] transition-colors cursor-pointer"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4.5 h-4.5" />
             </button>
 
-            <h3 className="text-md font-black text-slate-800 dark:text-slate-100 flex items-center gap-1.5 mb-6">
-              <Volume2 className="w-5 h-5 text-blue-500 animate-bounce" />
+            <h3 className="text-md font-black text-[var(--text-primary)] flex items-center gap-1.5 mb-6">
+              <Volume2 className="w-5 h-5 text-[var(--accent-primary)]" />
               Voice Command Center
             </h3>
 
-            {/* Glowing Orb with Mic Icon */}
+            {/* Voice Trigger Button */}
             <div className="relative mb-6">
-              <motion.div
-                animate={isListening ? { scale: [1, 1.15, 1], opacity: [0.3, 0.6, 0.3] } : {}}
-                transition={{ repeat: Infinity, duration: 1.5 }}
-                className="absolute inset-0 rounded-full bg-blue-500 blur-xl"
-              ></motion.div>
               <button
+                type="button"
                 onClick={toggleListening}
-                className={`relative w-20 h-20 rounded-full flex items-center justify-center text-white shadow-xl cursor-pointer ${
+                aria-label={isListening ? 'Stop listening' : 'Start voice command'}
+                className={`relative w-20 h-20 rounded-full flex items-center justify-center shadow-lg transition-all cursor-pointer active:scale-95 ${
                   isListening
-                    ? 'bg-gradient-to-tr from-blue-600 to-indigo-600'
-                    : 'bg-slate-300 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                    ? 'bg-[var(--accent-primary)] text-white ring-4 ring-[var(--accent-glow)]'
+                    : 'bg-[var(--bg-secondary)] border border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
                 }`}
               >
-                {isListening ? <Mic className="w-10 h-10" /> : <MicOff className="w-10 h-10" />}
+                {isListening ? <Mic className="w-9 h-9" /> : <MicOff className="w-9 h-9" />}
               </button>
             </div>
 

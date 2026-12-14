@@ -232,7 +232,7 @@ export default function WorkspaceActivity() {
           <button
             onClick={fetchActivities}
             title="Refresh Feed"
-            className="p-2 bg-white dark:bg-[#0e1322] border border-slate-200/80 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/5 text-slate-700 dark:text-slate-200 rounded-xl transition-all cursor-pointer shadow-xs"
+            className="p-2 bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/5 text-slate-700 dark:text-slate-200 rounded-xl transition-all cursor-pointer shadow-xs"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
@@ -244,7 +244,7 @@ export default function WorkspaceActivity() {
       {/* ========================================================================= */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5">
         {/* Card 1: Total Events */}
-        <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#0e1322]/90 border border-slate-200/80 dark:border-white/10 shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center justify-between gap-3">
+        <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/10 shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-400 truncate">
               Total Events
@@ -262,7 +262,7 @@ export default function WorkspaceActivity() {
         </div>
 
         {/* Card 2: Created */}
-        <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#0e1322]/90 border border-slate-200/80 dark:border-white/10 shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center justify-between gap-3">
+        <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/10 shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 truncate">
               Created
@@ -280,7 +280,7 @@ export default function WorkspaceActivity() {
         </div>
 
         {/* Card 3: Updates */}
-        <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#0e1322]/90 border border-slate-200/80 dark:border-white/10 shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center justify-between gap-3">
+        <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/10 shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[11px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400 truncate">
               Updates
@@ -298,7 +298,7 @@ export default function WorkspaceActivity() {
         </div>
 
         {/* Card 4: Comments */}
-        <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#0e1322]/90 border border-slate-200/80 dark:border-white/10 shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center justify-between gap-3">
+        <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/10 shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[11px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400 truncate">
               Comments
@@ -319,7 +319,7 @@ export default function WorkspaceActivity() {
       {/* ========================================================================= */}
       {/* 3. SEARCH & FILTER TOOLBAR                                                */}
       {/* ========================================================================= */}
-      <div className="p-2 sm:p-2.5 rounded-2xl bg-white dark:bg-[#0e1322]/90 border border-slate-200/80 dark:border-white/10 shadow-xs flex flex-col sm:flex-row gap-2 sm:gap-3 items-center justify-between relative z-20">
+      <div className="p-2 sm:p-2.5 rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/10 shadow-xs flex flex-col sm:flex-row gap-2 sm:gap-3 items-center justify-between relative z-20">
         <div className="relative flex-1 w-full">
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
           <input
@@ -371,7 +371,7 @@ export default function WorkspaceActivity() {
 
         {/* Empty State */}
         {filtered.length === 0 ? (
-          <div className="p-10 rounded-2xl bg-white dark:bg-[#0e1322]/90 border border-slate-200/80 dark:border-white/10 text-center">
+          <div className="p-10 rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/10 text-center">
             <Clock className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
             <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">No activity events found</h3>
             <p className="text-xs text-slate-400 mt-1">Try refining your filter or click "Log Activity" to create an event.</p>
@@ -391,7 +391,7 @@ export default function WorkspaceActivity() {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -6 }}
                   transition={{ duration: 0.16 }}
-                  className="w-full p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#0e1322]/90 border border-slate-200/80 dark:border-white/10 shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover:shadow-md hover:border-blue-400/40 dark:hover:border-white/20 transition-all flex items-start justify-between gap-3 sm:gap-4 group"
+                  className="w-full p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/10 shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover:shadow-md hover:border-blue-400/40 dark:hover:border-white/20 transition-all flex items-start justify-between gap-3 sm:gap-4 group"
                 >
                   <div className="flex items-start gap-3 sm:gap-3.5 min-w-0 flex-1">
                     {/* Pastel Squircle Icon Badge matching Variation 2 */}
@@ -440,7 +440,7 @@ export default function WorkspaceActivity() {
 
                   {/* Top-Right Glowing Emerald Verified Badge */}
                   <div className="shrink-0 pt-0.5">
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 sm:py-1 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25 shadow-[0_0_8px_rgba(16,185,129,0.12)]">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 sm:py-1 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
                       <Check className="w-3 h-3 stroke-[2.5]" />
                       <span>Verified</span>
                     </span>
@@ -472,7 +472,7 @@ export default function WorkspaceActivity() {
             role="dialog"
             aria-modal="true"
             onClick={(e) => e.stopPropagation()}
-            className="relative pointer-events-auto select-text touch-auto w-full max-w-md max-h-[90vh] overflow-y-auto bg-white dark:bg-[#0e1322] border border-slate-200 dark:border-white/10 rounded-3xl shadow-2xl p-6 z-10 modal-dialog-contain overscroll-contain"
+            className="relative pointer-events-auto select-text touch-auto w-full max-w-md max-h-[90vh] overflow-y-auto bg-white dark:bg-[#18181B] border border-slate-200 dark:border-white/10 rounded-3xl shadow-2xl p-6 z-10 modal-dialog-contain overscroll-contain"
           >
             <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-white/10">
               <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -548,7 +548,7 @@ export default function WorkspaceActivity() {
                     placeholder="Describe what was accomplished, updated or milestone marked..."
                     className={`w-full px-3.5 py-2.5 bg-slate-50 dark:bg-white/5 rounded-xl text-xs font-medium text-slate-900 dark:text-white outline-none resize-none transition-all duration-200 ${
                       formError
-                        ? 'border border-rose-500/80 ring-2 ring-rose-500/25 dark:ring-rose-500/35 bg-rose-50/20 dark:bg-rose-950/20 shadow-[0_0_16px_rgba(244,63,94,0.18)]'
+                        ? 'border border-rose-500/80 ring-2 ring-rose-500/25 dark:ring-rose-500/35 bg-rose-50/20 dark:bg-rose-950/20'
                         : 'border border-slate-200 dark:border-white/10 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20'
                     } ${shakeError ? 'animate-shake' : ''}`}
                   />

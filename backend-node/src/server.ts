@@ -50,26 +50,44 @@ if (!fs.existsSync(uploadsDir)) {
 }
 
 app.get('/uploads/:filename', (req, res, next) => {
-  const reqFilename = decodeURIComponent(req.params.filename);
-  const directPath = path.join(uploadsDir, reqFilename);
-
-  // 1. Direct file match
-  if (fs.existsSync(directPath) && fs.statSync(directPath).isFile()) {
-    return res.sendFile(directPath);
-  }
-
-  // 2. Fallback search for timestamped versions (*_filename or matching name)
   try {
-    const files = fs.readdirSync(uploadsDir);
-    const cleanReq = reqFilename.toLowerCase();
-    const matches = files.filter(f => {
+    const rawParam = decodeURIComponent(req.params.filename || '');
+    const safeName = path.basename(rawParam);
+    if (!safeName || safeName === '.' || safeName === '..' || rawParam !== safeName) {
+      return res.status(400).json({ message: 'Invalid filename' });
+    }
+
+    const resolvedUploadsDir = path.resolve(uploadsDir);
+    const directPath = path.resolve(resolvedUploadsDir, safeName);
+    if (!directPath.startsWith(resolvedUploadsDir + path.sep)) {
+      return res.status(403).json({ message: 'Access denied' });
+    }
+
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    const ext = path.extname(safeName).toLowerCase();
+    if (['.html', '.htm', '.svg', '.js', '.mjs', '.xml'].includes(ext)) {
+      res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+    }
+
+    // 1. Direct exact file match
+    if (fs.existsSync(directPath) && fs.statSync(directPath).isFile()) {
+      return res.sendFile(directPath);
+    }
+
+    // 2. Fallback search strictly for timestamp-prefixed exact filename match
+    const files = fs.readdirSync(resolvedUploadsDir);
+    const cleanReq = safeName.toLowerCase();
+    const matches = files.filter((f) => {
       const lower = f.toLowerCase();
-      return lower === cleanReq || lower.endsWith('_' + cleanReq) || lower.includes(cleanReq);
+      return lower === cleanReq || lower.endsWith('_' + cleanReq);
     });
 
     if (matches.length > 0) {
       matches.sort((a, b) => b.localeCompare(a));
-      return res.sendFile(path.join(uploadsDir, matches[0]));
+      const matchedPath = path.resolve(resolvedUploadsDir, path.basename(matches[0]));
+      if (matchedPath.startsWith(resolvedUploadsDir + path.sep) && fs.existsSync(matchedPath)) {
+        return res.sendFile(matchedPath);
+      }
     }
   } catch (err) {
     console.error('Error resolving upload file:', err);
@@ -78,7 +96,14 @@ app.get('/uploads/:filename', (req, res, next) => {
   next();
 });
 
-app.use('/uploads', express.static(uploadsDir));
+app.use(
+  '/uploads',
+  (_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    next();
+  },
+  express.static(uploadsDir)
+);
 
 // Register API routes matching exact Java Spring Boot path mappings
 app.use('/api/auth', authRoutes);
@@ -132,7 +157,11 @@ const initializeServer = async () => {
     } catch (_syncErr) {}
 
     await seedInitialAdmin();
-    await FirebaseAdminService.ensureDefaultOrganization();
+    try {
+      await FirebaseAdminService.ensureDefaultOrganization();
+    } catch (orgErr) {
+      console.warn('Notice: Default organization Firestore check skipped:', (orgErr as any)?.message || orgErr);
+    }
     console.log('Database synced cleanly and initial Admin provisioned.');
 
     app.listen(Number(PORT), '0.0.0.0', () => {

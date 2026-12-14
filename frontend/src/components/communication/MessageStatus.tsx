@@ -86,7 +86,7 @@ export const MessageStatus: React.FC<MessageStatusProps> = ({
           >
             {/* Custom animated sending circle */}
             <svg
-              className="w-3 h-3 text-[#8696a0] animate-spin"
+              className="w-3 h-3 text-[var(--text-muted)] animate-spin"
               viewBox="0 0 16 16"
               fill="none"
               xmlns="http://www.w3.org/2000/svg"
@@ -113,7 +113,7 @@ export const MessageStatus: React.FC<MessageStatusProps> = ({
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.7 }}
             transition={{ duration: 0.15 }}
-            className="flex items-center shrink-0 text-[#8696a0]"
+            className="flex items-center shrink-0 text-[var(--text-muted)]"
             title="Sent ✓"
           >
             {/* Single gray checkmark */}
@@ -138,7 +138,7 @@ export const MessageStatus: React.FC<MessageStatusProps> = ({
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.7 }}
             transition={{ duration: 0.15 }}
-            className="flex items-center shrink-0 text-[#8696a0]"
+            className="flex items-center shrink-0 text-[var(--text-muted)]"
             title="Delivered ✓✓"
           >
             {/* Double gray checkmark */}
@@ -164,7 +164,7 @@ export const MessageStatus: React.FC<MessageStatusProps> = ({
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.7 }}
             transition={{ duration: 0.15 }}
-            className="flex items-center shrink-0 text-[#53bdeb]"
+            className="flex items-center shrink-0 text-[var(--accent-primary)]"
             title="Read ✓✓"
           >
             {/* Double WhatsApp blue checkmark */}

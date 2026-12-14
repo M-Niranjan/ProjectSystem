@@ -888,7 +888,7 @@ export default function TeamLeaderSettingsView({
 
       const success = await updateProfile(profilePayload);
       if (success) {
-        commitAppearance();
+        commitAppearance({ skipRemoteSync: true });
         setIsDirty(false);
         showToast('Team Leader preferences and settings saved successfully.', 'success');
       } else {
@@ -905,10 +905,44 @@ export default function TeamLeaderSettingsView({
     setName(user?.name || '');
     setPhone(user?.phone || '');
     setDesignation(user?.designation || 'Team Leader & Senior Engineer');
+    setDepartment(user?.department || 'Engineering');
     setBio(user?.bio || '');
     setSkills(user?.skills || '');
     setProfilePhoto(user?.profilePhoto || '');
     setPhotoPreview(null);
+    setTwoFactorEnabled(userPreferences.twoFactorEnabled ?? false);
+    setRequireStepVerification(userPreferences.workflow?.requireStepVerification ?? true);
+    setQaSignoffRequired(userPreferences.workflow?.qaSignoffRequired ?? true);
+    setAllowReopenCompleted(userPreferences.workflow?.allowReopenCompleted ?? true);
+    setReturnRejectedToProgress(userPreferences.workflow?.returnRejectedToProgress ?? true);
+    setDeadlineAlert24h(userPreferences.workflow?.deadlineAlert24h ?? true);
+    setOverdueEscalationBehavior(userPreferences.workflow?.overdueEscalationBehavior || 'Flag Red & Alert Lead');
+    setAllowSelfAssignTasks(userPreferences.workflow?.allowSelfAssignTasks ?? true);
+    setWorkStartTime(userPreferences.workStartTime || '09:00 AM');
+    setWorkEndTime(userPreferences.workEndTime || '06:00 PM');
+    setWorkingDays(userPreferences.workingDays || ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']);
+    setDefaultTaskView(userPreferences.defaultTaskView || 'board');
+    setDefaultProjectView(userPreferences.defaultProjectView || 'grid');
+    setTaskSortBy(userPreferences.taskSortBy || 'priority');
+    setTaskGroupBy(userPreferences.taskGroupBy || 'status');
+    setAllowedExtensions(
+      userPreferences.documents?.allowedExtensions || [
+        'PDF', 'DOC', 'DOCX', 'XLS', 'XLSX', 'PPTX', 'PNG', 'JPG', 'JPEG', 'ZIP', 'SVG',
+      ]
+    );
+    setEnablePdfPreview(userPreferences.documents?.enablePdfPreview ?? true);
+    setAutoCompressImages(userPreferences.documents?.autoCompressImages ?? true);
+    setEnforceNamingPrefix(userPreferences.documents?.enforceNamingPrefix ?? true);
+    setOnlineStatus(userPreferences.onlineStatus || 'online');
+    setLastSeenPrivacy(userPreferences.lastSeenPrivacy || 'team');
+    setReadReceipts(userPreferences.readReceipts ?? true);
+    setTypingIndicator(userPreferences.typingIndicator ?? true);
+    setChatSound(userPreferences.chatSound ?? true);
+    setDensity(userPreferences.density || 'comfortable');
+    setLanguage(userPreferences.language || 'English (US)');
+    setTimezone(userPreferences.timezone || 'UTC+05:30');
+    setDateFormat(userPreferences.dateFormat || 'YYYY-MM-DD');
+    setTimeFormat(userPreferences.timeFormat || '12-hour');
     discardAppearance();
     setIsDirty(false);
     showToast('Changes discarded.', 'info');
@@ -952,7 +986,7 @@ export default function TeamLeaderSettingsView({
             value={searchFilter}
             onChange={(e) => setSearchFilter(e.target.value)}
             placeholder="Search team settings..."
-            className="w-full pl-10 pr-4 py-2 rounded-xl text-xs bg-white dark:bg-[#0e1322] border border-slate-200 dark:border-white/10 text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:border-indigo-500 transition shadow-xs"
+            className="w-full pl-10 pr-4 py-2 rounded-xl text-xs bg-white dark:bg-[#18181B] border border-slate-200 dark:border-white/10 text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:border-indigo-500 transition shadow-xs"
           />
           {searchFilter && (
             <button
@@ -989,7 +1023,7 @@ export default function TeamLeaderSettingsView({
                   {group.groupTitle}
                 </span>
 
-                <div className="bg-white dark:bg-[#0e1322] border border-slate-200 dark:border-white/10 rounded-2xl p-1.5 shadow-xs space-y-0.5">
+                <div className="bg-white dark:bg-[#18181B] border border-slate-200 dark:border-white/10 rounded-2xl p-1.5 shadow-xs space-y-0.5">
                   {visibleModules.map((mod) => {
                     const IconComp = mod.icon;
                     const isSelected = activeTab === mod.id;
@@ -1018,7 +1052,7 @@ export default function TeamLeaderSettingsView({
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
                               <span
-                                className={`text-xs font-bold truncate ${
+                                className={`text-sm font-medium truncate ${
                                   isSelected
                                     ? 'text-indigo-600 dark:text-indigo-400'
                                     : 'text-slate-800 dark:text-slate-200'
@@ -1027,14 +1061,11 @@ export default function TeamLeaderSettingsView({
                                 {mod.title}
                               </span>
                               {mod.badge && (
-                                <span className="px-1.5 py-0.2 rounded text-[9px] font-extrabold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
+                                <span className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
                                   {mod.badge}
                                 </span>
                               )}
                             </div>
-                            <p className="text-[10px] text-slate-400 dark:text-slate-500 truncate">
-                              {mod.subtitle}
-                            </p>
                           </div>
                         </div>
 
@@ -1054,7 +1085,7 @@ export default function TeamLeaderSettingsView({
           })}
 
           {/* Quick Sign Out Card (Concept A: Apple Crimson Pill) */}
-          <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#0e1322] border border-slate-200/80 dark:border-white/10 shadow-xs hover:border-rose-500/30 dark:hover:border-rose-500/30 transition-all flex items-center justify-between gap-3 group">
+          <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#18181B] border border-slate-200/80 dark:border-white/10 shadow-xs hover:border-rose-500/30 dark:hover:border-rose-500/30 transition-all flex items-center justify-between gap-3 group">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-9.5 h-9.5 rounded-xl bg-gradient-to-tr from-rose-500/15 to-red-500/20 text-rose-500 dark:text-rose-400 border border-rose-500/30 flex items-center justify-center shrink-0 shadow-xs group-hover:scale-105 transition-transform">
                 <LogOut className="w-4.5 h-4.5 stroke-[2.2]" />
@@ -1082,7 +1113,7 @@ export default function TeamLeaderSettingsView({
         <div className={`lg:col-span-8 ${!activeTab ? 'hidden lg:block' : 'block'}`}>
           {!activeTab ? (
             /* Desktop Empty State placeholder when no module selected */
-            <div className="h-full min-h-[420px] flex flex-col items-center justify-center p-8 bg-white dark:bg-[#0e1322] border border-slate-200 dark:border-white/10 rounded-2xl text-center shadow-xs">
+            <div className="h-full min-h-[420px] flex flex-col items-center justify-center p-8 bg-white dark:bg-[#18181B] border border-slate-200 dark:border-white/10 rounded-2xl text-center shadow-xs">
               <div className="w-14 h-14 rounded-2xl bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mb-4">
                 <Sliders className="w-7 h-7" />
               </div>
@@ -1107,7 +1138,7 @@ export default function TeamLeaderSettingsView({
           ) : (
             <div className="space-y-6">
               {/* Mobile Back Button Header */}
-              <div className="lg:hidden flex items-center justify-between bg-white dark:bg-[#0e1322] border border-slate-200 dark:border-white/10 rounded-2xl p-3 shadow-xs">
+              <div className="lg:hidden flex items-center justify-between bg-white dark:bg-[#18181B] border border-slate-200 dark:border-white/10 rounded-2xl p-3 shadow-xs">
                 <button
                   type="button"
                   onClick={() => handleSelectTab(null)}
@@ -1123,7 +1154,7 @@ export default function TeamLeaderSettingsView({
 
             {/* Module 1: ACCOUNT & PROFILE */}
             {activeTab === 'account' && (
-              <div className="bg-white dark:bg-[#0e1322] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
+              <div className="bg-white dark:bg-[#18181B] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
                 <div className="border-b border-slate-100 dark:border-white/10 pb-4">
                   <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                     <User className="w-5 h-5 text-blue-500" />
@@ -1140,7 +1171,7 @@ export default function TeamLeaderSettingsView({
                     <img
                       src={photoPreview || resolveAvatar(profilePhoto, user?.gender, name || userEmail)}
                       alt={name || 'Team Leader Avatar'}
-                      className="w-20 h-20 rounded-2xl object-cover border-2 border-white dark:border-slate-800 shadow-md"
+                      className="w-20 h-20 rounded-2xl object-cover border-2 border-white dark:border-[#29292D] shadow-md"
                     />
                     <button
                       type="button"
@@ -1319,7 +1350,7 @@ export default function TeamLeaderSettingsView({
 
             {/* Module 2: SECURITY & PRIVACY */}
             {activeTab === 'security' && (
-              <div className="bg-white dark:bg-[#0e1322] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
+              <div className="bg-white dark:bg-[#18181B] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
                 <div className="border-b border-slate-100 dark:border-white/10 pb-4">
                   <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                     <Shield className="w-5 h-5 text-emerald-500" />
@@ -1490,7 +1521,7 @@ export default function TeamLeaderSettingsView({
                     {activeSessions.map((sess) => (
                       <div
                         key={sess.id}
-                        className="p-3.5 rounded-xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#07090e] flex items-center justify-between"
+                        className="p-3.5 rounded-xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#0A0A0B] flex items-center justify-between"
                       >
                         <div className="flex items-center gap-3">
                           <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-white/5 flex items-center justify-center text-slate-500">
@@ -1530,7 +1561,7 @@ export default function TeamLeaderSettingsView({
 
             {/* Module 3: TEAM MANAGEMENT (Key Feature for Team Leader) */}
             {activeTab === 'team-management' && (
-              <div className="bg-white dark:bg-[#0e1322] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
+              <div className="bg-white dark:bg-[#18181B] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
                 <div className="border-b border-slate-100 dark:border-white/10 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -1616,7 +1647,7 @@ export default function TeamLeaderSettingsView({
                           return (
                             <div
                               key={mId}
-                              className="p-3.5 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#07090e] flex items-center justify-between gap-3 shadow-2xs hover:border-indigo-500/30 transition"
+                              className="p-3.5 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#0A0A0B] flex items-center justify-between gap-3 shadow-2xs hover:border-indigo-500/30 transition"
                             >
                               <div className="flex items-center gap-3 min-w-0">
                                 <img
@@ -1655,7 +1686,7 @@ export default function TeamLeaderSettingsView({
                   <h3 className="text-xs font-bold text-slate-900 dark:text-white">Team Assignment Permissions</h3>
 
                   <div className="space-y-2 text-xs">
-                    <div className="flex items-center justify-between p-2 rounded-xl bg-white dark:bg-[#0e1322] border border-slate-200/60 dark:border-white/5">
+                    <div className="flex items-center justify-between p-2 rounded-xl bg-white dark:bg-[#18181B] border border-slate-200/60 dark:border-white/5">
                       <div>
                         <span className="font-bold text-slate-800 dark:text-slate-200 block">Allow Team Members to Self-Assign Backlog Tasks</span>
                         <span className="text-[10px] text-slate-400 block">Teammates can claim open tasks from the project backlog directly</span>
@@ -1677,7 +1708,7 @@ export default function TeamLeaderSettingsView({
 
             {/* Module 4: WORKFLOW RULES */}
             {activeTab === 'workflow' && (
-              <div className="bg-white dark:bg-[#0e1322] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
+              <div className="bg-white dark:bg-[#18181B] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
                 <div className="border-b border-slate-100 dark:border-white/10 pb-4">
                   <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                     <Sliders className="w-5 h-5 text-purple-500" />
@@ -1792,7 +1823,7 @@ export default function TeamLeaderSettingsView({
 
             {/* Module 5: WORK PREFERENCES (Replaces Workspace Configuration) */}
             {activeTab === 'work' && (
-              <div className="bg-white dark:bg-[#0e1322] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
+              <div className="bg-white dark:bg-[#18181B] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
                 <div className="border-b border-slate-100 dark:border-white/10 pb-4">
                   <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                     <Briefcase className="w-5 h-5 text-teal-500" />
@@ -1947,7 +1978,7 @@ export default function TeamLeaderSettingsView({
 
             {/* Module 6: DOCUMENT PREFERENCES */}
             {activeTab === 'documents' && (
-              <div className="bg-white dark:bg-[#0e1322] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
+              <div className="bg-white dark:bg-[#18181B] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
                 <div className="border-b border-slate-100 dark:border-white/10 pb-4">
                   <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                     <FileText className="w-5 h-5 text-amber-500" />
@@ -2043,7 +2074,7 @@ export default function TeamLeaderSettingsView({
 
             {/* Module 7: COMMUNICATION & CHAT */}
             {activeTab === 'communication' && (
-              <div className="bg-white dark:bg-[#0e1322] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
+              <div className="bg-white dark:bg-[#18181B] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
                 <div className="border-b border-slate-100 dark:border-white/10 pb-4">
                   <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                     <MessageSquare className="w-5 h-5 text-violet-500" />
@@ -2156,7 +2187,7 @@ export default function TeamLeaderSettingsView({
 
             {/* Module 8: NOTIFICATIONS */}
             {activeTab === 'notifications' && (
-              <div className="bg-white dark:bg-[#0e1322] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
+              <div className="bg-white dark:bg-[#18181B] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
                 <div className="border-b border-slate-100 dark:border-white/10 pb-4">
                   <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                     <Bell className="w-5 h-5 text-rose-500" />
@@ -2275,7 +2306,7 @@ export default function TeamLeaderSettingsView({
 
             {/* Module 10: LANGUAGE & REGION */}
             {activeTab === 'regional' && (
-              <div className="bg-white dark:bg-[#0e1322] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
+              <div className="bg-white dark:bg-[#18181B] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
                 <div className="border-b border-slate-100 dark:border-white/10 pb-4">
                   <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                     <Globe className="w-5 h-5 text-sky-500" />
@@ -2355,7 +2386,7 @@ export default function TeamLeaderSettingsView({
 
             {/* Module 11: CONNECTED INTEGRATIONS */}
             {activeTab === 'integrations' && (
-              <div className="bg-white dark:bg-[#0e1322] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
+              <div className="bg-white dark:bg-[#18181B] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
                 <div className="border-b border-slate-100 dark:border-white/10 pb-4">
                   <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                     <Grid className="w-5 h-5 text-cyan-500" />
@@ -2372,7 +2403,7 @@ export default function TeamLeaderSettingsView({
                     return (
                       <div
                         key={app.id}
-                        className="p-4 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#07090e] flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                        className="p-4 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#0A0A0B] flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                       >
                         <div className="flex items-start gap-3.5">
                           <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${app.iconColor}`}>
@@ -2420,7 +2451,7 @@ export default function TeamLeaderSettingsView({
 
             {/* Module 12: HELP & SUPPORT */}
             {activeTab === 'support' && (
-              <div className="bg-white dark:bg-[#0e1322] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
+              <div className="bg-white dark:bg-[#18181B] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
                 <div className="border-b border-slate-100 dark:border-white/10 pb-4">
                   <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                     <HelpCircle className="w-5 h-5 text-orange-500" />
@@ -2475,7 +2506,7 @@ export default function TeamLeaderSettingsView({
                 </div>
 
                 {/* Report Bug / Problem Form */}
-                <div className="p-5 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#07090e] space-y-4">
+                <div className="p-5 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0A0A0B] space-y-4">
                   <h3 className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                     <AlertCircle className="w-4 h-4 text-rose-500" />
                     Submit Problem or Bug Report
@@ -2603,19 +2634,19 @@ export default function TeamLeaderSettingsView({
         </div>
       </div>
 
-      {/* Floating Save Action Bar in Header Section */}
+      {/* Floating Save Action Bar Positioned Cleanly Below Header */}
       <AnimatePresence>
         {isDirty && (
           <motion.div
-            initial={{ opacity: 0, y: -24, scale: 0.96 }}
+            initial={{ opacity: 0, y: -12, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -24, scale: 0.96 }}
-            transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-            className="fixed top-5 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-xl mx-auto px-4 py-2 sm:py-2.5 rounded-full bg-slate-950/92 dark:bg-[#070913]/95 backdrop-blur-2xl text-white shadow-[0_16px_50px_rgba(0,0,0,0.65),0_0_25px_rgba(99,102,241,0.25)] flex items-center justify-between gap-3 border border-indigo-500/35"
+            exit={{ opacity: 0, y: -12, scale: 0.97 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+            className="fixed top-[68px] sm:top-[72px] left-1/2 -translate-x-1/2 z-30 w-[calc(100%-1.5rem)] max-w-xl mx-auto px-4 py-2 sm:py-2.5 rounded-xl glass-modal text-[var(--text-primary)] flex items-center justify-between gap-3"
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0 shadow-[0_0_8px_rgba(251,191,36,0.8)]" />
-              <span className="text-xs font-bold whitespace-nowrap truncate text-slate-100">
+              <span className="w-2 h-2 rounded-full bg-[var(--status-warning)] shrink-0" />
+              <span className="text-xs font-semibold whitespace-nowrap truncate text-[var(--text-primary)]">
                 You have unsaved changes
               </span>
             </div>
@@ -2624,7 +2655,7 @@ export default function TeamLeaderSettingsView({
               <button
                 type="button"
                 onClick={handleDiscardChanges}
-                className="px-3 py-1 rounded-full text-xs font-bold text-slate-300 hover:text-white hover:bg-white/10 transition cursor-pointer"
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition cursor-pointer"
               >
                 Discard
               </button>
@@ -2632,7 +2663,7 @@ export default function TeamLeaderSettingsView({
                 type="button"
                 onClick={handleSaveAllPreferences}
                 disabled={saving}
-                className="px-4 py-1.5 rounded-full text-xs font-extrabold bg-indigo-600 hover:bg-indigo-500 text-white transition cursor-pointer shadow-md disabled:opacity-50 flex items-center gap-1.5 whitespace-nowrap"
+                className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white transition cursor-pointer shadow-xs disabled:opacity-50 flex items-center gap-1.5 whitespace-nowrap"
               >
                 {saving ? 'Saving...' : 'Save Preferences'}
               </button>
@@ -2644,7 +2675,7 @@ export default function TeamLeaderSettingsView({
       {/* Invite Teammates Modal */}
       {inviteModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white dark:bg-[#0e1322] border border-slate-200 dark:border-white/10 rounded-2xl p-6 max-w-lg w-full max-h-[85vh] overflow-y-auto space-y-4 shadow-2xl">
+          <div className="bg-white dark:bg-[#18181B] border border-slate-200 dark:border-white/10 rounded-2xl p-6 max-w-lg w-full max-h-[85vh] overflow-y-auto space-y-4 shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-white/10 pb-3">
               <div>
                 <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">

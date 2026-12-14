@@ -135,8 +135,34 @@ const getInitialActiveOrg = (): OrgMembership | null => {
 };
 
 export const useAuthStore = create<AuthState>((set, get) => {
-  // Listen for the custom logout event from the API interceptor
+  // Listen for theme persistence events and sync to authenticated user profile
   if (typeof window !== 'undefined') {
+    let themeSyncTimer: any = null;
+    window.addEventListener('pms-theme-persisted', (e: any) => {
+      const nextThemeMode = e?.detail?.themeMode;
+      if (!nextThemeMode || !['light', 'dark', 'system'].includes(nextThemeMode)) return;
+      const currentUser = get().user;
+      const currentToken = get().token;
+      if (!currentUser || !currentToken) return;
+
+      const mergedPrefs = { ...(currentUser.preferences || {}), themeMode: nextThemeMode };
+      const updatedUser = { ...currentUser, preferences: mergedPrefs };
+      try {
+        localStorage.setItem('auth_user', JSON.stringify(updatedUser));
+      } catch {}
+      set({ user: updatedUser });
+
+      if (themeSyncTimer) clearTimeout(themeSyncTimer);
+      themeSyncTimer = setTimeout(() => {
+        api.put('/api/users/profile', { preferences: mergedPrefs }).catch(() => {});
+        const uid = currentUser.uid || String(currentUser.id);
+        if (uid) {
+          upsertFirestoreUserDoc(uid, { preferences: mergedPrefs }).catch(() => {});
+        }
+      }, 300);
+    });
+
+    // Listen for the custom logout event from the API interceptor
     window.addEventListener('auth-logout', () => {
       localStorage.removeItem('auth_user');
       localStorage.removeItem('token');
@@ -225,8 +251,21 @@ export const useAuthStore = create<AuthState>((set, get) => {
                     portfolioUrl: meRes.data.portfolioUrl,
                     bio: meRes.data.bio,
                     education: meRes.data.education,
+                    preferences: meRes.data.preferences,
                     createdAt: meRes.data.createdAt || new Date().toISOString(),
                   };
+
+                  if (typeof meRes.data.preferences === 'string') {
+                    try {
+                      verifiedUser.preferences = JSON.parse(meRes.data.preferences);
+                    } catch {}
+                  }
+                  if (verifiedUser.preferences?.themeMode && !localStorage.getItem('themeMode')) {
+                    const m = verifiedUser.preferences.themeMode;
+                    if (m === 'light' || m === 'dark' || m === 'system') {
+                      useUIStore.getState().setThemeMode(m, true, { skipRemoteSync: true });
+                    }
+                  }
 
                   let memberships: OrgMembership[] = meRes.data.orgMemberships || getInitialOrgMemberships();
                   let currentOrgId = getInitialOrgId();
@@ -403,8 +442,21 @@ export const useAuthStore = create<AuthState>((set, get) => {
           skills: (userData as any).skills || '',
           gender: (userData as any).gender || 'Male',
           profilePhoto: (firebaseUser.photoURL && !firebaseUser.photoURL.includes('unsplash.com')) ? firebaseUser.photoURL : ((userData as any).profilePhoto && !(userData as any).profilePhoto.includes('unsplash.com')) ? (userData as any).profilePhoto : undefined,
+          preferences: (userData as any).preferences,
           createdAt: (userData as any).createdAt || new Date().toISOString(),
         };
+
+        if (typeof activeUser.preferences === 'string') {
+          try {
+            activeUser.preferences = JSON.parse(activeUser.preferences);
+          } catch {}
+        }
+        if (activeUser.preferences?.themeMode && !localStorage.getItem('themeMode')) {
+          const m = activeUser.preferences.themeMode;
+          if (m === 'light' || m === 'dark' || m === 'system') {
+            useUIStore.getState().setThemeMode(m, true, { skipRemoteSync: true });
+          }
+        }
 
         const fbToken = await firebaseUser.getIdToken();
         localStorage.setItem('auth_user', JSON.stringify(activeUser));
@@ -556,6 +608,13 @@ export const useAuthStore = create<AuthState>((set, get) => {
         try {
           useUIStore.getState().hideToast();
           useUIStore.getState().setSignOutModalOpen(false);
+          let parsedPrefs = user?.preferences;
+          if (typeof parsedPrefs === 'string') {
+            try { parsedPrefs = JSON.parse(parsedPrefs); } catch {}
+          }
+          if (parsedPrefs?.themeMode && ['light', 'dark', 'system'].includes(parsedPrefs.themeMode)) {
+            useUIStore.getState().setThemeMode(parsedPrefs.themeMode, true, { skipRemoteSync: true });
+          }
         } catch (_e) {}
 
         set({
@@ -697,6 +756,13 @@ export const useAuthStore = create<AuthState>((set, get) => {
         try {
           useUIStore.getState().hideToast();
           useUIStore.getState().setSignOutModalOpen(false);
+          let parsedPrefs = user?.preferences;
+          if (typeof parsedPrefs === 'string') {
+            try { parsedPrefs = JSON.parse(parsedPrefs); } catch {}
+          }
+          if (parsedPrefs?.themeMode && ['light', 'dark', 'system'].includes(parsedPrefs.themeMode)) {
+            useUIStore.getState().setThemeMode(parsedPrefs.themeMode, true, { skipRemoteSync: true });
+          }
         } catch (_e) {}
 
         set({

@@ -100,18 +100,18 @@ export default function ConversationDetailsPanel({
       animate={{ x: 0, opacity: 1 }}
       exit={{ x: 340, opacity: 0 }}
       transition={{ duration: 0.2, ease: 'easeOut' }}
-      className="w-full sm:w-80 md:w-88 border-l border-[#2a3942] bg-[#111b21] flex flex-col justify-between flex-shrink-0 z-30 text-[#e9edef] shadow-2xl h-full select-none"
+      className="w-full sm:w-80 md:w-88 border-l border-[var(--border-color)] bg-[var(--bg-card)] flex flex-col justify-between flex-shrink-0 z-30 text-[var(--text-primary)] shadow-2xl h-full select-none"
     >
       <div className="flex flex-col h-full overflow-hidden">
         {/* Header */}
-        <div className="h-15 px-4 border-b border-[#2a3942] bg-[#202c33] flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2 font-bold text-sm text-[#e9edef]">
+        <div className="h-15 px-4 border-b border-[var(--border-color)] bg-[var(--bg-elevated)] flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2 font-bold text-sm text-[var(--text-primary)]">
             <Info className="w-4 h-4 text-blue-400" />
             <span>{activeTab === 'channels' ? 'Channel Info' : 'Contact Details'}</span>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-[#8696a0] hover:text-white hover:bg-[#2a3942] transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-active-nav)] transition-colors cursor-pointer"
             title="Close details"
           >
             <X className="w-4.5 h-4.5" />
@@ -119,14 +119,14 @@ export default function ConversationDetailsPanel({
         </div>
 
         {/* Conversation Banner */}
-        <div className="p-4 border-b border-[#2a3942] bg-[#202c33]/40 text-center space-y-3 shrink-0">
+        <div className="p-4 border-b border-[var(--border-color)] bg-[var(--bg-elevated)] text-center space-y-3 shrink-0">
           {activeTab === 'channels' ? (
             <div className="flex flex-col items-center">
-              <div className="w-16 h-16 rounded-full bg-[#111b21] border border-blue-500/30 text-blue-400 flex items-center justify-center mb-2 shadow-sm">
+              <div className="w-16 h-16 rounded-full bg-[var(--bg-card)] border border-blue-500/30 text-blue-400 flex items-center justify-center mb-2 shadow-sm">
                 {channel?.isPrivate ? <Lock className="w-8 h-8 text-amber-400" /> : <Hash className="w-8 h-8" />}
               </div>
-              <h3 className="text-base font-bold text-[#e9edef] tracking-tight">#{channel?.name || 'channel'}</h3>
-              <p className="text-xs text-[#8696a0] mt-1 line-clamp-2 px-2">
+              <h3 className="text-base font-bold text-[var(--text-primary)] tracking-tight">#{channel?.name || 'channel'}</h3>
+              <p className="text-xs text-[var(--text-muted)] mt-1 line-clamp-2 px-2">
                 {channel?.description || 'Project workspace channel for organizational tasks.'}
               </p>
             </div>
@@ -139,22 +139,22 @@ export default function ConversationDetailsPanel({
                   className="w-16 h-16 rounded-full object-cover ring-2 ring-blue-500/40 shadow-md"
                 />
                 <span
-                  className={`absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full border-2 border-[#111b21] ${
+                  className={`absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full border-2 border-[var(--bg-card)] ${
                     contact?.status === 'busy'
                       ? 'bg-rose-500'
                       : contact?.status === 'away'
                       ? 'bg-amber-400'
                       : contact?.isOnline
                       ? 'bg-emerald-500'
-                      : 'bg-[#8696a0]'
+                      : 'bg-[var(--text-muted)]'
                   }`}
                 />
               </div>
-              <h3 className="text-base font-bold text-[#e9edef] tracking-tight">{contact?.name || 'Teammate'}</h3>
+              <h3 className="text-base font-bold text-[var(--text-primary)] tracking-tight">{contact?.name || 'Teammate'}</h3>
               <p className="text-xs font-semibold text-blue-400 uppercase tracking-wider mt-0.5">
                 {formatRoleName(contact?.role, 'title') || 'Workspace Member'}
               </p>
-              <p className="text-xs text-[#8696a0]">{contact?.email || ''}</p>
+              <p className="text-xs text-[var(--text-muted)]">{contact?.email || ''}</p>
             </div>
           )}
 
@@ -165,7 +165,7 @@ export default function ConversationDetailsPanel({
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
                 isMuted
                   ? 'bg-rose-500/20 border-rose-500/30 text-rose-400'
-                  : 'bg-[#202c33] border-[#2a3942] text-[#8696a0] hover:text-[#d1d7db]'
+                  : 'bg-[var(--bg-elevated)] border-[var(--border-color)] text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
               }`}
             >
               {isMuted ? <BellOff className="w-3.5 h-3.5 text-rose-400" /> : <Bell className="w-3.5 h-3.5" />}
@@ -174,7 +174,7 @@ export default function ConversationDetailsPanel({
             {onClearChat && (
               <button
                 onClick={() => setShowClearConfirm(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#2a3942] bg-[#202c33] text-[#8696a0] hover:text-rose-400 hover:border-rose-500/30 transition-all cursor-pointer text-xs font-bold"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-rose-400 hover:border-rose-500/30 transition-all cursor-pointer text-xs font-bold"
                 title="Clear Chat"
               >
                 <Trash2 className="w-3.5 h-3.5" />
@@ -185,13 +185,13 @@ export default function ConversationDetailsPanel({
         </div>
 
         {/* Section Navigation Tabs */}
-        <div className="grid grid-cols-4 p-1.5 bg-[#202c33] border-b border-[#2a3942] text-xs font-bold shrink-0">
+        <div className="grid grid-cols-4 p-1.5 bg-[var(--bg-elevated)] border-b border-[var(--border-color)] text-xs font-bold shrink-0">
           <button
             onClick={() => setActiveSection('overview')}
             className={`py-1 rounded-lg transition-colors cursor-pointer ${
               activeSection === 'overview'
-                ? 'bg-[#111b21] text-blue-400 shadow-xs font-bold'
-                : 'text-[#8696a0] hover:text-[#d1d7db]'
+                ? 'bg-[var(--bg-card)] text-blue-400 shadow-xs font-bold'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
             }`}
           >
             Overview
@@ -200,8 +200,8 @@ export default function ConversationDetailsPanel({
             onClick={() => setActiveSection('members')}
             className={`py-1 rounded-lg transition-colors cursor-pointer ${
               activeSection === 'members'
-                ? 'bg-[#111b21] text-blue-400 shadow-xs font-bold'
-                : 'text-[#8696a0] hover:text-[#d1d7db]'
+                ? 'bg-[var(--bg-card)] text-blue-400 shadow-xs font-bold'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
             }`}
           >
             Members
@@ -210,8 +210,8 @@ export default function ConversationDetailsPanel({
             onClick={() => setActiveSection('files')}
             className={`py-1 rounded-lg transition-colors cursor-pointer ${
               activeSection === 'files'
-                ? 'bg-[#111b21] text-blue-400 shadow-xs font-bold'
-                : 'text-[#8696a0] hover:text-[#d1d7db]'
+                ? 'bg-[var(--bg-card)] text-blue-400 shadow-xs font-bold'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
             }`}
           >
             Files ({sharedFiles.length})
@@ -220,8 +220,8 @@ export default function ConversationDetailsPanel({
             onClick={() => setActiveSection('links')}
             className={`py-1 rounded-lg transition-colors cursor-pointer ${
               activeSection === 'links'
-                ? 'bg-[#111b21] text-blue-400 shadow-xs font-bold'
-                : 'text-[#8696a0] hover:text-[#d1d7db]'
+                ? 'bg-[var(--bg-card)] text-blue-400 shadow-xs font-bold'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
             }`}
           >
             Links ({sharedLinks.length})
@@ -233,12 +233,12 @@ export default function ConversationDetailsPanel({
           {/* 1. Overview */}
           {activeSection === 'overview' && (
             <div className="space-y-4 text-xs">
-              <div className="p-3 bg-[#202c33] border border-[#2a3942] rounded-xl space-y-2">
-                <div className="flex justify-between items-center text-[#8696a0] text-[11px] font-bold">
+              <div className="p-3 bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-xl space-y-2">
+                <div className="flex justify-between items-center text-[var(--text-muted)] text-[11px] font-bold">
                   <span>Topic / Purpose</span>
                   <span className="text-blue-400 font-semibold">Encrypted</span>
                 </div>
-                <p className="text-[#d1d7db] leading-relaxed">
+                <p className="text-[var(--text-secondary)] leading-relaxed">
                   {activeTab === 'channels'
                     ? channel?.description || 'Official project collaboration thread for workspace team members.'
                     : `Encrypted direct messaging channel with ${contact?.name || 'teammate'}.`}
@@ -246,17 +246,17 @@ export default function ConversationDetailsPanel({
               </div>
 
               {activeTab === 'dms' && contact && (
-                <div className="p-3 bg-[#202c33] border border-[#2a3942] rounded-xl space-y-2">
-                  <div className="flex justify-between py-1 border-b border-[#2a3942]/60">
-                    <span className="text-[#8696a0]">Department</span>
-                    <span className="font-bold text-[#d1d7db]">{contact.department || 'Engineering'}</span>
+                <div className="p-3 bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-xl space-y-2">
+                  <div className="flex justify-between py-1 border-b border-[var(--border-color)]">
+                    <span className="text-[var(--text-muted)]">Department</span>
+                    <span className="font-bold text-[var(--text-secondary)]">{contact.department || 'Engineering'}</span>
                   </div>
-                  <div className="flex justify-between py-1 border-b border-[#2a3942]/60">
-                    <span className="text-[#8696a0]">Designation</span>
-                    <span className="font-bold text-[#d1d7db]">{contact.designation || 'Team Member'}</span>
+                  <div className="flex justify-between py-1 border-b border-[var(--border-color)]">
+                    <span className="text-[var(--text-muted)]">Designation</span>
+                    <span className="font-bold text-[var(--text-secondary)]">{contact.designation || 'Team Member'}</span>
                   </div>
                   <div className="flex justify-between py-1">
-                    <span className="text-[#8696a0]">Online Status</span>
+                    <span className="text-[var(--text-muted)]">Online Status</span>
                     <span className={`font-bold capitalize flex items-center gap-1.5 ${
                       contact.status === 'busy'
                         ? 'text-rose-400'
@@ -264,7 +264,7 @@ export default function ConversationDetailsPanel({
                         ? 'text-amber-400'
                         : contact.isOnline
                         ? 'text-blue-400 font-semibold'
-                        : 'text-[#8696a0]'
+                        : 'text-[var(--text-muted)]'
                     }`}>
                       <span className={`w-2 h-2 rounded-full ${
                         contact.status === 'busy'
@@ -272,7 +272,7 @@ export default function ConversationDetailsPanel({
                           : contact.status === 'away'
                           ? 'bg-amber-400'
                           : contact.isOnline ? 'bg-emerald-500'
-                          : 'bg-[#8696a0]'
+                          : 'bg-[var(--text-muted)]'
                       }`} />
                       {contact.status === 'busy'
                         ? 'Busy'
@@ -299,13 +299,13 @@ export default function ConversationDetailsPanel({
           {activeSection === 'members' && (
             <div className="space-y-3">
               <div className="relative">
-                <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-[#8696a0]" />
+                <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-[var(--text-muted)]" />
                 <input
                   type="text"
                   placeholder="Search members..."
                   value={memberSearch}
                   onChange={(e) => setMemberSearch(e.target.value)}
-                  className="w-full pl-8 pr-3 py-1.5 bg-[#202c33] border border-[#2a3942] rounded-xl text-xs text-[#d1d7db] outline-none focus:border-blue-500/50 transition-all placeholder:text-[#8696a0]"
+                  className="w-full pl-8 pr-3 py-1.5 bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-xl text-xs text-[var(--text-secondary)] outline-none focus:border-blue-500/50 transition-all placeholder:text-[var(--text-muted)]"
                 />
               </div>
 
@@ -316,35 +316,35 @@ export default function ConversationDetailsPanel({
                   return (
                     <div
                       key={m.id}
-                      className="p-2 bg-[#202c33]/70 border border-[#2a3942] rounded-xl flex items-center justify-between"
+                      className="p-2 bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-xl flex items-center justify-between"
                     >
                       <div className="flex items-center gap-2.5 truncate">
                         <div className="relative shrink-0">
                           <img
                             src={resolveAvatar(m.profilePhoto, m.name, (m as any).gender)}
                             alt={m.name}
-                            className="w-8 h-8 rounded-full object-cover ring-1 ring-[#2a3942]"
+                            className="w-8 h-8 rounded-full object-cover ring-1 ring-[var(--border-color)]"
                           />
                           <span
-                            className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border border-[#111b21] ${
+                            className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border border-[var(--bg-card)] ${
                               memberStatus === 'busy'
                                 ? 'bg-rose-500'
                                 : memberStatus === 'away'
                                 ? 'bg-amber-400'
                                 : isOnline
                                 ? 'bg-emerald-500'
-                                : 'bg-[#8696a0]'
+                                : 'bg-[var(--text-muted)]'
                             }`}
                           />
                         </div>
                         <div className="truncate">
-                          <p className="text-xs font-bold text-[#e9edef] truncate">{m.name}</p>
-                          <p className="text-[10px] text-[#8696a0] truncate">
+                          <p className="text-xs font-bold text-[var(--text-primary)] truncate">{m.name}</p>
+                          <p className="text-[10px] text-[var(--text-muted)] truncate">
                             {formatRoleName(m.role, 'title')}
                           </p>
                         </div>
                       </div>
-                      <span className="text-[9px] font-bold px-1.5 py-0.5 bg-[#111b21] border border-blue-500/30 text-blue-400 rounded-md uppercase shrink-0">
+                      <span className="text-[9px] font-bold px-1.5 py-0.5 bg-[var(--bg-card)] border border-blue-500/30 text-blue-400 rounded-md uppercase shrink-0">
                         {m.role === 'ROLE_ADMIN' ? 'Admin' : m.role === 'ROLE_MANAGER' ? 'Lead' : 'Member'}
                       </span>
                     </div>
@@ -358,7 +358,7 @@ export default function ConversationDetailsPanel({
           {activeSection === 'files' && (
             <div className="space-y-2">
               {sharedFiles.length === 0 ? (
-                <div className="text-center py-8 text-[#8696a0] text-xs space-y-2">
+                <div className="text-center py-8 text-[var(--text-muted)] text-xs space-y-2">
                   <Paperclip className="w-8 h-8 mx-auto opacity-40" />
                   <p>No files shared in this chat yet</p>
                 </div>
@@ -368,15 +368,15 @@ export default function ConversationDetailsPanel({
                   return (
                     <div
                       key={m.id || idx}
-                      className="p-2.5 bg-[#202c33] border border-[#2a3942] rounded-xl flex items-center justify-between gap-2 hover:border-blue-500/40 transition-colors"
+                      className="p-2.5 bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-xl flex items-center justify-between gap-2 hover:border-blue-500/40 transition-colors"
                     >
                       <div className="flex items-center gap-2 truncate flex-1 min-w-0">
                         <div className="w-8 h-8 rounded-lg bg-red-500/20 text-red-400 flex items-center justify-center shrink-0 border border-red-500/30">
                           <FileText className="w-4 h-4" />
                         </div>
                         <div className="truncate">
-                          <p className="text-xs font-bold text-[#e9edef] truncate">{m.fileName || 'Shared Document'}</p>
-                          <p className="text-[10px] text-[#8696a0]">
+                          <p className="text-xs font-bold text-[var(--text-primary)] truncate">{m.fileName || 'Shared Document'}</p>
+                          <p className="text-[10px] text-[var(--text-muted)]">
                             {m.sender.name}
                           </p>
                         </div>
@@ -395,7 +395,7 @@ export default function ConversationDetailsPanel({
                           <a
                             href={m.fileUrl}
                             download={m.fileName || 'download'}
-                            className="p-1.5 rounded-lg bg-[#111b21] hover:bg-[#2a3942] text-[#d1d7db] transition-colors"
+                            className="p-1.5 rounded-lg bg-[var(--bg-card)] hover:bg-[var(--bg-active-nav)] text-[var(--text-secondary)] transition-colors"
                             title="Download file"
                           >
                             <Download className="w-3.5 h-3.5" />
@@ -413,7 +413,7 @@ export default function ConversationDetailsPanel({
           {activeSection === 'links' && (
             <div className="space-y-2">
               {sharedLinks.length === 0 ? (
-                <div className="text-center py-8 text-[#8696a0] text-xs space-y-2">
+                <div className="text-center py-8 text-[var(--text-muted)] text-xs space-y-2">
                   <Link2 className="w-8 h-8 mx-auto opacity-40" />
                   <p>No links shared in this conversation yet</p>
                 </div>
@@ -424,15 +424,15 @@ export default function ConversationDetailsPanel({
                     href={link.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="p-2.5 bg-[#202c33] border border-[#2a3942] hover:border-blue-500/40 rounded-xl flex items-center justify-between gap-2 block transition-colors group"
+                    className="p-2.5 bg-[var(--bg-elevated)] border border-[var(--border-color)] hover:border-blue-500/40 rounded-xl flex items-center justify-between gap-2 block transition-colors group"
                   >
                     <div className="truncate flex-1 min-w-0">
                       <p className="text-xs font-bold text-blue-400 group-hover:underline truncate">{link.url}</p>
-                      <p className="text-[10px] text-[#8696a0] truncate mt-0.5">
+                      <p className="text-[10px] text-[var(--text-muted)] truncate mt-0.5">
                         Shared by {link.sender}
                       </p>
                     </div>
-                    <ExternalLink className="w-3.5 h-3.5 text-[#8696a0] group-hover:text-blue-400 shrink-0" />
+                    <ExternalLink className="w-3.5 h-3.5 text-[var(--text-muted)] group-hover:text-blue-400 shrink-0" />
                   </a>
                 ))
               )}
@@ -449,19 +449,19 @@ export default function ConversationDetailsPanel({
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-sm bg-[#202c33] border border-[#2a3942] rounded-2xl p-5 text-center text-[#e9edef] shadow-2xl"
+              className="w-full max-w-sm bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-2xl p-5 text-center text-[var(--text-primary)] shadow-2xl"
             >
               <div className="w-12 h-12 rounded-full bg-rose-500/20 text-rose-400 flex items-center justify-center mx-auto mb-3">
                 <Trash2 className="w-6 h-6" />
               </div>
-              <h3 className="text-base font-bold text-[#e9edef]">Clear this conversation?</h3>
-              <p className="text-xs text-[#8696a0] mt-1.5 leading-relaxed">
+              <h3 className="text-base font-bold text-[var(--text-primary)]">Clear this conversation?</h3>
+              <p className="text-xs text-[var(--text-muted)] mt-1.5 leading-relaxed">
                 Are you sure you want to clear all messages in this conversation? This action cannot be undone.
               </p>
               <div className="flex gap-2 justify-center mt-5">
                 <button
                   onClick={() => setShowClearConfirm(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-[#8696a0] hover:text-white hover:bg-[#2a3942]"
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-active-nav)]"
                 >
                   Cancel
                 </button>

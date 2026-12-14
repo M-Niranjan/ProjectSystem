@@ -15,6 +15,7 @@ import api from '../services/api';
 import { signInWithEmailPassword, signInWithGoogle, fetchFirestoreUserDoc } from '../services/firebase';
 import { getDashboardPathForRole, normalizeRole } from '../services/authRoles';
 import { useScrollLock } from '../hooks/useScrollLock';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import PasswordStrengthMeter from '../components/common/PasswordStrengthMeter';
 
 // Validation Schemas
@@ -34,6 +35,7 @@ export default function Login() {
   // Forgot password OTP step modal state
   const [showForgotModal, setShowForgotModal] = useState(false);
   useScrollLock(showForgotModal);
+  useEscapeKey(showForgotModal, () => setShowForgotModal(false));
 
   const [otpStep, setOtpStep] = useState<1 | 2 | 3>(1);
   const [forgotEmail, setForgotEmail] = useState('');
@@ -82,7 +84,7 @@ export default function Login() {
         localStorage.removeItem('pms_signed_out_success');
         // Small delay so Login page is fully mounted before showing toast
         setTimeout(() => {
-          showToast('✅ Signed out successfully. See you soon!', 'success', 4000);
+          showToast('Signed out successfully.', 'success', 4000);
         }, 400);
       }
     } catch (_e) {}
@@ -352,10 +354,10 @@ export default function Login() {
           type="button"
           onClick={toggleTheme}
           className="p-2 px-3 sm:px-3.5 rounded-2xl glass-panel text-slate-700 dark:text-slate-200 hover:border-blue-500/40 transition-colors cursor-pointer shadow-lg flex items-center gap-2 text-xs font-bold"
-          title="Toggle Light / Dark Transparent Theme"
+          title={darkMode ? 'Switch to Pearl Platinum' : 'Switch to Obsidian Black'}
         >
-          {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-blue-600" />}
-          <span className="hidden xs:inline">{darkMode ? 'Dark' : 'Light'}</span>
+          {darkMode ? <Sun className="w-4 h-4 text-[var(--status-warning)]" /> : <Moon className="w-4 h-4 text-[var(--accent-primary)]" />}
+          <span className="hidden xs:inline">{darkMode ? 'Obsidian' : 'Pearl'}</span>
         </button>
       </div>
 
@@ -438,7 +440,8 @@ export default function Login() {
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer z-10"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer z-10"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -512,7 +515,7 @@ export default function Login() {
               <div className="absolute inset-0 flex items-center">
                 <div className="w-full border-t border-slate-300/80 dark:border-white/10" />
               </div>
-              <div className="relative bg-white/90 dark:bg-[#0d101a] px-3 text-[10px] font-bold text-slate-400 dark:text-slate-400 uppercase tracking-widest rounded-full border border-slate-200/80 dark:border-white/10">
+              <div className="relative bg-[var(--bg-card)] px-3 text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest rounded-full border border-[var(--border-color)]">
                 or
               </div>
             </div>

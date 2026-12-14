@@ -42,129 +42,6 @@ interface SidebarItem {
   section?: string;
 }
 
-const ITEM_GLOW_COLORS: Record<string, { icon: string; activeBg: string; activeBorder: string; activeGlow: string }> = {
-  dashboard: {
-    icon: 'text-cyan-500 dark:text-cyan-400 drop-shadow-[0_0_8px_rgba(6,182,212,0.45)]',
-    activeBg: 'from-cyan-500/15 via-blue-500/10 to-transparent',
-    activeBorder: 'border-cyan-500/35',
-    activeGlow: 'shadow-[0_0_15px_rgba(6,182,212,0.25)]',
-  },
-  'step-verification': {
-    icon: 'text-emerald-500 dark:text-emerald-400 drop-shadow-[0_0_8px_rgba(16,185,129,0.45)]',
-    activeBg: 'from-emerald-500/15 via-teal-500/10 to-transparent',
-    activeBorder: 'border-emerald-500/35',
-    activeGlow: 'shadow-[0_0_15px_rgba(16,185,129,0.25)]',
-  },
-  'team-tracking': {
-    icon: 'text-amber-500 dark:text-amber-400 drop-shadow-[0_0_8px_rgba(245,158,11,0.45)]',
-    activeBg: 'from-amber-500/15 via-orange-500/10 to-transparent',
-    activeBorder: 'border-amber-500/35',
-    activeGlow: 'shadow-[0_0_15px_rgba(245,158,11,0.25)]',
-  },
-  projects: {
-    icon: 'text-blue-500 dark:text-blue-400 drop-shadow-[0_0_8px_rgba(59,130,246,0.45)]',
-    activeBg: 'from-blue-500/15 via-indigo-500/10 to-transparent',
-    activeBorder: 'border-blue-500/35',
-    activeGlow: 'shadow-[0_0_15px_rgba(59,130,246,0.25)]',
-  },
-  'my-projects': {
-    icon: 'text-blue-500 dark:text-blue-400 drop-shadow-[0_0_8px_rgba(59,130,246,0.45)]',
-    activeBg: 'from-blue-500/15 via-indigo-500/10 to-transparent',
-    activeBorder: 'border-blue-500/35',
-    activeGlow: 'shadow-[0_0_15px_rgba(59,130,246,0.25)]',
-  },
-  tasks: {
-    icon: 'text-violet-500 dark:text-violet-400 drop-shadow-[0_0_8px_rgba(139,92,246,0.45)]',
-    activeBg: 'from-violet-500/15 via-purple-500/10 to-transparent',
-    activeBorder: 'border-violet-500/35',
-    activeGlow: 'shadow-[0_0_15px_rgba(139,92,246,0.25)]',
-  },
-  'my-tasks': {
-    icon: 'text-violet-500 dark:text-violet-400 drop-shadow-[0_0_8px_rgba(139,92,246,0.45)]',
-    activeBg: 'from-violet-500/15 via-purple-500/10 to-transparent',
-    activeBorder: 'border-violet-500/35',
-    activeGlow: 'shadow-[0_0_15px_rgba(139,92,246,0.25)]',
-  },
-  teams: {
-    icon: 'text-sky-500 dark:text-sky-400 drop-shadow-[0_0_8px_rgba(56,189,248,0.45)]',
-    activeBg: 'from-sky-500/15 via-cyan-500/10 to-transparent',
-    activeBorder: 'border-sky-500/35',
-    activeGlow: 'shadow-[0_0_15px_rgba(56,189,248,0.25)]',
-  },
-  users: {
-    icon: 'text-rose-500 dark:text-rose-400 drop-shadow-[0_0_8px_rgba(244,63,94,0.45)]',
-    activeBg: 'from-rose-500/15 via-pink-500/10 to-transparent',
-    activeBorder: 'border-rose-500/35',
-    activeGlow: 'shadow-[0_0_15px_rgba(244,63,94,0.25)]',
-  },
-  messages: {
-    icon: 'text-pink-500 dark:text-pink-400 drop-shadow-[0_0_8px_rgba(236,72,153,0.45)]',
-    activeBg: 'from-pink-500/15 via-purple-500/10 to-transparent',
-    activeBorder: 'border-pink-500/35',
-    activeGlow: 'shadow-[0_0_15px_rgba(236,72,153,0.25)]',
-  },
-  reviews: {
-    icon: 'text-amber-500 dark:text-yellow-400 drop-shadow-[0_0_8px_rgba(234,179,8,0.45)]',
-    activeBg: 'from-yellow-500/15 via-amber-500/10 to-transparent',
-    activeBorder: 'border-yellow-500/35',
-    activeGlow: 'shadow-[0_0_15px_rgba(234,179,8,0.25)]',
-  },
-  'time-tracking': {
-    icon: 'text-teal-500 dark:text-teal-400 drop-shadow-[0_0_8px_rgba(20,184,166,0.45)]',
-    activeBg: 'from-teal-500/15 via-cyan-500/10 to-transparent',
-    activeBorder: 'border-teal-500/35',
-    activeGlow: 'shadow-[0_0_15px_rgba(20,184,166,0.25)]',
-  },
-  calendar: {
-    icon: 'text-purple-500 dark:text-purple-400 drop-shadow-[0_0_8px_rgba(168,85,247,0.45)]',
-    activeBg: 'from-purple-500/15 via-indigo-500/10 to-transparent',
-    activeBorder: 'border-purple-500/35',
-    activeGlow: 'shadow-[0_0_15px_rgba(168,85,247,0.25)]',
-  },
-  documents: {
-    icon: 'text-emerald-500 dark:text-emerald-400 drop-shadow-[0_0_8px_rgba(16,185,129,0.45)]',
-    activeBg: 'from-emerald-500/15 via-green-500/10 to-transparent',
-    activeBorder: 'border-emerald-500/35',
-    activeGlow: 'shadow-[0_0_15px_rgba(16,185,129,0.25)]',
-  },
-  reports: {
-    icon: 'text-fuchsia-500 dark:text-fuchsia-400 drop-shadow-[0_0_8px_rgba(217,70,239,0.45)]',
-    activeBg: 'from-fuchsia-500/15 via-rose-500/10 to-transparent',
-    activeBorder: 'border-fuchsia-500/35',
-    activeGlow: 'shadow-[0_0_15px_rgba(217,70,239,0.25)]',
-  },
-  'workspace-activity': {
-    icon: 'text-cyan-500 dark:text-cyan-400 drop-shadow-[0_0_8px_rgba(6,182,212,0.45)]',
-    activeBg: 'from-cyan-500/15 via-blue-500/10 to-transparent',
-    activeBorder: 'border-cyan-500/35',
-    activeGlow: 'shadow-[0_0_15px_rgba(6,182,212,0.25)]',
-  },
-  settings: {
-    icon: 'text-indigo-500 dark:text-indigo-400 drop-shadow-[0_0_8px_rgba(99,102,241,0.45)]',
-    activeBg: 'from-indigo-500/15 via-blue-500/10 to-transparent',
-    activeBorder: 'border-indigo-500/35',
-    activeGlow: 'shadow-[0_0_15px_rgba(99,102,241,0.25)]',
-  },
-  organization: {
-    icon: 'text-blue-500 dark:text-blue-400 drop-shadow-[0_0_8px_rgba(59,130,246,0.45)]',
-    activeBg: 'from-blue-500/15 via-cyan-500/10 to-transparent',
-    activeBorder: 'border-blue-500/35',
-    activeGlow: 'shadow-[0_0_15px_rgba(59,130,246,0.25)]',
-  },
-  roles: {
-    icon: 'text-amber-500 dark:text-amber-400 drop-shadow-[0_0_8px_rgba(245,158,11,0.45)]',
-    activeBg: 'from-amber-500/15 via-orange-500/10 to-transparent',
-    activeBorder: 'border-amber-500/35',
-    activeGlow: 'shadow-[0_0_15px_rgba(245,158,11,0.25)]',
-  },
-  performance: {
-    icon: 'text-emerald-500 dark:text-emerald-400 drop-shadow-[0_0_8px_rgba(16,185,129,0.45)]',
-    activeBg: 'from-emerald-500/15 via-teal-500/10 to-transparent',
-    activeBorder: 'border-emerald-500/35',
-    activeGlow: 'shadow-[0_0_15px_rgba(16,185,129,0.25)]',
-  },
-};
-
 const VIEW_TO_PATH: Record<string, string> = {
   dashboard: '/dashboard',
   'step-verification': '/step-verification',
@@ -214,6 +91,10 @@ export default function Sidebar() {
     const checkScreen = () => {
       const mobileOrTablet = window.innerWidth < 1024;
       setIsMobileOrTablet(mobileOrTablet);
+      // Never auto-open the slide-over drawer over mobile/tablet viewports when transitioning from desktop
+      if (mobileOrTablet && useUIStore.getState().sidebarExpanded) {
+        useUIStore.setState({ sidebarExpanded: false });
+      }
     };
     checkScreen();
     window.addEventListener('resize', checkScreen);
@@ -231,6 +112,7 @@ export default function Sidebar() {
     // Projects & Tasks section
     { name: 'Projects', view: 'projects', icon: FolderGit2, section: 'Projects & Tasks' },
     { name: 'Tasks', view: 'tasks', icon: CheckSquare },
+    { name: 'Kanban Boards', view: 'boards', icon: LayoutDashboard },
 
     // Team section
     { name: 'Team Leaders', view: 'teams', icon: Users, section: 'Team' },
@@ -244,6 +126,7 @@ export default function Sidebar() {
 
     // Settings section
     { name: 'Roles & Permissions', view: 'roles', icon: KeyRound, section: 'Settings' },
+    { name: 'Audit Logs', view: 'audit-logs', icon: Award },
     { name: 'Security & Settings', view: 'settings', icon: Shield },
   ];
 
@@ -253,6 +136,7 @@ export default function Sidebar() {
     { name: 'Work Tracking', view: 'team-tracking', icon: Activity },
     { name: 'Projects', view: 'projects', icon: FolderGit2 },
     { name: 'Tasks', view: 'tasks', icon: CheckSquare },
+    { name: 'Kanban Boards', view: 'boards', icon: LayoutDashboard },
     { name: 'Teams', view: 'teams', icon: Users },
     { name: 'Employees', view: 'users', icon: Network },
     { name: 'Chat', view: 'messages', icon: MessageSquare },
@@ -269,6 +153,7 @@ export default function Sidebar() {
     { name: 'Dashboard', view: 'dashboard', icon: LayoutDashboard },
     { name: 'My Tasks', view: 'my-tasks', icon: CheckSquare },
     { name: 'My Projects', view: 'my-projects', icon: FolderGit2 },
+    { name: 'Kanban Boards', view: 'boards', icon: LayoutDashboard },
     { name: 'Employees', view: 'users', icon: Network },
     { name: 'Chat', view: 'messages', icon: MessageSquare },
     { name: 'My Performance', view: 'performance', icon: BarChart3 },
@@ -312,7 +197,7 @@ export default function Sidebar() {
             if (e.cancelable) e.preventDefault();
           }
         }}
-        className={`fixed top-0 bottom-0 left-0 flex flex-col justify-between pt-3.5 glass-panel rounded-none border-t-0 border-l-0 border-b-0 print:hidden overscroll-contain select-none h-[100dvh] max-h-[100dvh] overflow-hidden backdrop-blur-2xl bg-white/95 dark:bg-[#070913]/95 border-r border-slate-200/80 dark:border-white/[0.08] shadow-2xl ${
+        className={`fixed top-0 bottom-0 left-0 flex flex-col justify-between pt-3.5 glass-panel rounded-none border-t-0 border-l-0 border-b-0 print:hidden overscroll-contain select-none h-[100dvh] max-h-[100dvh] overflow-hidden bg-[var(--bg-sidebar)] border-r border-[var(--border-color)] shadow-[var(--shadow-elevated)] lg:shadow-none ${
           isMobileOrTablet ? 'z-50' : 'z-30'
         }`}
       >
@@ -321,18 +206,18 @@ export default function Sidebar() {
           {isExpandedOrDrawer ? (
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3 overflow-hidden">
-                <div className="flex-shrink-0 flex items-center justify-center w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-600/20 to-indigo-600/20 border border-indigo-500/30 p-1 shadow-[0_0_12px_rgba(99,102,241,0.25)]">
-                  <img src="/logo.png" alt="Logo" className="w-7 h-7 object-contain drop-shadow-sm hover:scale-105 transition-transform" />
+                <div className="flex-shrink-0 flex items-center justify-center w-9 h-9 rounded-xl bg-[var(--bg-active-nav)] border border-[var(--border-color)] p-1">
+                  <img src="/logo.png" alt="Logo" className="w-7 h-7 object-contain hover:scale-105 transition-transform" />
                 </div>
                 <motion.div
                   initial={{ opacity: 0, x: -4 }}
                   animate={{ opacity: 1, x: 0 }}
                   className="flex flex-col leading-tight select-none"
                 >
-                  <span className="font-bold text-[15px] tracking-tight text-slate-900 dark:text-zinc-100">
+                  <span className="font-bold text-[15px] tracking-tight text-[var(--text-primary)]">
                     Project System
                   </span>
-                  <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 uppercase tracking-wider font-semibold">
+                  <span className="text-[10px] font-mono text-[var(--text-muted)] uppercase tracking-wider font-semibold">
                     Workspace
                   </span>
                 </motion.div>
@@ -342,7 +227,7 @@ export default function Sidebar() {
                 <button
                   onClick={toggleSidebar}
                   title="Close Menu"
-                  className="w-8 h-8 flex items-center justify-center rounded-xl border border-slate-200 dark:border-white/10 text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 transition-colors cursor-pointer shadow-xs"
+                  className="w-8 h-8 flex items-center justify-center rounded-xl border border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -350,7 +235,7 @@ export default function Sidebar() {
                 <button
                   onClick={toggleSidebar}
                   title="Collapse Sidebar"
-                  className="w-7 h-7 flex items-center justify-center rounded-lg border border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 transition-colors cursor-pointer"
+                  className="w-7 h-7 flex items-center justify-center rounded-lg border border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
@@ -361,9 +246,9 @@ export default function Sidebar() {
               <button
                 onClick={toggleSidebar}
                 title="Expand Sidebar"
-                className="w-10 h-10 flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                className="w-10 h-10 flex items-center justify-center rounded-xl hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
               >
-                <img src="/logo.png" alt="Logo" className="w-8 h-8 object-contain drop-shadow-sm hover:scale-105 transition-transform" />
+                <img src="/logo.png" alt="Logo" className="w-8 h-8 object-contain hover:scale-105 transition-transform" />
               </button>
             </div>
           )}
@@ -391,17 +276,10 @@ export default function Sidebar() {
                  location.pathname === '/')
               : (location.pathname === targetPath || location.pathname.startsWith(targetPath + '/'));
 
-            const glowConfig = ITEM_GLOW_COLORS[item.view] || {
-              icon: 'text-indigo-400 dark:text-indigo-400 drop-shadow-[0_0_6px_rgba(99,102,241,0.4)]',
-              activeBg: 'from-indigo-500/15 via-blue-500/10 to-transparent',
-              activeBorder: 'border-indigo-500/35',
-              activeGlow: 'shadow-[0_0_15px_rgba(99,102,241,0.25)]',
-            };
-
             return (
               <React.Fragment key={`${item.name}-${item.view}`}>
                 {isExpandedOrDrawer && item.section && (
-                  <div className="pt-3 pb-1 px-3 text-[10px] font-mono uppercase tracking-wider font-bold text-slate-400 dark:text-zinc-500 select-none">
+                  <div className="pt-3 pb-1 px-3 text-[10px] font-mono uppercase tracking-wider font-bold text-[var(--text-muted)] select-none">
                     {item.section}
                   </div>
                 )}
@@ -414,19 +292,19 @@ export default function Sidebar() {
                   }}
                   className={`w-full flex items-center ${
                     isExpandedOrDrawer ? 'gap-3 px-3 py-2 justify-start' : 'justify-center py-2'
-                  } rounded-xl text-[13.5px] font-semibold border transition-all duration-200 ease-out cursor-pointer group relative overflow-hidden ${
+                  } rounded-xl text-[13.5px] font-semibold border transition-colors duration-150 cursor-pointer group relative overflow-hidden ${
                     isActive
-                      ? `bg-gradient-to-r ${glowConfig.activeBg} bg-slate-100 dark:bg-white/[0.08] text-slate-900 dark:text-white ${glowConfig.activeBorder} ${glowConfig.activeGlow}`
-                      : 'border-transparent text-slate-600 dark:text-zinc-300 hover:bg-slate-100/70 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-white'
+                      ? 'bg-[var(--bg-active-nav)] text-[var(--accent-primary)] border-[var(--border-glass-highlight)]'
+                      : 'border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  {/* Subtle active left illuminated pill indicator */}
+                  {/* Clean active left pill indicator */}
                   {isActive && (
-                    <span className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-gradient-to-b from-cyan-400 via-indigo-500 to-purple-500 shadow-[0_0_8px_rgba(99,102,241,0.8)]" />
+                    <span className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-[var(--accent-primary)]" />
                   )}
 
-                  <div className="relative flex-shrink-0 flex items-center justify-center transition-transform duration-200 group-hover:scale-110">
-                    <Icon className={`w-4.5 h-4.5 transition-all duration-200 ${glowConfig.icon}`} />
+                  <div className="relative flex-shrink-0 flex items-center justify-center transition-transform duration-150 group-hover:scale-105">
+                    <Icon className={`w-4.5 h-4.5 transition-colors duration-150 ${isActive ? 'text-[var(--accent-primary)]' : 'text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]'}`} />
                     {!isExpandedOrDrawer && item.view === 'messages' && (
                       <div className="absolute -top-1.5 -right-2 pointer-events-none">
                         <ChatNotificationBadge count={totalChatUnreads} hasUnread={totalChatUnreads > 0} max={9} size="xs" />
@@ -436,7 +314,7 @@ export default function Sidebar() {
 
                   {isExpandedOrDrawer && (
                     <div className="flex-1 min-w-0 flex items-center justify-between gap-1.5 overflow-hidden">
-                      <span className="truncate tracking-tight font-medium">
+                      <span className={`truncate tracking-tight ${isActive ? 'font-semibold' : 'font-medium'}`}>
                         {item.name}
                       </span>
                       {item.view === 'messages' && (
@@ -446,10 +324,10 @@ export default function Sidebar() {
                   )}
 
                   {!isExpandedOrDrawer && !isMobileOrTablet && (
-                    <div className="absolute left-16 px-3 py-1.5 bg-zinc-900 text-zinc-100 text-xs font-medium rounded-md shadow-lg border border-zinc-800 opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity duration-150 whitespace-nowrap z-50 flex items-center gap-2">
+                    <div className="absolute left-16 px-3 py-1.5 bg-[var(--bg-elevated)] text-[var(--text-primary)] text-xs font-medium rounded-md shadow-[var(--shadow-elevated)] border border-[var(--border-color)] opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity duration-150 whitespace-nowrap z-50 flex items-center gap-2">
                       <span>{item.name}</span>
                       {item.view === 'messages' && totalChatUnreads > 0 && (
-                        <span className="px-1.5 py-0.2 bg-blue-600 text-white rounded-full text-[9px] font-black">
+                        <span className="px-1.5 py-0.2 bg-[var(--accent-primary)] text-white rounded-full text-[9px] font-black">
                           {totalChatUnreads > 9 ? '9+' : totalChatUnreads}
                         </span>
                       )}
@@ -462,20 +340,20 @@ export default function Sidebar() {
         </nav>
 
         {/* Footer: User Profile - Non-clickable info badge */}
-        <div className="shrink-0 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-slate-200/50 dark:border-white/5 bg-slate-50/50 dark:bg-black/20">
+        <div className="shrink-0 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-[var(--border-color)] bg-[var(--bg-sidebar)]">
           {user && (
             isExpandedOrDrawer ? (
               <div
-                className="w-full p-2 rounded-xl flex items-center gap-3 overflow-hidden border border-transparent bg-slate-50 dark:bg-white/5 select-none cursor-default"
+                className="w-full p-2 rounded-xl flex items-center gap-3 overflow-hidden border border-[var(--border-color)] bg-[var(--bg-secondary)] select-none cursor-default"
               >
                 <img
                   src={resolveAvatar(user.profilePhoto, user.name, user.gender)}
                   alt="avatar"
-                  className="w-9 h-9 rounded-lg object-cover flex-shrink-0 ring-1 ring-slate-200 dark:ring-white/10"
+                  className="w-9 h-9 rounded-lg object-cover flex-shrink-0 ring-1 ring-[var(--border-color)]"
                 />
                 <div className="truncate flex-1">
-                  <p className="text-[13.5px] font-bold truncate text-slate-900 dark:text-zinc-100">{user.name}</p>
-                  <p className="text-[10.5px] uppercase tracking-wider font-mono truncate font-semibold text-slate-500 dark:text-zinc-400">{formatRoleName(user.role)}</p>
+                  <p className="text-[13.5px] font-bold truncate text-[var(--text-primary)]">{user.name}</p>
+                  <p className="text-[10.5px] uppercase tracking-wider font-mono truncate font-semibold text-[var(--text-muted)]">{formatRoleName(user.role)}</p>
                 </div>
               </div>
             ) : (
@@ -486,9 +364,9 @@ export default function Sidebar() {
                 <img
                   src={resolveAvatar(user.profilePhoto, user.name, user.gender)}
                   alt="avatar"
-                  className="w-9 h-9 rounded-lg object-cover ring-1 ring-white/10"
+                  className="w-9 h-9 rounded-lg object-cover ring-1 ring-[var(--border-color)]"
                 />
-                <div className="absolute left-16 px-3 py-1.5 bg-zinc-900 text-zinc-100 text-xs rounded-md shadow-lg border border-zinc-800 opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity duration-150 whitespace-nowrap z-50">
+                <div className="absolute left-16 px-3 py-1.5 bg-[var(--bg-elevated)] text-[var(--text-primary)] text-xs rounded-md shadow-[var(--shadow-elevated)] border border-[var(--border-color)] opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity duration-150 whitespace-nowrap z-50">
                   {user.name} ({formatRoleName(user.role, 'title')})
                 </div>
               </div>

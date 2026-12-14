@@ -333,7 +333,7 @@ startxref
               <div
                 key={idx}
                 className={`w-3.5 h-3.5 rounded-sm transition-all hover:scale-110 cursor-pointer ${
-                  val === 0 ? 'bg-slate-200 dark:bg-slate-800' :
+                  val === 0 ? 'bg-slate-200 dark:bg-[#202024]' :
                   val === 1 ? 'bg-emerald-900/40 text-emerald-300' :
                   val === 2 ? 'bg-emerald-700/60 text-emerald-200' :
                   val === 3 ? 'bg-emerald-500/70 text-emerald-100' :
@@ -348,7 +348,7 @@ startxref
         {/* Heatmap Legend */}
         <div className="flex justify-end gap-2 text-[9px] font-black text-slate-400 pt-2 items-center">
           <span>Less</span>
-          <span className="w-3 h-3 rounded-sm bg-slate-200 dark:bg-slate-800"></span>
+          <span className="w-3 h-3 rounded-sm bg-slate-200 dark:bg-[#202024]"></span>
           <span className="w-3 h-3 rounded-sm bg-emerald-900/40"></span>
           <span className="w-3 h-3 rounded-sm bg-emerald-700/60"></span>
           <span className="w-3 h-3 rounded-sm bg-emerald-500/70"></span>

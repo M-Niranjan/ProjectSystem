@@ -33,6 +33,7 @@ import { useUIStore } from '../store/useUIStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { resolveAvatar } from '../services/avatar';
 import { useScrollLock } from '../hooks/useScrollLock';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import LuxurySelect from '../components/common/LuxurySelect';
 
 interface Task {
@@ -84,6 +85,10 @@ export default function Timeline() {
 
   // Lock background scroll when Timeline modals are open
   useScrollLock(!!selectedTask || isLogTimeModalOpen);
+  useEscapeKey(!!selectedTask || isLogTimeModalOpen, () => {
+    if (isLogTimeModalOpen) setIsLogTimeModalOpen(false);
+    else if (selectedTask) setSelectedTask(null);
+  });
   const [logTimeHours, setLogTimeHours] = useState('1.5');
   const [logTimeCategory, setLogTimeCategory] = useState('Development');
   const [logTimeNotes, setLogTimeNotes] = useState('');
@@ -516,7 +521,7 @@ export default function Timeline() {
                 setLogTimeTaskId(tasks[0]?.id || null);
                 setIsLogTimeModalOpen(true);
               }}
-              className="px-3.5 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-extrabold text-xs rounded-xl shadow-md shadow-blue-500/20 transition-all cursor-pointer flex items-center gap-1.5 shrink-0"
+              className="px-3.5 py-2 bg-[var(--accent-primary)] hover:opacity-90 text-white font-semibold text-xs rounded-lg shadow-sm transition-all cursor-pointer flex items-center gap-1.5 shrink-0"
             >
               <Plus className="w-4 h-4" />
               <span>Log Hours</span>
@@ -563,12 +568,12 @@ export default function Timeline() {
       </div>
 
       {/* LIVE STOPWATCH / ACTIVE WORK TRACKER BAR */}
-      <div className="glass-panel p-3.5 sm:p-4 border border-blue-500/20 dark:border-blue-500/20 rounded-2xl shadow-lg bg-gradient-to-r from-blue-500/5 via-indigo-500/5 to-purple-500/5 flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="glass-panel p-3.5 sm:p-4 border border-[var(--border-subtle)] rounded-xl shadow-sm bg-[var(--bg-card)] flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className={`w-3.5 h-3.5 rounded-full shrink-0 ${timerState === 'RUNNING' ? 'bg-emerald-500 animate-ping' : timerState === 'PAUSED' ? 'bg-amber-500' : 'bg-slate-400'}`} />
+          <div className={`w-3 h-3 rounded-full shrink-0 ${timerState === 'RUNNING' ? 'bg-[var(--status-success)] animate-ping' : timerState === 'PAUSED' ? 'bg-[var(--status-warning)]' : 'bg-[var(--text-muted)]'}`} />
           <div className="min-w-0">
-            <span className="text-[10px] font-black uppercase text-blue-500 tracking-wider">
-              {timerState === 'RUNNING' ? '🟢 Active Session Recording' : timerState === 'PAUSED' ? '🟡 Session Paused' : '⚪ Live Stopwatch Ready'}
+            <span className="text-[11px] font-semibold uppercase text-[var(--accent-primary)] tracking-wider">
+              {timerState === 'RUNNING' ? 'Active Session Recording' : timerState === 'PAUSED' ? 'Session Paused' : 'Live Stopwatch Ready'}
             </span>
             <div className="flex items-center gap-2 mt-1">
               <div className="w-52 xs:w-64 sm:w-72 max-w-[320px]">
@@ -699,7 +704,7 @@ export default function Timeline() {
       {activeTab === 'gantt' && (
         <div className="space-y-3">
           {/* Gantt Controls Toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5 bg-white/40 dark:bg-slate-900/40 border border-slate-200/50 dark:border-white/5 p-2.5 rounded-2xl">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 bg-white/40 dark:bg-[#18181B] border border-slate-200/50 dark:border-white/5 p-2.5 rounded-2xl">
             <div className="flex items-center gap-2">
               <button
                 onClick={() => setShowCriticalPath(!showCriticalPath)}
@@ -809,7 +814,7 @@ export default function Timeline() {
               className="flex-1 overflow-x-auto overflow-y-auto flex flex-col relative select-none scrollbar-thin"
             >
               {/* Day/Date Column Headers */}
-              <div className="h-12 border-b border-slate-200/40 dark:border-white/5 flex shrink-0 sticky top-0 z-20 bg-slate-100/90 dark:bg-slate-900/90 backdrop-blur-md">
+              <div className="h-12 border-b border-slate-200/40 dark:border-white/5 flex shrink-0 sticky top-0 z-20 bg-slate-100/90 dark:bg-[#18181B] backdrop-blur-md">
                 {timelineHeaders.map((date, idx) => {
                   const isToday = idx === todayIndex;
                   return (
@@ -1072,7 +1077,7 @@ export default function Timeline() {
               {timeLogs.map(log => (
                 <div
                   key={log.id}
-                  className="p-3 bg-white/40 dark:bg-slate-900/40 border border-slate-200/40 dark:border-white/5 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                  className="p-3 bg-white/40 dark:bg-[#18181B] border border-slate-200/40 dark:border-white/5 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
                 >
                   <div className="space-y-0.5 min-w-0 flex-1">
                     <div className="flex items-center gap-2">
@@ -1135,7 +1140,7 @@ export default function Timeline() {
               }
             ].map((m, idx) => (
               <div key={idx} className="relative space-y-1">
-                <span className={`absolute -left-[31px] top-0.5 w-4 h-4 rounded-full border-2 border-white dark:border-slate-900 ${
+                <span className={`absolute -left-[31px] top-0.5 w-4 h-4 rounded-full border-2 border-white dark:border-[#29292D] ${
                   m.status === 'COMPLETED' ? 'bg-emerald-500' : m.status === 'IN_PROGRESS' ? 'bg-purple-500 animate-ping' : 'bg-slate-400'
                 }`} />
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
@@ -1165,7 +1170,7 @@ export default function Timeline() {
             role="dialog"
             aria-modal="true"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg max-h-[88vh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 modal-dialog-contain overscroll-contain pointer-events-auto select-text touch-auto"
+            className="w-full max-w-lg max-h-[88vh] overflow-y-auto bg-white dark:bg-[#18181B] border border-slate-200 dark:border-white/10 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 modal-dialog-contain overscroll-contain pointer-events-auto select-text touch-auto"
           >
             <div className="flex items-start justify-between gap-3 border-b border-slate-200/50 dark:border-white/10 pb-3">
               <div className="space-y-1 min-w-0">
@@ -1187,32 +1192,33 @@ export default function Timeline() {
               <button
                 type="button"
                 onClick={() => setSelectedTask(null)}
-                className="p-1.5 text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-xl bg-slate-100 dark:bg-white/5 transition-colors cursor-pointer shrink-0"
+                aria-label="Close modal"
+                className="min-w-[44px] min-h-[44px] sm:min-w-8 sm:min-h-8 flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] rounded-xl bg-[var(--bg-secondary)] hover:bg-[var(--bg-hover)] border border-[var(--border-color)] transition-colors cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <p className="text-xs text-slate-600 dark:text-slate-300 font-semibold">
+            <p className="text-xs text-[var(--text-secondary)] font-semibold">
               {selectedTask.description || 'No description provided.'}
             </p>
 
             <div className="grid grid-cols-2 gap-3 text-xs">
-              <div className="p-3 bg-white/5 border border-slate-200/50 dark:border-white/5 rounded-2xl space-y-0.5">
-                <span className="text-[10px] font-bold text-slate-400 uppercase">Start Date</span>
-                <p className="font-black text-slate-800 dark:text-white">{selectedTask.startDate || 'N/A'}</p>
+              <div className="p-3 bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-2xl space-y-0.5">
+                <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Start Date</span>
+                <p className="font-black text-[var(--text-primary)]">{selectedTask.startDate || 'N/A'}</p>
               </div>
-              <div className="p-3 bg-white/5 border border-slate-200/50 dark:border-white/5 rounded-2xl space-y-0.5">
-                <span className="text-[10px] font-bold text-slate-400 uppercase">Deadline Due</span>
-                <p className="font-black text-slate-800 dark:text-white">{selectedTask.dueDate || 'N/A'}</p>
+              <div className="p-3 bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-2xl space-y-0.5">
+                <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Deadline Due</span>
+                <p className="font-black text-[var(--text-primary)]">{selectedTask.dueDate || 'N/A'}</p>
               </div>
-              <div className="p-3 bg-white/5 border border-slate-200/50 dark:border-white/5 rounded-2xl space-y-0.5">
-                <span className="text-[10px] font-bold text-slate-400 uppercase">Actual Hours</span>
-                <p className="font-black text-blue-500">{selectedTask.actualTime || 0} hrs logged</p>
+              <div className="p-3 bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-2xl space-y-0.5">
+                <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Actual Hours</span>
+                <p className="font-black text-[var(--accent-primary)]">{selectedTask.actualTime || 0} hrs logged</p>
               </div>
-              <div className="p-3 bg-white/5 border border-slate-200/50 dark:border-white/5 rounded-2xl space-y-0.5">
-                <span className="text-[10px] font-bold text-slate-400 uppercase">Assignee</span>
-                <p className="font-black text-slate-800 dark:text-white">{selectedTask.assignee || 'Unassigned'}</p>
+              <div className="p-3 bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-2xl space-y-0.5">
+                <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Assignee</span>
+                <p className="font-black text-[var(--text-primary)]">{selectedTask.assignee || 'Unassigned'}</p>
               </div>
             </div>
 
@@ -1258,17 +1264,18 @@ export default function Timeline() {
             role="dialog"
             aria-modal="true"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md max-h-[88vh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 modal-dialog-contain overscroll-contain pointer-events-auto select-text touch-auto"
+            className="w-full max-w-md max-h-[88vh] overflow-y-auto glass-modal rounded-3xl p-5 sm:p-6 space-y-4 modal-dialog-contain overscroll-contain pointer-events-auto select-text touch-auto"
           >
-            <div className="flex items-center justify-between border-b border-slate-200/50 dark:border-white/10 pb-3">
+            <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-3">
               <div className="flex items-center gap-2">
-                <Clock className="w-5 h-5 text-blue-500" />
-                <h3 className="text-base font-black text-slate-900 dark:text-white">Log Work Hours</h3>
+                <Clock className="w-5 h-5 text-[var(--accent-primary)]" />
+                <h3 className="text-base font-black text-[var(--text-primary)]">Log Work Hours</h3>
               </div>
               <button
                 type="button"
                 onClick={() => setIsLogTimeModalOpen(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-xl bg-slate-100 dark:bg-white/5 transition-colors cursor-pointer"
+                aria-label="Close modal"
+                className="min-w-[44px] min-h-[44px] sm:min-w-8 sm:min-h-8 flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] rounded-xl bg-[var(--bg-secondary)] hover:bg-[var(--bg-hover)] border border-[var(--border-color)] transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1299,7 +1306,7 @@ export default function Timeline() {
                     max="24"
                     value={logTimeHours}
                     onChange={(e) => setLogTimeHours(e.target.value)}
-                    className="w-full p-2.5 bg-white/5 border border-slate-200/70 dark:border-white/10 rounded-xl text-slate-800 dark:text-white font-black outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full p-2.5 bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl text-[var(--text-primary)] font-black outline-none focus:ring-2 focus:ring-[var(--accent-primary)]"
                   />
                 </div>
                 <div className="space-y-1">
@@ -1326,7 +1333,7 @@ export default function Timeline() {
                   placeholder="Briefly describe what you worked on..."
                   value={logTimeNotes}
                   onChange={(e) => setLogTimeNotes(e.target.value)}
-                  className="w-full p-2.5 bg-white/5 border border-slate-200/70 dark:border-white/10 rounded-xl text-slate-800 dark:text-white font-medium outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+                  className="w-full p-2.5 bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl text-[var(--text-primary)] font-medium outline-none focus:ring-2 focus:ring-[var(--accent-primary)] resize-none"
                 />
               </div>
 
@@ -1334,7 +1341,7 @@ export default function Timeline() {
                 <button
                   type="button"
                   onClick={() => setIsLogTimeModalOpen(false)}
-                  className="px-4 py-2 rounded-xl text-slate-400 hover:text-slate-900 dark:hover:text-white font-bold cursor-pointer"
+                  className="px-4 py-2 rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] font-bold cursor-pointer transition-colors"
                 >
                   Cancel
                 </button>

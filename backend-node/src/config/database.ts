@@ -1,7 +1,9 @@
 import { Sequelize } from 'sequelize';
 import path from 'path';
 
-const dbPath = path.resolve(__dirname, '../../database.sqlite');
+const dbPath = process.env.SQLITE_STORAGE_PATH
+  ? path.resolve(process.env.SQLITE_STORAGE_PATH)
+  : path.resolve(__dirname, '../../database.sqlite');
 
 export const sequelize = new Sequelize({
   dialect: 'sqlite',

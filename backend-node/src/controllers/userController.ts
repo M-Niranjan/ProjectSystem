@@ -5,18 +5,48 @@ import { AuthRequest } from '../middleware/auth';
 import { FirebaseAdminService, firebaseFirestore, FieldValue } from '../config/firebaseAdmin';
 
 export class UserController {
+  public static async getCurrentUserProfile(req: AuthRequest, res: Response) {
+    try {
+      if (!req.user) return res.status(401).json({ message: 'Unauthorized' });
+      const user = await User.findByPk(req.user.id, {
+        attributes: { exclude: ['password', 'otp', 'otpExpiresAt'] },
+      });
+      if (!user) return res.status(404).json({ message: 'User profile not found' });
+      const obj: any = user.toJSON();
+      if (typeof obj.preferences === 'string') {
+        try {
+          obj.preferences = JSON.parse(obj.preferences);
+        } catch {}
+      }
+      return res.json(obj);
+    } catch (err: any) {
+      console.error('Error in getCurrentUserProfile:', err);
+      return res.status(500).json({ error: err.message });
+    }
+  }
+
   public static async getUserProfile(req: AuthRequest, res: Response) {
     try {
-      const id = parseInt(req.params.id);
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        return res.status(400).json({ message: 'Invalid user ID' });
+      }
       const user = await User.findByPk(id, {
-        attributes: { exclude: ['password'] },
+        attributes: { exclude: ['password', 'otp', 'otpExpiresAt', 'resumeBase64'] },
       });
 
       if (!user) {
         return res.status(404).json({ message: `User not found: ${id}` });
       }
 
-      return res.json(user);
+      const obj: any = user.toJSON();
+      if (typeof obj.preferences === 'string') {
+        try {
+          obj.preferences = JSON.parse(obj.preferences);
+        } catch {}
+      }
+
+      return res.json(obj);
     } catch (err: any) {
       console.error('Error in getUserProfile:', err);
       return res.status(500).json({ error: err.message });
@@ -86,10 +116,10 @@ export class UserController {
 
       await user.save();
 
-      // Sync to Firestore user document if available
-      const resolvedUid = req.user.uid || String(user.id);
+      // Sync to Firestore user document if available (strip undefined keys to avoid Firestore runtime rejection)
+      const resolvedUid = req.firebaseUid || req.user.uid || String(user.id);
       try {
-        await FirebaseAdminService.setFirestoreUserDoc(resolvedUid, {
+        const rawFsPayload: Record<string, any> = {
           name: user.name,
           designation: user.designation,
           department: user.department,
@@ -97,8 +127,12 @@ export class UserController {
           bio: user.bio,
           skills: user.skills,
           profilePhoto: user.profilePhoto,
-          preferences: profileDetails.preferences !== undefined ? profileDetails.preferences : undefined,
-        });
+          preferences: profileDetails.preferences,
+        };
+        const fsPayload = Object.fromEntries(
+          Object.entries(rawFsPayload).filter(([, value]) => value !== undefined)
+        );
+        await FirebaseAdminService.setFirestoreUserDoc(resolvedUid, fsPayload);
       } catch (fe) {
         // Firestore sync is non-blocking
       }

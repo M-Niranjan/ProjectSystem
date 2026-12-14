@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { TaskController } from '../controllers/taskController';
+import { AttachmentController } from '../controllers/attachmentController';
 import { authenticateToken } from '../middleware/auth';
 import { resolveOrganization } from '../middleware/orgContext';
 import { uploadPdf } from '../middleware/upload';
@@ -9,13 +10,18 @@ const router = Router();
 router.use(authenticateToken);
 router.use(resolveOrganization);
 
+router.post('/ai/predict-priority', TaskController.predictPriority);
+router.post('/ai/estimate-duration', TaskController.estimateDuration);
+
 router.get('/', TaskController.getAllTasks);
 router.get('/project/:projectId', TaskController.getProjectTasks);
 router.get('/:id', TaskController.getTaskById);
 router.post('/', TaskController.createTask);
 router.put('/:id', TaskController.updateTask);
+router.put('/:id/status', TaskController.updateTask);
 router.delete('/:id', TaskController.deleteTask);
 
+router.get('/:id/attachments', AttachmentController.getTaskAttachments);
 router.get('/:id/comments', authenticateToken, TaskController.getComments);
 router.post('/:id/comments', authenticateToken, TaskController.addComment);
 

@@ -170,7 +170,7 @@ export default function EmployeeWorkProfilePage() {
                 alt="avatar"
                 className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover ring-2 sm:ring-4 ring-blue-500/20 shadow-md"
               />
-              <span className="absolute -bottom-1 -right-1 w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full border-2 border-white dark:border-slate-900 bg-emerald-500" title="Status: Online" />
+              <span className="absolute -bottom-1 -right-1 w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full border-2 border-white dark:border-[#29292D] bg-emerald-500" title="Status: Online" />
             </div>
 
             <div className="space-y-1.5 min-w-0 flex-1">
@@ -323,7 +323,7 @@ export default function EmployeeWorkProfilePage() {
               (profile?.tasksList || []).map((t: any) => (
                 <div
                   key={t.id}
-                  className="p-3.5 sm:p-4 bg-white/40 dark:bg-slate-900/40 border border-slate-200/50 dark:border-white/5 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-blue-500/30 transition-colors"
+                  className="p-3.5 sm:p-4 bg-white/40 dark:bg-[#18181B] border border-slate-200/50 dark:border-white/5 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-blue-500/30 transition-colors"
                 >
                   <div className="space-y-1 min-w-0 flex-1">
                     <h4 className="font-black text-slate-900 dark:text-white text-xs sm:text-sm break-words">{t.title}</h4>
@@ -386,7 +386,7 @@ export default function EmployeeWorkProfilePage() {
                 return (
                   <div
                     key={step.id}
-                    className="p-3.5 sm:p-4 bg-white/40 dark:bg-slate-900/40 border border-slate-200/50 dark:border-white/5 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-emerald-500/30 transition-colors"
+                    className="p-3.5 sm:p-4 bg-white/40 dark:bg-[#18181B] border border-slate-200/50 dark:border-white/5 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-emerald-500/30 transition-colors"
                   >
                     <div className="space-y-1 min-w-0 flex-1">
                       <p className="font-black text-xs sm:text-sm text-slate-900 dark:text-white break-words">
@@ -481,7 +481,7 @@ export default function EmployeeWorkProfilePage() {
             {(profile.recentActivity || []).length > 0 ? (
               (profile.recentActivity || []).map((act: any) => (
                 <div key={act.id} className="relative space-y-1 text-xs">
-                  <span className="absolute -left-[31px] top-0 w-3.5 h-3.5 rounded-full bg-purple-500 border-2 border-white dark:border-slate-900" />
+                  <span className="absolute -left-[31px] top-0 w-3.5 h-3.5 rounded-full bg-purple-500 border-2 border-white dark:border-[#29292D]" />
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
                     <div className="min-w-0 flex-1">
                       <p className="font-black text-slate-900 dark:text-white">{act.title || act.details || 'Activity event'}</p>

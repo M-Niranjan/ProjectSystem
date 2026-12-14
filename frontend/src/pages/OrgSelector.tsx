@@ -74,26 +74,26 @@ export default function OrgSelector() {
     if (r === 'ROLE_ADMIN') {
       return {
         label: 'Administrator',
-        bg: 'bg-rose-500/15 border-rose-500/30 text-rose-300',
+        bg: 'bg-rose-500/12 border-rose-500/30 text-rose-700 dark:text-rose-300',
         icon: Shield,
       };
     }
     if (r === 'ROLE_MANAGER') {
       return {
         label: 'Team Leader',
-        bg: 'bg-amber-500/15 border-amber-500/30 text-amber-300',
+        bg: 'bg-amber-500/12 border-amber-500/30 text-amber-700 dark:text-amber-300',
         icon: Briefcase,
       };
     }
     return {
       label: 'Employee',
-      bg: 'bg-blue-500/15 border-blue-500/30 text-blue-300',
+      bg: 'bg-blue-500/12 border-blue-500/30 text-blue-700 dark:text-blue-300',
       icon: Users,
     };
   };
 
   return (
-    <div className="min-h-screen relative flex flex-col justify-between overflow-x-hidden overflow-y-auto p-4 sm:p-6 md:p-10 bg-slate-50 dark:bg-[#07090e]">
+    <div className="min-h-screen relative flex flex-col justify-between overflow-x-hidden overflow-y-auto p-4 sm:p-6 md:p-10 bg-[var(--bg-main)]">
       {/* Background blueprint overlay */}
       <div className="blueprint-grid-overlay" aria-hidden="true" />
 
@@ -212,7 +212,7 @@ export default function OrgSelector() {
                   whileHover={{ y: -3, scale: 1.01 }}
                   whileTap={{ scale: 0.99 }}
                   onClick={() => !isLoading && handleSelectOrg(org)}
-                  className="group relative cursor-pointer glass-panel p-5 sm:p-6 rounded-2xl border border-slate-200 dark:border-white/10 hover:border-blue-500/40 hover:shadow-[0_8px_30px_rgba(59,130,246,0.15)] transition-all overflow-hidden flex flex-col justify-between bg-white/80 dark:bg-slate-900/60"
+                  className="group relative cursor-pointer glass-panel p-5 sm:p-6 rounded-2xl border border-slate-200 dark:border-white/10 hover:border-blue-500/40 hover:shadow-[0_8px_30px_rgba(59,130,246,0.15)] transition-all overflow-hidden flex flex-col justify-between bg-white/80 dark:bg-[#18181B]"
                 >
                   {/* Subtle hover gradient glow */}
                   <div className="absolute inset-0 bg-gradient-to-br from-blue-500/5 via-transparent to-indigo-500/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none" />
@@ -220,7 +220,7 @@ export default function OrgSelector() {
                   <div>
                     {/* Top Row: Icon + Role Badge */}
                     <div className="flex items-start justify-between gap-3 mb-4">
-                      <div className="w-12 h-12 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-white/10 flex items-center justify-center text-blue-600 dark:text-blue-400 group-hover:border-blue-500/30 transition-colors shadow-inner flex-shrink-0">
+                      <div className="w-12 h-12 rounded-xl bg-slate-100 dark:bg-[#202024] border border-slate-200 dark:border-white/10 flex items-center justify-center text-blue-600 dark:text-blue-400 group-hover:border-blue-500/30 transition-colors shadow-inner flex-shrink-0">
                         <Building2 className="w-6 h-6 stroke-[1.75]" />
                       </div>
 
@@ -269,7 +269,7 @@ export default function OrgSelector() {
           </motion.div>
         ) : (
           <div className="glass-panel p-8 sm:p-12 rounded-2xl border border-slate-200 dark:border-white/10 text-center max-w-md mx-auto">
-            <div className="w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-500 dark:text-slate-400 mx-auto mb-4">
+            <div className="w-12 h-12 rounded-full bg-slate-100 dark:bg-[#202024] border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-500 dark:text-slate-400 mx-auto mb-4">
               <Building2 className="w-6 h-6 stroke-[1.5]" />
             </div>
             <h3 className="text-base font-bold text-slate-900 dark:text-white">No Organizations Found</h3>
@@ -281,8 +281,9 @@ export default function OrgSelector() {
             <div className="flex items-center justify-center gap-3 mt-5">
               {searchTerm ? (
                 <button
+                  type="button"
                   onClick={() => setSearchTerm('')}
-                  className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-white transition-colors cursor-pointer"
+                  className="min-h-[40px] px-4 py-2 rounded-xl bg-[var(--bg-secondary)] hover:bg-[var(--bg-hover)] border border-[var(--border-color)] text-xs font-bold text-[var(--text-primary)] transition-colors cursor-pointer"
                 >
                   Clear Search
                 </button>

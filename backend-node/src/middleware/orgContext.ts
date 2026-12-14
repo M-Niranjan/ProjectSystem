@@ -24,29 +24,49 @@ export const resolveOrganization = async (req: OrgAuthRequest, res: Response, ne
     const uid = req.user.uid || String(req.user.id || '');
     const email = req.user.email || '';
 
-    // Fetch user memberships from Firestore
-    let memberships = await FirebaseAdminService.getUserOrgMemberships(uid, email);
+    // Fetch user memberships from Firestore (gracefully fallback if Firestore is offline)
+    let memberships: any[] = [];
+    try {
+      memberships = await FirebaseAdminService.getUserOrgMemberships(uid, email);
+    } catch (_fsErr) {
+      memberships = [];
+    }
 
     // If no memberships found, only auto-assign to default organization if user is a System Administrator
     if (!memberships || memberships.length === 0) {
       const isSystemAdmin = normalizeRole(req.user.role) === 'ROLE_ADMIN';
       if (isSystemAdmin) {
-        const defaultOrg = await FirebaseAdminService.ensureDefaultOrganization();
-        if (defaultOrg && defaultOrg.id) {
-          const member = await FirebaseAdminService.addOrgMemberDoc(defaultOrg.id, {
+        try {
+          const defaultOrg = await FirebaseAdminService.ensureDefaultOrganization();
+          if (defaultOrg && defaultOrg.id) {
+            const member = await FirebaseAdminService.addOrgMemberDoc(defaultOrg.id, {
+              userId: uid,
+              userEmail: email,
+              userName: req.user.name || email.split('@')[0],
+              role: 'admin',
+              roleCode: 'ROLE_ADMIN',
+              status: 'active',
+              department: (req.user as any).department || 'Executive',
+              designation: (req.user as any).designation || 'System Administrator',
+            });
+            memberships = [{
+              ...member,
+              organizationName: defaultOrg.name || 'Default Organization',
+              organizationCode: defaultOrg.code || 'default',
+            }];
+          }
+        } catch (_fallbackErr) {
+          memberships = [{
+            id: `org_default_${uid}`,
+            organizationId: 'org_default',
+            organizationName: 'Default Organization',
+            organizationCode: 'default',
             userId: uid,
             userEmail: email,
             userName: req.user.name || email.split('@')[0],
             role: 'admin',
             roleCode: 'ROLE_ADMIN',
             status: 'active',
-            department: (req.user as any).department || 'Executive',
-            designation: (req.user as any).designation || 'System Administrator',
-          });
-          memberships = [{
-            ...member,
-            organizationName: defaultOrg.name || 'Default Organization',
-            organizationCode: defaultOrg.code || 'default',
           }];
         }
       }
@@ -70,13 +90,16 @@ export const resolveOrganization = async (req: OrgAuthRequest, res: Response, ne
 
       // Platform admins have full access across organizations
       if (isPlatformAdmin) {
-        const orgDoc = await FirebaseAdminService.getOrganizationDoc(requestedOrgId);
-        if (orgDoc) {
+        let orgDoc = null;
+        try {
+          orgDoc = await FirebaseAdminService.getOrganizationDoc(requestedOrgId);
+        } catch (_orgErr) {}
+        if (orgDoc || requestedOrgId === 'org_default') {
           req.organizationId = requestedOrgId;
           req.orgRole = 'ROLE_ADMIN';
           req.orgMembership = {
             organizationId: requestedOrgId,
-            organizationName: orgDoc.name,
+            organizationName: orgDoc?.name || 'Default Organization',
             role: 'admin',
             roleCode: 'ROLE_ADMIN',
             status: 'active',

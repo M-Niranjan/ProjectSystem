@@ -203,7 +203,7 @@ export default function RegisterOrganization() {
       <div className="blueprint-grid-overlay" aria-hidden="true" />
 
       {/* Top Navbar / Brand Header - Sticky and Stationary */}
-      <div className="sticky top-0 left-0 right-0 w-full p-4 sm:p-6 flex items-center justify-between z-20 shrink-0 backdrop-blur-md bg-white/70 dark:bg-[#080a10]/70 border-b border-slate-200/50 dark:border-white/5">
+      <div className="sticky top-0 left-0 right-0 w-full p-4 sm:p-6 flex items-center justify-between z-20 shrink-0 backdrop-blur-md bg-white/70 dark:bg-[#111113] border-b border-slate-200/50 dark:border-white/5">
         <Link to="/login" className="flex items-center gap-2.5 group">
           <img
             src="/logo.png"
@@ -252,9 +252,9 @@ export default function RegisterOrganization() {
                   <div className="absolute inset-0 bg-blue-500/15 rounded-3xl blur-xl transform scale-110" />
                   
                   {/* 3D Glass Isometric Cube Container */}
-                  <div className="relative w-18 h-18 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-b from-[#111827] to-[#0b0f19] border border-blue-500/25 shadow-lg shadow-blue-500/10 flex items-center justify-center p-3">
+                  <div className="relative w-18 h-18 sm:w-20 sm:h-20 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-color)] shadow-[var(--shadow-card)] flex items-center justify-center p-3">
                     {/* 3D Holographic Isometric Cube SVG */}
-                    <svg viewBox="0 0 100 100" className="w-full h-full drop-shadow-[0_0_8px_rgba(59,130,246,0.6)]">
+                    <svg viewBox="0 0 100 100" className="w-full h-full drop-">
                       <defs>
                         <linearGradient id="cubeTop" x1="0%" y1="0%" x2="100%" y2="100%">
                           <stop offset="0%" stopColor="#60a5fa" stopOpacity="0.95" />
@@ -362,7 +362,7 @@ export default function RegisterOrganization() {
                         <div
                           className={`w-full flex items-center justify-between pl-3 pr-2.5 py-1.5 rounded-xl border transition-all ${
                             industryDropdownOpen
-                              ? 'border-blue-500 ring-2 ring-blue-500/30 bg-white dark:bg-[#121624]'
+                              ? 'border-blue-500 ring-2 ring-blue-500/30 bg-white dark:bg-[#202024]'
                               : 'border-blue-500/50 bg-blue-500/5 dark:bg-blue-500/10 focus-within:ring-2 focus-within:ring-blue-500/30'
                           }`}
                         >
@@ -401,8 +401,8 @@ export default function RegisterOrganization() {
                           onClick={() => setIndustryDropdownOpen(!industryDropdownOpen)}
                           className={`w-full flex items-center justify-between pl-3 pr-3 py-2 rounded-xl border transition-colors cursor-pointer text-left ${
                             industryDropdownOpen
-                              ? 'border-blue-500 ring-2 ring-blue-500/30 bg-white dark:bg-[#121624]'
-                              : 'border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#121624]/80'
+                              ? 'border-blue-500 ring-2 ring-blue-500/30 bg-white dark:bg-[#202024]'
+                              : 'border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#202024]'
                           }`}
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
@@ -440,7 +440,7 @@ export default function RegisterOrganization() {
                             animate={{ opacity: 1, y: 0, scale: 1 }}
                             exit={{ opacity: 0, y: -6, scale: 0.98 }}
                             transition={{ duration: 0.15, ease: 'easeOut' }}
-                            className="absolute top-full left-0 right-0 mt-1.5 z-50 p-1.5 rounded-2xl border border-slate-200 dark:border-white/15 bg-white/95 dark:bg-[#0c0f19]/95 backdrop-blur-2xl shadow-2xl max-h-64 overflow-y-auto space-y-1"
+                            className="absolute top-full left-0 right-0 mt-1.5 z-50 p-1.5 rounded-2xl border border-slate-200 dark:border-white/15 bg-white/95 dark:bg-[#18181B] backdrop-blur-2xl shadow-2xl max-h-64 overflow-y-auto space-y-1"
                             style={{
                               boxShadow: '0 20px 40px -10px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.08)'
                             }}
@@ -659,18 +659,18 @@ export default function RegisterOrganization() {
             /* Requirement 5: Success Celebration Screen */
             <motion.div
               key="success-screen"
-              initial={{ opacity: 0, scale: 0.95 }}
+              initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.3 }}
-              className="rounded-3xl obsidian-glass-card border border-emerald-500/30 p-8 sm:p-10 shadow-2xl text-center"
+              transition={{ duration: 0.22 }}
+              className="rounded-xl obsidian-glass-card border border-[var(--status-success)]/30 p-8 sm:p-10 text-center"
             >
-              {/* Celebration Icon */}
-              <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center mx-auto mb-4 shadow-lg shadow-emerald-500/30">
-                <CheckCircle2 className="w-9 h-9 text-white" />
+              {/* Status Icon */}
+              <div className="w-14 h-14 rounded-xl bg-[var(--status-success-bg)] border border-[var(--status-success)]/25 text-[var(--status-success)] flex items-center justify-center mx-auto mb-4">
+                <CheckCircle2 className="w-8 h-8" />
               </div>
 
-              <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-                Organization Created Successfully 🎉
+              <h1 className="text-2xl sm:text-3xl font-semibold text-[var(--text-primary)] tracking-tight">
+                Organization Created Successfully
               </h1>
 
               <p className="text-base font-bold text-blue-600 dark:text-blue-400 mt-2">
