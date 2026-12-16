@@ -622,14 +622,18 @@ const mockAdapter = async (config: any) => {
 export const getApiBaseUrl = (): string => {
   const customUrl = localStorage.getItem('custom_api_base_url');
   if (customUrl && customUrl.trim()) {
-    return customUrl.trim();
+    const trimmed = customUrl.trim().replace(/\/+$/, '');
+    const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(trimmed);
+    if (import.meta.env.DEV || isLocal || trimmed.startsWith('https://')) {
+      return trimmed;
+    }
   }
 
-  // If running in Capacitor on Android or iOS, localhost points to the device itself.
-  // Use the host computer's LAN IP or configured base URL.
+  // In Capacitor native builds, require configured HTTPS backend URL (no hardcoded LAN IP in production)
   if (Capacitor.isNativePlatform() || Capacitor.getPlatform() === 'android' || Capacitor.getPlatform() === 'ios') {
-    const envUrl = import.meta.env.VITE_API_BASE_URL || '';
-    return envUrl || 'http://192.168.29.230:8080';
+    const envUrl = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
+    if (envUrl) return envUrl;
+    return import.meta.env.DEV ? 'http://localhost:8080' : '';
   }
 
   // If running in browser on localhost or 127.0.0.1, use relative URL so Vite dev proxy forwards /api cleanly without CORS/network errors
@@ -637,7 +641,7 @@ export const getApiBaseUrl = (): string => {
     return '';
   }
 
-  return import.meta.env.VITE_API_BASE_URL || '';
+  return (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
 };
 
 const api = axios.create({
@@ -680,7 +684,9 @@ api.interceptors.response.use(
       return Promise.reject(error);
     }
 
-    // Graceful offline fallback ONLY when backend host is truly unreachable (never mask real 500s from a live server)
+    // Optional mock fallback strictly for explicit opt-in dev mode (never enabled in production builds)
+    const allowDevMockFallback =
+      import.meta.env.DEV && import.meta.env.VITE_ENABLE_MOCK_FALLBACK === 'true';
     const isNetworkOrServerDown =
       !error.response ||
       error.code === 'ECONNABORTED' ||
@@ -690,10 +696,9 @@ api.interceptors.response.use(
       error.response?.status === 502 ||
       error.response?.status === 503 ||
       error.response?.status === 504;
-
-    if (isNetworkOrServerDown && typeof mockAdapter === 'function') {
+    if (allowDevMockFallback && isNetworkOrServerDown && typeof mockAdapter === 'function') {
       try {
-        console.warn(`[API] Remote host unreachable (${error.message || 'offline'}). Serving locally for:`, url);
+        console.warn(`[API] Dev mock fallback active for:`, url);
         return await mockAdapter(error.config);
       } catch (mockErr) {
         return Promise.reject(mockErr);

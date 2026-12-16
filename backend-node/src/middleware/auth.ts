@@ -20,7 +20,9 @@ export interface AuthRequest extends Request {
   allMemberships?: any[];
 }
 
-const JWT_SECRET = process.env.JWT_SECRET || '404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970';
+import { getJwtSecret } from '../config/secrets';
+
+const JWT_SECRET = getJwtSecret();
 
 import jwt from 'jsonwebtoken';
 
@@ -44,7 +46,7 @@ export const verifyAuthToken = async (token: string): Promise<VerifiedTokenResul
         }
       } catch (_dbErr) {}
 
-      const rawRole = decodedJwt.role || databaseUser?.role;
+      const rawRole = databaseUser?.role || decodedJwt.role;
       const role = normalizeRole(rawRole) as Role;
       if (!role) return null;
 
@@ -130,7 +132,7 @@ export const authenticateToken = async (req: AuthRequest, res: Response, next: N
         console.warn('Database user lookup warning for JWT user:', dbErr);
       }
 
-      const rawRole = decodedJwt.role || databaseUser?.role;
+      const rawRole = databaseUser?.role || decodedJwt.role;
       const role = normalizeRole(rawRole) as Role;
       if (!role) {
         return res.status(403).json({
@@ -249,58 +251,12 @@ export const requireRole = (...allowedRoles: (Role | string)[]) => {
 export const optionalAuthenticateToken = async (req: AuthRequest, res: Response, next: NextFunction) => {
   const authHeader = req.headers['authorization'];
   const token = authHeader && authHeader.split(' ')[1];
+  if (!token) return next();
 
-  const assignFallback = async () => {
-    try {
-      const fallbackUser = await User.findOne();
-      req.user = {
-        id: fallbackUser ? fallbackUser.id : 1,
-        email: fallbackUser?.email || 'admin@pms.com',
-        role: (fallbackUser?.role as Role) || 'ROLE_ADMIN',
-        name: fallbackUser?.name || 'Workspace Member',
-        uid: String(fallbackUser?.id || '1')
-      };
-    } catch (_e) {
-      req.user = {
-        id: 1,
-        email: 'admin@pms.com',
-        role: 'ROLE_ADMIN' as Role,
-        name: 'Workspace Member',
-        uid: '1'
-      };
-    }
-  };
-
-  if (!token) {
-    await assignFallback();
-    return next();
+  const verified = await verifyAuthToken(token);
+  if (verified) {
+    req.user = verified.user;
+    req.firebaseUid = verified.firebaseUid;
   }
-
-  try {
-    const decodedJwt = jwt.verify(token, JWT_SECRET) as any;
-    if (decodedJwt && (decodedJwt.id || decodedJwt.email)) {
-      let databaseUser = null;
-      try {
-        if (decodedJwt.id && typeof decodedJwt.id === 'number') {
-          databaseUser = await User.findByPk(decodedJwt.id);
-        } else if (decodedJwt.email) {
-          databaseUser = await User.findOne({ where: { email: decodedJwt.email.toLowerCase() } });
-        }
-      } catch (_dbErr) {}
-
-      const rawRole = decodedJwt.role || databaseUser?.role || 'ROLE_EMPLOYEE';
-      const role = normalizeRole(rawRole) as Role;
-      req.user = {
-        id: databaseUser ? databaseUser.id : (typeof decodedJwt.id === 'number' ? decodedJwt.id : 1),
-        email: decodedJwt.email || databaseUser?.email || '',
-        role: role || 'ROLE_EMPLOYEE',
-        name: databaseUser?.name || decodedJwt.name || 'User',
-        uid: String(decodedJwt.id || '1'),
-      };
-      return next();
-    }
-  } catch (_jwtErr) {}
-
-  await assignFallback();
   return next();
 };

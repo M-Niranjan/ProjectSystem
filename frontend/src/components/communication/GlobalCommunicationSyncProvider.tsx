@@ -1,10 +1,13 @@
 import React, { useEffect, useRef } from 'react';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useCommunicationStore } from '../../store/useCommunicationStore';
+import { useUIStore } from '../../store/useUIStore';
+import { formatRoleName } from '../../services/authRoles';
 import { firebaseDb, firebaseAuth } from '../../services/firebase';
 import { playIncomingChatChime } from '../../utils/chatSound';
 import api from '../../services/api';
 import {
+  acknowledgeMessageDelivered,
   connectSocket,
   disconnectSocket,
   getOutboxQueue,
@@ -140,6 +143,14 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
             if (Array.isArray(conv.archivedBy) && conv.archivedBy.some((id: string) => myIds.includes(String(id)))) {
               archivedKeys.push(convId);
             }
+            if (
+              conv.lastMessageId &&
+              conv.lastMessageStatus === 'sent' &&
+              conv.lastSenderId &&
+              !myIds.includes(String(conv.lastSenderId))
+            ) {
+              acknowledgeMessageDelivered(String(conv.lastMessageId));
+            }
           });
 
           useCommunicationStore.getState().setUnreadCounts(unreadUpdates);
@@ -189,7 +200,7 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
       if (viewingNow) {
         markConversationReadRealtime(convId);
       } else {
-        socket.emit('message:delivered', { messageId: msg.id || msg.messageId });
+        acknowledgeMessageDelivered(msg.id || msg.messageId);
         const muted = useCommunicationStore.getState().mutedConversations.has(convId);
         if (!muted) {
           playIncomingChatChime();
@@ -232,12 +243,34 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
       );
     };
 
+    const onRoleUpdated = async (payload: any) => {
+      if (!payload) return;
+      const targetIds = [
+        String(payload.userId || ''),
+        String(payload.sqlUserId || ''),
+        String(payload.email || '').toLowerCase(),
+      ].filter(Boolean);
+      const isForMe = targetIds.some((id) => myIds.includes(id));
+      if (!isForMe) return;
+
+      const updatedRole = await useAuthStore.getState().refreshSessionRole();
+      const label = formatRoleName(updatedRole || payload.roleCode || payload.role, 'title');
+      useUIStore.getState().showToast(`Your workspace role has been updated to ${label}.`, 'info', 4500);
+      window.dispatchEvent(new CustomEvent('pms-role-updated', { detail: { ...payload, roleCode: updatedRole || payload.roleCode } }));
+    };
+
+    const onTeamMemberUpdated = (payload: any) => {
+      window.dispatchEvent(new CustomEvent('pms-team-member-updated', { detail: payload }));
+    };
+
     socket.on('connect', onConnect);
     socket.on('disconnect', onDisconnect);
     socket.on('presence:update', onPresenceUpdate);
     socket.on('message:new', onMessageNew);
     socket.on('conversation:update', onConversationUpdate);
     socket.on('activity:update', onActivityUpdate);
+    socket.on('role:updated', onRoleUpdated);
+    socket.on('team:member_updated', onTeamMemberUpdated);
 
     if (socket.connected) {
       onConnect();
@@ -285,6 +318,8 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
       socket.off('message:new', onMessageNew);
       socket.off('conversation:update', onConversationUpdate);
       socket.off('activity:update', onActivityUpdate);
+      socket.off('role:updated', onRoleUpdated);
+      socket.off('team:member_updated', onTeamMemberUpdated);
     };
   }, [token, orgId, myIdsKey]);
 

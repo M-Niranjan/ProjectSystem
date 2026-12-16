@@ -1,10 +1,11 @@
 import { Response } from 'express';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
-import { User, Role } from '../models';
+import { User, Role, ActivityLog } from '../models';
 import { AuthRequest, normalizeRole } from '../middleware/auth';
 import { FirebaseAdminService, FieldValue, firebaseFirestore, firebaseAdminAuth } from '../config/firebaseAdmin';
 import { EmailService } from '../services/emailService';
+import { emitToUser, getSocketServer } from '../services/socketService';
 
 export class TeamController {
   // Admin -> Provision Team Leader
@@ -124,7 +125,7 @@ export class TeamController {
       }
 
       // Step 5: Dispatch Invitation Email with TaskFlow branding and workspace code
-      const frontendBase = process.env.FRONTEND_URL || 'http://localhost:5173';
+      const frontendBase = process.env.FRONTEND_URL || 'http://localhost:5174';
       const inviteLink = `${frontendBase}/accept-invitation?token=${invitationToken}`;
       try {
         await EmailService.sendInvitationEmail(cleanEmail, orgName, orgCode, inviteLink);
@@ -134,8 +135,8 @@ export class TeamController {
 
       const resetLink = await FirebaseAdminService.generatePasswordResetLink(cleanEmail);
 
-      // Local DB sync for fallback compatibility
-      const rawPass = password || Math.random().toString(36);
+      // Local DB sync (authoritative for OTP & local fallback login)
+      const rawPass = password || crypto.randomBytes(24).toString('hex');
       const hashedPassword = await bcrypt.hash(rawPass, 10);
       let localUser: any = null;
       try {
@@ -339,7 +340,7 @@ export class TeamController {
       }
 
       // Step 5: Dispatch Invitation Email with TaskFlow branding and workspace code
-      const frontendBase = process.env.FRONTEND_URL || 'http://localhost:5173';
+      const frontendBase = process.env.FRONTEND_URL || 'http://localhost:5174';
       const inviteLink = `${frontendBase}/accept-invitation?token=${invitationToken}`;
       try {
         await EmailService.sendInvitationEmail(cleanEmail, orgName, orgCode, inviteLink);
@@ -349,8 +350,8 @@ export class TeamController {
 
       const resetLink = await FirebaseAdminService.generatePasswordResetLink(cleanEmail);
 
-      // Local DB sync for fallback compatibility
-      const rawPass = password || Math.random().toString(36);
+      // Local DB sync (authoritative for OTP & local fallback login)
+      const rawPass = password || crypto.randomBytes(24).toString('hex');
       const hashedPassword = await bcrypt.hash(rawPass, 10);
       let localUser: any = null;
       try {
@@ -506,48 +507,263 @@ export class TeamController {
   }
 
   public static async updateMemberRole(req: AuthRequest, res: Response) {
-    try {
-      if (!req.user || !req.firebaseUid) return res.status(401).send('Unauthorized');
+    const callerOrgId = req.organizationId || 'org_default';
+    const targetId = String(req.params.id || '').trim();
+    const roleParam = req.query.role || req.body?.role;
 
-      const requesterRoleNorm = normalizeRole(req.user.role);
-      if (requesterRoleNorm !== 'ROLE_ADMIN') {
-        return res.status(403).send('Forbidden: Only Administrators can modify roles.');
-      }
-
-      const targetId = req.params.id;
-      const roleParam = req.query.role || req.body.role;
-
-      if (targetId === req.user.id.toString() || targetId === req.firebaseUid) {
-        return res.status(400).send('Cannot modify own role');
-      }
-
-      const roleCode = normalizeRole(String(roleParam));
-      const canonicalRole = roleCode === 'ROLE_ADMIN' ? 'admin' : roleCode === 'ROLE_MANAGER' ? 'teamLeader' : 'employee';
-
-      await FirebaseAdminService.setFirestoreUserDoc(targetId, {
-        role: canonicalRole,
-        roleCode: roleCode,
-      });
-
+    const recordRoleAudit = async (status: 'SUCCESS' | 'FAILED', previousRole: string, nextRole: string, reason?: string) => {
       try {
-        const user = await User.findByPk(parseInt(targetId));
-        if (user) {
-          user.role = roleCode as Role;
-          await user.save();
-        }
-      } catch (e) {}
+        await ActivityLog.create({
+          action: 'ROLE_CHANGE',
+          details: JSON.stringify({
+            adminId: req.user?.id,
+            targetId,
+            previousRole,
+            newRole: nextRole,
+            organizationId: callerOrgId,
+            status,
+            ...(reason ? { reason } : {}),
+            timestamp: new Date().toISOString(),
+          }),
+          userId: req.user?.id || 0,
+        });
+      } catch {}
+      try {
+        await FirebaseAdminService.createFirestoreAuditLog({
+          user: req.user?.name || 'Administrator',
+          action: 'ROLE_CHANGE',
+          activity: `Role change ${status}: ${targetId} (${previousRole} -> ${nextRole})${reason ? ` [${reason}]` : ''}`,
+          status,
+          organizationId: callerOrgId,
+          userId: req.user?.id,
+        });
+      } catch {}
+    };
 
-      return res.json({ message: 'Role updated successfully', role: canonicalRole, roleCode });
+    try {
+      if (!req.user) return res.status(401).json({ message: 'Unauthorized: Authentication required.' });
+
+      const requesterRoleNorm = normalizeRole(req.orgRole || req.user.role);
+      if (requesterRoleNorm !== 'ROLE_ADMIN') {
+        await recordRoleAudit('FAILED', 'UNKNOWN', String(roleParam || ''), 'FORBIDDEN_NON_ADMIN');
+        return res.status(403).json({ message: 'Forbidden: Only Administrators can modify roles.' });
+      }
+
+      if (!targetId) {
+        return res.status(400).json({ message: 'Target user ID is required.' });
+      }
+
+      if (targetId === String(req.user.id) || (req.firebaseUid && targetId === req.firebaseUid)) {
+        await recordRoleAudit('FAILED', requesterRoleNorm, String(roleParam || ''), 'SELF_ROLE_MODIFICATION_BLOCKED');
+        return res.status(400).json({ message: 'Administrators cannot modify their own role.' });
+      }
+
+      // Strictly validate target role against supported roles (never fall back silently on invalid values)
+      const rawRoleStr = String(roleParam || '').trim();
+      const rawRoleLower = rawRoleStr.toLowerCase();
+      const VALID_ROLE_INPUTS = new Set([
+        'role_employee',
+        'employee',
+        'role_manager',
+        'manager',
+        'teamleader',
+        'team_leader',
+        'role_team_lead',
+        'role_admin',
+        'admin',
+      ]);
+      if (!rawRoleStr || !VALID_ROLE_INPUTS.has(rawRoleLower)) {
+        return res.status(400).json({ message: `Unsupported role value: "${rawRoleStr}".` });
+      }
+
+      const roleCode = normalizeRole(rawRoleStr) as Role;
+      if (!roleCode || ![Role.ROLE_EMPLOYEE, Role.ROLE_MANAGER, Role.ROLE_ADMIN].includes(roleCode)) {
+        return res.status(400).json({ message: `Unsupported role value: "${rawRoleStr}".` });
+      }
+      const canonicalRole = roleCode === Role.ROLE_ADMIN ? 'admin' : roleCode === Role.ROLE_MANAGER ? 'teamLeader' : 'employee';
+
+      // Resolve target user across Firestore & SQLite without recreating or deleting account
+      const fsUser = await FirebaseAdminService.getFirestoreUserDoc(targetId).catch(() => null);
+      let sqlUser: User | null = !isNaN(Number(targetId)) ? await User.findByPk(parseInt(targetId, 10)) : null;
+      if (!sqlUser && fsUser?.email) {
+        sqlUser = await User.findOne({ where: { email: String(fsUser.email).trim().toLowerCase() } });
+      }
+      if (!sqlUser && targetId.includes('@')) {
+        sqlUser = await User.findOne({ where: { email: targetId.toLowerCase() } });
+      }
+
+      if (!fsUser && !sqlUser) {
+        await recordRoleAudit('FAILED', 'UNKNOWN', roleCode, 'USER_NOT_FOUND');
+        return res.status(404).json({ message: 'Target employee account not found.' });
+      }
+
+      const targetEmail = String(fsUser?.email || sqlUser?.email || '').trim().toLowerCase();
+      const resolvedUid = String(fsUser?.uid || (!isNaN(Number(targetId)) ? '' : targetId) || sqlUser?.id || targetId);
+      const previousRole = normalizeRole(fsUser?.roleCode || fsUser?.role || sqlUser?.role) || 'ROLE_EMPLOYEE';
+
+      // Prevent self-modification by email
+      if (targetEmail && req.user.email && targetEmail === req.user.email.toLowerCase()) {
+        await recordRoleAudit('FAILED', previousRole, roleCode, 'SELF_ROLE_MODIFICATION_BLOCKED');
+        return res.status(400).json({ message: 'Administrators cannot modify their own role.' });
+      }
+
+      // Enforce organization isolation
+      if (callerOrgId !== 'org_default') {
+        const targetMemberships = await FirebaseAdminService.getUserOrgMemberships(resolvedUid, targetEmail).catch(() => [] as any[]);
+        const inOrg =
+          targetMemberships.some((m: any) => String(m.organizationId) === callerOrgId) ||
+          (fsUser?.organizationId && String(fsUser.organizationId) === callerOrgId);
+        if (!inOrg && targetMemberships.length > 0) {
+          await recordRoleAudit('FAILED', previousRole, roleCode, 'CROSS_ORGANIZATION_BLOCKED');
+          return res.status(403).json({ message: 'Forbidden: Cannot modify role of a member in another organization.' });
+        }
+        if (!inOrg && fsUser?.organizationId && String(fsUser.organizationId) !== callerOrgId) {
+          await recordRoleAudit('FAILED', previousRole, roleCode, 'CROSS_ORGANIZATION_BLOCKED');
+          return res.status(403).json({ message: 'Forbidden: Cannot modify role of a member in another organization.' });
+        }
+      }
+
+      // 1. Update SQLite User record (preserving ID, credentials, tasks, projects, messages)
+      if (sqlUser) {
+        sqlUser.role = roleCode;
+        await sqlUser.save();
+      }
+
+      // 2. Synchronize Firestore users/{uid} & organizationMembers/{orgId}_{uid} atomically where available
+      if (firebaseFirestore) {
+        const batch = firebaseFirestore.batch();
+        const userRef = firebaseFirestore.collection('users').doc(resolvedUid);
+        batch.set(
+          userRef,
+          {
+            role: canonicalRole,
+            roleCode,
+            updatedAt: FieldValue.serverTimestamp(),
+          },
+          { merge: true }
+        );
+
+        const memberRef = firebaseFirestore.collection('organizationMembers').doc(`${callerOrgId}_${resolvedUid}`);
+        const memberSnap = await memberRef.get();
+        if (memberSnap.exists) {
+          batch.set(
+            memberRef,
+            {
+              role: canonicalRole,
+              roleCode,
+              updatedAt: FieldValue.serverTimestamp(),
+            },
+            { merge: true }
+          );
+        } else if (targetEmail) {
+          const emailMembersSnap = await firebaseFirestore
+            .collection('organizationMembers')
+            .where('organizationId', '==', callerOrgId)
+            .where('userEmail', '==', targetEmail)
+            .get();
+          emailMembersSnap.docs.forEach((docSnap) => {
+            batch.set(
+              docSnap.ref,
+              {
+                role: canonicalRole,
+                roleCode,
+                updatedAt: FieldValue.serverTimestamp(),
+              },
+              { merge: true }
+            );
+          });
+        }
+
+        await batch.commit();
+      }
+
+      // 3. Synchronize Firebase Auth Custom Claims (non-blocking if Admin Auth unavailable)
+      if (firebaseAdminAuth && resolvedUid && isNaN(Number(resolvedUid))) {
+        try {
+          await firebaseAdminAuth.setCustomUserClaims(resolvedUid, {
+            role: canonicalRole,
+            roleCode,
+          });
+        } catch (claimsErr) {
+          console.warn('Notice: Custom claims sync skipped:', (claimsErr as any)?.message || claimsErr);
+        }
+      }
+
+      await recordRoleAudit('SUCCESS', previousRole, roleCode);
+
+      // 4. Broadcast real-time role update to affected user's active sessions & org team directory
+      const notifyIds = Array.from(
+        new Set([resolvedUid, sqlUser ? String(sqlUser.id) : '', targetEmail].filter(Boolean))
+      );
+      const rolePayload = {
+        userId: resolvedUid,
+        sqlUserId: sqlUser?.id || null,
+        email: targetEmail,
+        organizationId: callerOrgId,
+        previousRole,
+        role: canonicalRole,
+        roleCode,
+      };
+      emitToUser(notifyIds, 'role:updated', rolePayload);
+      getSocketServer()?.to(`org:${callerOrgId}`).emit('team:member_updated', rolePayload);
+
+      return res.json({
+        message: 'Role updated and synchronized successfully.',
+        userId: resolvedUid,
+        sqlUserId: sqlUser?.id || null,
+        previousRole,
+        role: canonicalRole,
+        roleCode,
+      });
     } catch (err: any) {
       console.error('Error in updateMemberRole:', err);
-      return res.status(500).json({ error: err.message });
+      await recordRoleAudit('FAILED', 'UNKNOWN', String(roleParam || ''), err?.message || 'INTERNAL_ERROR');
+      return res.status(500).json({ message: err?.message || 'Failed to update employee role.' });
     }
   }
 
   public static async updateMemberDetails(req: AuthRequest, res: Response) {
     try {
-      const targetId = req.params.id;
-      const { name, email, designation, department, skills, experience, profilePhoto, status } = req.body;
+      const targetId = String(req.params.id || '');
+      const callerOrgId = req.organizationId || 'org_default';
+      const callerRole = normalizeRole(String(req.orgRole || req.user?.role || ''));
+      const { name, email, designation, department, skills, experience, profilePhoto, status, role, roleCode } = req.body;
+
+      // Verify target belongs to caller's organization and prevent Managers from modifying Admins
+      const targetFsUser = await FirebaseAdminService.getFirestoreUserDoc(targetId).catch(() => null);
+      let sqlUser = !isNaN(Number(targetId)) ? await User.findByPk(parseInt(targetId, 10)) : null;
+      if (!sqlUser && targetFsUser?.email) {
+        sqlUser = await User.findOne({ where: { email: String(targetFsUser.email).trim().toLowerCase() } });
+      }
+
+      // Protect role fields from manipulation via general profile/details endpoint
+      const existingRoleNorm = normalizeRole(targetFsUser?.roleCode || targetFsUser?.role || sqlUser?.role);
+      if (role !== undefined || roleCode !== undefined) {
+        const requestedRoleNorm = normalizeRole(String(roleCode || role));
+        if (requestedRoleNorm && existingRoleNorm && requestedRoleNorm !== existingRoleNorm) {
+          return res.status(403).json({
+            message: 'Role changes must use the dedicated role management endpoint.',
+          });
+        }
+      }
+
+      if (callerOrgId !== 'org_default') {
+        const targetMemberships = await FirebaseAdminService.getUserOrgMemberships(
+          targetId,
+          targetFsUser?.email || sqlUser?.email
+        ).catch(() => [] as any[]);
+        const inOrg =
+          targetMemberships.some((m: any) => String(m.organizationId) === callerOrgId) ||
+          (targetFsUser?.organizationId && String(targetFsUser.organizationId) === callerOrgId);
+        if (targetMemberships.length > 0 && !inOrg) {
+          return res.status(403).json({ message: 'Access denied: member belongs to another organization.' });
+        }
+      }
+
+      const targetRole = String(targetFsUser?.roleCode || targetFsUser?.role || sqlUser?.role || '').toUpperCase();
+      if (callerRole !== Role.ROLE_ADMIN && (targetRole === 'ROLE_ADMIN' || targetRole === 'ADMIN')) {
+        return res.status(403).json({ message: 'Only Administrators can modify Administrator profiles.' });
+      }
 
       const updateData: any = {};
       if (name !== undefined) updateData.name = name;
@@ -559,21 +775,20 @@ export class TeamController {
       if (profilePhoto !== undefined) updateData.profilePhoto = profilePhoto;
       if (status !== undefined) updateData.status = status;
 
-      await FirebaseAdminService.setFirestoreUserDoc(targetId, updateData);
+      if (firebaseFirestore) {
+        await FirebaseAdminService.setFirestoreUserDoc(targetId, updateData);
+      }
 
-      try {
-        const user = await User.findByPk(parseInt(targetId));
-        if (user) {
-          if (name !== undefined) user.name = name;
-          if (email !== undefined) user.email = email;
-          if (designation !== undefined) user.designation = designation;
-          if (department !== undefined) user.department = department;
-          if (skills !== undefined) user.skills = skills;
-          if (experience !== undefined) user.experience = Number(experience);
-          if (profilePhoto !== undefined) user.profilePhoto = profilePhoto;
-          await user.save();
-        }
-      } catch (e) {}
+      if (sqlUser) {
+        if (name !== undefined) sqlUser.name = name;
+        if (email !== undefined) sqlUser.email = email;
+        if (designation !== undefined) sqlUser.designation = designation;
+        if (department !== undefined) sqlUser.department = department;
+        if (skills !== undefined) sqlUser.skills = skills;
+        if (experience !== undefined) sqlUser.experience = Number(experience);
+        if (profilePhoto !== undefined) sqlUser.profilePhoto = profilePhoto;
+        await sqlUser.save();
+      }
 
       return res.json({ message: 'Member details updated cleanly in Firestore', ...updateData });
     } catch (err: any) {

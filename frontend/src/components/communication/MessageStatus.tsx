@@ -78,7 +78,7 @@ export const MessageStatus: React.FC<MessageStatusProps> = ({
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.75 }}
             transition={{ duration: 0.14 }}
-            className="flex items-center shrink-0 text-[var(--text-muted)]"
+            className="inline-flex items-center shrink-0 text-[#9CA3AF]"
             title="Sent"
           >
             <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none">
@@ -100,7 +100,7 @@ export const MessageStatus: React.FC<MessageStatusProps> = ({
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.75 }}
             transition={{ duration: 0.14 }}
-            className="flex items-center shrink-0 text-[var(--text-muted)]"
+            className="inline-flex items-center shrink-0 text-[#9CA3AF]"
             title="Delivered"
           >
             <svg className="w-4 h-4" viewBox="0 0 20 16" fill="none">
@@ -129,7 +129,7 @@ export const MessageStatus: React.FC<MessageStatusProps> = ({
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.75 }}
             transition={{ duration: 0.14 }}
-            className="flex items-center shrink-0 text-[#53bdeb]"
+            className="inline-flex items-center shrink-0 text-[#34B7F1]"
             title="Read"
           >
             <svg className="w-4 h-4" viewBox="0 0 20 16" fill="none">

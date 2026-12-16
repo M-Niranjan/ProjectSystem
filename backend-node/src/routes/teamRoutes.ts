@@ -2,9 +2,16 @@ import { Router } from 'express';
 import { TeamController } from '../controllers/teamController';
 import { authenticateToken, requireRole } from '../middleware/auth';
 import { resolveOrganization } from '../middleware/orgContext';
+import { createRateLimiter } from '../middleware/security';
 import { Role } from '../models/User';
 
 const router = Router();
+const roleChangeLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 30,
+  keyPrefix: 'role-change',
+  message: 'Too many role update requests. Please wait a moment and try again.',
+});
 
 // Automatically authenticate and resolve organization context for all team routes
 router.use(authenticateToken);
@@ -24,7 +31,7 @@ router.post('/remove-teammate', requireRole(Role.ROLE_MANAGER, Role.ROLE_ADMIN),
 
 router.get('/', TeamController.getAllMembers);
 router.post('/resend-invitation', requireRole(Role.ROLE_ADMIN, Role.ROLE_MANAGER), TeamController.resendInvitation);
-router.put('/:id/role', requireRole(Role.ROLE_ADMIN), TeamController.updateMemberRole);
+router.put('/:id/role', roleChangeLimiter, requireRole(Role.ROLE_ADMIN), TeamController.updateMemberRole);
 router.put('/:id/status', requireRole(Role.ROLE_ADMIN, Role.ROLE_MANAGER), TeamController.updateMemberStatus);
 router.post('/:id/deactivate', requireRole(Role.ROLE_ADMIN, Role.ROLE_MANAGER), TeamController.deactivateMember);
 router.put('/:id', requireRole(Role.ROLE_ADMIN, Role.ROLE_MANAGER), TeamController.updateMemberDetails);

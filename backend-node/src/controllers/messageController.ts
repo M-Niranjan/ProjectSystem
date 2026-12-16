@@ -9,6 +9,7 @@ import {
   createAndPersistMessage,
   getUserPrivacyPreferences,
   markConversationMessagesRead,
+  markMessageDelivered,
   safeJsonParse,
   sanitizeMessageText,
   serializeCommMessage,
@@ -21,6 +22,24 @@ import {
   isUserConnected,
   resolveConnectedUserName,
 } from '../services/socketService';
+
+const hasMessageAccess = (msg: CommMessage, callerIds: string[], orgId: string): boolean => {
+  if (msg.organizationId && orgId && msg.organizationId !== orgId) return false;
+  if (msg.conversationType !== 'dm') return true;
+  const participants = safeJsonParse<string[]>(msg.participantIds, []);
+  return (
+    callerIds.includes(msg.senderId) ||
+    Boolean(msg.recipientId && callerIds.includes(msg.recipientId)) ||
+    participants.some((p) => callerIds.includes(String(p)))
+  );
+};
+
+const hasConversationMetaAccess = (meta: CommConversationMeta, callerIds: string[], orgId: string): boolean => {
+  if (meta.organizationId && orgId && meta.organizationId !== orgId) return false;
+  if (meta.type !== 'dm') return true;
+  const participants = safeJsonParse<string[]>(meta.participantIds, []);
+  return participants.length === 0 || participants.some((p) => callerIds.includes(String(p)));
+};
 
 export class MessageController {
   /**
@@ -427,11 +446,63 @@ export class MessageController {
         emitToConversation(conversationId, 'message:status', upd);
       }
       if (conversation) {
-        emitToUser(callerIds, 'conversation:update', conversation);
+        const notifyIds = Array.from(
+          new Set([...(conversation.participantIds || []), ...callerIds].filter(Boolean))
+        );
+        emitToUser(notifyIds, 'conversation:update', conversation);
         emitToConversation(conversationId, 'conversation:update', conversation);
       }
 
       return res.json({ ok: true, updatedCount: updated.length, conversation });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
+
+  public static async markMessagesDelivered(req: AuthRequest, res: Response) {
+    try {
+      if (!req.user) return res.status(401).json({ message: 'Unauthorized' });
+      const orgId = req.organizationId || (req.headers['x-organization-id'] as string) || 'org_default';
+      const callerIds = buildUserIdSet({
+        id: req.user.id,
+        uid: (req.user as any).uid,
+        firebaseUid: req.firebaseUid,
+        email: req.user.email,
+      });
+
+      const rawIds: string[] = Array.isArray(req.body?.messageIds)
+        ? req.body.messageIds.map(String)
+        : req.body?.messageId
+          ? [String(req.body.messageId)]
+          : [];
+
+      const results: any[] = [];
+      for (const messageId of rawIds.filter(Boolean)) {
+        const ackRes = await markMessageDelivered(messageId, callerIds, req.user.name || 'User');
+        if (!ackRes) continue;
+        results.push(ackRes);
+
+        if (ackRes.conversation) {
+          getSocketServer()?.to(`org:${orgId}`).emit('conversation:update', ackRes.conversation);
+          if (ackRes.conversation.participantIds?.length) {
+            emitToUser(ackRes.conversation.participantIds, 'conversation:update', ackRes.conversation);
+          }
+          emitToConversation(ackRes.conversationId, 'conversation:update', ackRes.conversation);
+        }
+
+        const statusPayload = {
+          messageId: ackRes.messageId,
+          conversationId: ackRes.conversationId,
+          senderId: ackRes.senderId,
+          status: ackRes.status,
+          deliveredAt: ackRes.deliveredAt,
+          deliveredTo: ackRes.deliveredTo,
+        };
+        emitToUser(ackRes.senderId, 'message:status', statusPayload);
+        emitToConversation(ackRes.conversationId, 'message:status', statusPayload);
+      }
+
+      return res.json({ ok: true, updatedCount: results.length });
     } catch (err: any) {
       return res.status(500).json({ error: err.message });
     }
@@ -443,6 +514,7 @@ export class MessageController {
       const msg = await CommMessage.findByPk(req.params.id);
       if (!msg) return res.status(404).json({ message: 'Message not found' });
 
+      const orgId = req.organizationId || (req.headers['x-organization-id'] as string) || 'org_default';
       const callerIds = buildUserIdSet({
         id: req.user.id,
         uid: (req.user as any).uid,
@@ -451,13 +523,7 @@ export class MessageController {
       });
 
       const participants = safeJsonParse<string[]>(msg.participantIds, []);
-      const isAuthorized =
-        callerIds.includes(msg.senderId) ||
-        (msg.recipientId && callerIds.includes(msg.recipientId)) ||
-        participants.some((p) => callerIds.includes(p)) ||
-        msg.conversationType !== 'dm';
-
-      if (!isAuthorized) {
+      if (!hasMessageAccess(msg, callerIds, orgId)) {
         return res.status(403).json({ message: 'Access denied' });
       }
 
@@ -513,6 +579,7 @@ export class MessageController {
       const msg = await CommMessage.findByPk(req.params.id);
       if (!msg) return res.status(404).json({ message: 'Message not found' });
 
+      const orgId = req.organizationId || (req.headers['x-organization-id'] as string) || 'org_default';
       const callerUid = req.firebaseUid || String((req.user as any).uid || req.user.id);
       const callerIds = buildUserIdSet({
         id: req.user.id,
@@ -520,6 +587,9 @@ export class MessageController {
         firebaseUid: req.firebaseUid,
         email: req.user.email,
       });
+      if (!hasMessageAccess(msg, callerIds, orgId)) {
+        return res.status(403).json({ message: 'Access denied' });
+      }
 
       const mode = req.query.mode === 'everyone' ? 'everyone' : 'me';
       if (mode === 'everyone') {
@@ -562,6 +632,7 @@ export class MessageController {
       const emoji = String(req.body?.emoji || '').trim();
       if (!emoji) return res.status(400).json({ message: 'Emoji is required.' });
 
+      const orgId = req.organizationId || (req.headers['x-organization-id'] as string) || 'org_default';
       const callerUid = req.firebaseUid || String((req.user as any).uid || req.user.id);
       const callerIds = buildUserIdSet({
         id: req.user.id,
@@ -569,6 +640,9 @@ export class MessageController {
         firebaseUid: req.firebaseUid,
         email: req.user.email,
       });
+      if (!hasMessageAccess(msg, callerIds, orgId)) {
+        return res.status(403).json({ message: 'Access denied' });
+      }
 
       const reactions = safeJsonParse<Record<string, string[]>>(msg.reactions, {});
       const list = Array.isArray(reactions[emoji]) ? reactions[emoji] : [];
@@ -593,7 +667,17 @@ export class MessageController {
       const msg = await CommMessage.findByPk(req.params.id);
       if (!msg) return res.status(404).json({ message: 'Message not found' });
 
+      const orgId = req.organizationId || (req.headers['x-organization-id'] as string) || 'org_default';
       const callerUid = req.firebaseUid || String((req.user as any).uid || req.user.id);
+      const callerIds = buildUserIdSet({
+        id: req.user.id,
+        uid: (req.user as any).uid,
+        firebaseUid: req.firebaseUid,
+        email: req.user.email,
+      });
+      if (!hasMessageAccess(msg, callerIds, orgId)) {
+        return res.status(403).json({ message: 'Access denied' });
+      }
       const nextPinned = !msg.isPinned;
       await msg.update({ isPinned: nextPinned, pinnedBy: nextPinned ? callerUid : null });
       const serialized = serializeCommMessage(msg, [callerUid]);
@@ -610,6 +694,7 @@ export class MessageController {
       const msg = await CommMessage.findByPk(req.params.id);
       if (!msg) return res.status(404).json({ message: 'Message not found' });
 
+      const orgId = req.organizationId || (req.headers['x-organization-id'] as string) || 'org_default';
       const callerUid = req.firebaseUid || String((req.user as any).uid || req.user.id);
       const callerIds = buildUserIdSet({
         id: req.user.id,
@@ -617,6 +702,9 @@ export class MessageController {
         firebaseUid: req.firebaseUid,
         email: req.user.email,
       });
+      if (!hasMessageAccess(msg, callerIds, orgId)) {
+        return res.status(403).json({ message: 'Access denied' });
+      }
 
       const starred = safeJsonParse<string[]>(msg.starredBy, []);
       const has = starred.some((id) => callerIds.includes(id));
@@ -634,6 +722,12 @@ export class MessageController {
       const { conversationId } = req.params;
       const orgId = req.organizationId || (req.headers['x-organization-id'] as string) || 'org_default';
       const callerUid = req.firebaseUid || String((req.user as any).uid || req.user.id);
+      const callerIds = buildUserIdSet({
+        id: req.user.id,
+        uid: (req.user as any).uid,
+        firebaseUid: req.firebaseUid,
+        email: req.user.email,
+      });
 
       let meta = await CommConversationMeta.findByPk(conversationId);
       if (!meta) {
@@ -645,6 +739,9 @@ export class MessageController {
           archivedBy: JSON.stringify([]),
         });
         return res.json(serializeConversationMeta(meta));
+      }
+      if (!hasConversationMetaAccess(meta, callerIds, orgId)) {
+        return res.status(403).json({ message: 'Access denied' });
       }
 
       const mutedBy = safeJsonParse<string[]>(meta.mutedBy, []);
@@ -664,6 +761,12 @@ export class MessageController {
       const { conversationId } = req.params;
       const orgId = req.organizationId || (req.headers['x-organization-id'] as string) || 'org_default';
       const callerUid = req.firebaseUid || String((req.user as any).uid || req.user.id);
+      const callerIds = buildUserIdSet({
+        id: req.user.id,
+        uid: (req.user as any).uid,
+        firebaseUid: req.firebaseUid,
+        email: req.user.email,
+      });
 
       let meta = await CommConversationMeta.findByPk(conversationId);
       if (!meta) {
@@ -675,6 +778,9 @@ export class MessageController {
           archivedBy: JSON.stringify([callerUid]),
         });
         return res.json(serializeConversationMeta(meta));
+      }
+      if (!hasConversationMetaAccess(meta, callerIds, orgId)) {
+        return res.status(403).json({ message: 'Access denied' });
       }
 
       const archivedBy = safeJsonParse<string[]>(meta.archivedBy, []);

@@ -2,14 +2,41 @@ import { Request, Response } from 'express';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { User, Role } from '../models/User';
+import { User, Role, PasswordResetOtp } from '../models';
+import { Op } from 'sequelize';
 import { AuthRequest, normalizeRole } from '../middleware/auth';
 import { EmailService } from '../services/emailService';
 import { FirebaseAdminService, FieldValue, firebaseFirestore } from '../config/firebaseAdmin';
 
-const JWT_SECRET = process.env.JWT_SECRET || '404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970';
+import { getJwtSecret } from '../config/secrets';
+
+const JWT_SECRET = getJwtSecret();
 const JWT_EXPIRATION = process.env.JWT_EXPIRATION || '86400000';
 const resolveJwtExpiresIn = (val: string): string => (/^\d+$/.test(val.trim()) ? `${Math.floor(Number(val) / 1000)}s` : val);
+
+const withTimeout = <T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> =>
+  Promise.race([
+    promise.catch(() => fallback),
+    new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms)),
+  ]);
+
+const OTP_EXPIRY_MS = 10 * 60 * 1000; // 10 minutes
+const OTP_RESEND_COOLDOWN_MS = 60 * 1000; // 60 seconds
+const OTP_MAX_ATTEMPTS = 5;
+
+const hashOtp = (email: string, otp: string): string =>
+  crypto.createHash('sha256').update(`${email.trim().toLowerCase()}:${otp.trim()}`).digest('hex');
+
+const timingSafeEqualHex = (a: string, b: string): boolean => {
+  try {
+    const bufA = Buffer.from(a, 'hex');
+    const bufB = Buffer.from(b, 'hex');
+    if (bufA.length !== bufB.length) return false;
+    return crypto.timingSafeEqual(bufA, bufB);
+  } catch {
+    return false;
+  }
+};
 
 export class AuthController {
   public static async register(req: Request, res: Response) {
@@ -111,9 +138,13 @@ export class AuthController {
         return res.status(400).json({ message: 'Incorrect email or password.' });
       }
 
-      // Look up real Firebase UID if available
+      // Look up real Firebase UID if available (bounded timeout so slow Firestore never blocks login)
       let resolvedUid = String(user.id);
-      const fsUser = await FirebaseAdminService.getUserByEmailFromFirestore(cleanEmail);
+      const fsUser = await withTimeout(
+        FirebaseAdminService.getUserByEmailFromFirestore(cleanEmail),
+        3500,
+        null
+      );
       if (fsUser?.uid) {
         resolvedUid = fsUser.uid;
       }
@@ -127,20 +158,32 @@ export class AuthController {
         return res.status(403).json({ message: 'Your account is pending activation. Please use the activation link sent to your email to set your password.' });
       }
 
-      // Fetch org memberships from Firestore (Source of Truth)
-      let memberships = await FirebaseAdminService.getUserOrgMemberships(resolvedUid, cleanEmail);
+      // Fetch org memberships from Firestore (bounded timeout with safe SQLite fallback)
+      let memberships = await withTimeout(
+        FirebaseAdminService.getUserOrgMemberships(resolvedUid, cleanEmail),
+        3500,
+        [] as any[]
+      );
 
       // If user has no active memberships yet, auto-provision default organization membership
       if (!memberships || memberships.length === 0) {
         try {
-          await FirebaseAdminService.autoAssignDefaultOrgMembership(
-            resolvedUid,
-            cleanEmail,
-            user.name,
-            user.role || 'ROLE_EMPLOYEE',
-            'org_default'
+          await withTimeout(
+            FirebaseAdminService.autoAssignDefaultOrgMembership(
+              resolvedUid,
+              cleanEmail,
+              user.name,
+              user.role || 'ROLE_EMPLOYEE',
+              'org_default'
+            ),
+            2500,
+            null as any
           );
-          memberships = await FirebaseAdminService.getUserOrgMemberships(resolvedUid, cleanEmail);
+          memberships = await withTimeout(
+            FirebaseAdminService.getUserOrgMemberships(resolvedUid, cleanEmail),
+            2500,
+            [] as any[]
+          );
         } catch (_autoErr) {}
       }
 
@@ -369,7 +412,7 @@ export class AuthController {
           const cleanEmail = email.trim().toLowerCase();
           const existing = await User.findOne({ where: { email: cleanEmail } });
           if (!existing) {
-            const dummyPassword = await bcrypt.hash(`oauth_${decoded.uid}`, 10);
+            const dummyPassword = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10);
             await User.create({
               name,
               email: cleanEmail,
@@ -680,7 +723,7 @@ export class AuthController {
     }
   }
 
-  // 1. Send OTP for Forgot Password
+  // 1. Send OTP for Forgot Password (60s cooldown, 10m expiry, hashed storage, real SMTP delivery)
   public static async forgotPassword(req: Request, res: Response) {
     try {
       const { email } = req.body;
@@ -689,26 +732,93 @@ export class AuthController {
       }
 
       const cleanEmail = email.trim().toLowerCase();
-      const user = await User.findOne({ where: { email: cleanEmail } });
-
-      if (!user) {
-        return res.status(404).json({ message: 'No account found with this email address.' });
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        return res.status(400).json({ message: 'Please enter a valid email address.' });
       }
 
-      // Generate cryptographically secure 6-digit OTP
-      const generatedOtp = String(crypto.randomInt(100000, 1000000));
-      const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes validity
+      // Enforce 60-second resend cooldown
+      const latestOtp = await PasswordResetOtp.findOne({
+        where: { email: cleanEmail },
+        order: [['lastSentAt', 'DESC']],
+      });
+      if (latestOtp && !latestOtp.usedAt) {
+        const elapsed = Date.now() - new Date(latestOtp.lastSentAt).getTime();
+        if (elapsed < OTP_RESEND_COOLDOWN_MS) {
+          const waitSec = Math.ceil((OTP_RESEND_COOLDOWN_MS - elapsed) / 1000);
+          return res.status(429).json({
+            message: `Please wait ${waitSec} seconds before requesting another OTP code.`,
+            retryAfterSeconds: waitSec,
+          });
+        }
+      }
 
-      user.otp = generatedOtp;
-      user.otpExpiresAt = otpExpiresAt;
-      await user.save();
+      // Resolve registered user in SQLite, mirroring from Firebase Auth/Firestore if needed
+      let user = await User.findOne({ where: { email: cleanEmail } });
+      if (!user) {
+        const [fbAuthUser, fsUser] = await Promise.all([
+          withTimeout(FirebaseAdminService.getAuthUserByEmail(cleanEmail), 3000, null),
+          withTimeout(FirebaseAdminService.getUserByEmailFromFirestore(cleanEmail), 3000, null),
+        ]);
+        if (fbAuthUser || fsUser) {
+          const roleNorm = normalizeRole(fsUser?.roleCode || fsUser?.role || 'ROLE_EMPLOYEE') || Role.ROLE_EMPLOYEE;
+          const randomPwdHash = await bcrypt.hash(crypto.randomBytes(24).toString('hex'), 10);
+          user = await User.create({
+            name: fsUser?.name || fbAuthUser?.displayName || cleanEmail.split('@')[0],
+            email: cleanEmail,
+            password: randomPwdHash,
+            role: roleNorm as Role,
+            status: fsUser?.status || 'active',
+            designation: fsUser?.designation || 'Software Engineer',
+            department: fsUser?.department || 'Engineering',
+          });
+        }
+      }
 
-      // Dispatch Email Notification with OTP
-      await EmailService.sendEmailAlert(
-        user.email,
-        `[Project Management System] Password Reset OTP Code: ${generatedOtp}`,
-        `Hello ${user.name},\n\nYour 6-digit OTP code to reset your password is: ${generatedOtp}\n\nThis code will expire in 10 minutes. If you did not request a password reset, please ignore this message.\n\nBest regards,\nProject Management Team`
+      // Generic response prevents account enumeration when email is unregistered
+      if (!user) {
+        return res.json({
+          message: 'If an account exists for this email, a 6-digit OTP verification code has been sent.',
+        });
+      }
+
+      if (String(user.status || '').toLowerCase() === 'deactivated' || String(user.status || '').toLowerCase() === 'inactive') {
+        return res.status(403).json({
+          message: 'Your account has been deactivated. Please contact your administrator.',
+        });
+      }
+
+      // Invalidate any previous unused OTPs for this email
+      const now = new Date();
+      await PasswordResetOtp.update(
+        { usedAt: now },
+        { where: { email: cleanEmail, usedAt: { [Op.is]: null } } }
       );
+
+      // Generate cryptographically secure 6-digit OTP & store only its SHA-256 hash
+      const generatedOtp = String(crypto.randomInt(100000, 1000000));
+      const otpExpiresAt = new Date(Date.now() + OTP_EXPIRY_MS);
+      const otpRecord = await PasswordResetOtp.create({
+        email: cleanEmail,
+        otpHash: hashOtp(cleanEmail, generatedOtp),
+        expiresAt: otpExpiresAt,
+        lastSentAt: now,
+        attempts: 0,
+        usedAt: null,
+      });
+
+      // Dispatch email strictly to the employee's registered email; surface SMTP failures
+      try {
+        await EmailService.sendEmailAlert(
+          user.email,
+          `[Project Management System] Password Reset OTP Code: ${generatedOtp}`,
+          `Hello ${user.name},\n\nYour 6-digit OTP code to reset your password is: ${generatedOtp}\n\nThis code will expire in 10 minutes. If you did not request a password reset, please ignore this message.\n\nBest regards,\nProject Management Team`
+        );
+      } catch (mailErr: any) {
+        await otpRecord.update({ usedAt: new Date() });
+        return res.status(503).json({
+          message: mailErr?.message || 'Unable to send OTP email right now. Please contact your administrator.',
+        });
+      }
 
       return res.json({ message: '6-digit OTP verification code sent to your email address!' });
     } catch (err: any) {
@@ -717,7 +827,7 @@ export class AuthController {
     }
   }
 
-  // 2. Verify 6-digit OTP
+  // 2. Verify 6-digit OTP (Attempt-limited & expiration-checked)
   public static async verifyOtp(req: Request, res: Response) {
     try {
       const { email, otp } = req.body;
@@ -727,19 +837,38 @@ export class AuthController {
       }
 
       const cleanEmail = email.trim().toLowerCase();
-      const cleanOtp = otp.trim();
+      const cleanOtp = String(otp).trim();
 
-      const user = await User.findOne({ where: { email: cleanEmail } });
-      if (!user || !user.otp) {
+      const otpRecord = await PasswordResetOtp.findOne({
+        where: { email: cleanEmail, usedAt: { [Op.is]: null } },
+        order: [['createdAt', 'DESC']],
+      });
+
+      if (!otpRecord) {
         return res.status(400).json({ message: 'Invalid or expired OTP code!' });
       }
 
-      if (user.otp !== cleanOtp) {
-        return res.status(400).json({ message: 'Incorrect 6-digit OTP code. Please check your inbox and try again!' });
+      if (new Date(otpRecord.expiresAt).getTime() < Date.now()) {
+        await otpRecord.update({ usedAt: new Date() });
+        return res.status(400).json({ message: 'OTP code has expired! Please request a new OTP.' });
       }
 
-      if (user.otpExpiresAt && new Date(user.otpExpiresAt).getTime() < Date.now()) {
-        return res.status(400).json({ message: 'OTP code has expired! Please request a new OTP.' });
+      if (otpRecord.attempts >= OTP_MAX_ATTEMPTS) {
+        await otpRecord.update({ usedAt: new Date() });
+        return res.status(429).json({ message: 'Too many failed OTP attempts. Please request a new OTP code.' });
+      }
+
+      const expectedHash = hashOtp(cleanEmail, cleanOtp);
+      if (!timingSafeEqualHex(otpRecord.otpHash, expectedHash)) {
+        const nextAttempts = otpRecord.attempts + 1;
+        await otpRecord.update({
+          attempts: nextAttempts,
+          ...(nextAttempts >= OTP_MAX_ATTEMPTS ? { usedAt: new Date() } : {}),
+        });
+        if (nextAttempts >= OTP_MAX_ATTEMPTS) {
+          return res.status(429).json({ message: 'Too many failed OTP attempts. Please request a new OTP code.' });
+        }
+        return res.status(400).json({ message: 'Incorrect 6-digit OTP code. Please check your inbox and try again!' });
       }
 
       return res.json({ message: 'OTP verified successfully! You can now enter your new password.' });
@@ -749,7 +878,7 @@ export class AuthController {
     }
   }
 
-  // 3. Reset Password with verified OTP
+  // 3. Reset Password with verified OTP (Updates both Firebase Auth & SQLite; single-use)
   public static async resetPassword(req: Request, res: Response) {
     try {
       const { email, otp, newPassword } = req.body;
@@ -759,23 +888,66 @@ export class AuthController {
       }
 
       const cleanEmail = email.trim().toLowerCase();
-      const cleanOtp = otp.trim();
-      const cleanPassword = newPassword.trim();
+      const cleanOtp = String(otp).trim();
+      const cleanPassword = String(newPassword).trim();
 
-      const user = await User.findOne({ where: { email: cleanEmail } });
-      if (!user || !user.otp || user.otp !== cleanOtp) {
+      if (cleanPassword.length < 6) {
+        return res.status(400).json({ message: 'New password must be at least 6 characters long.' });
+      }
+
+      const otpRecord = await PasswordResetOtp.findOne({
+        where: { email: cleanEmail, usedAt: { [Op.is]: null } },
+        order: [['createdAt', 'DESC']],
+      });
+
+      if (!otpRecord) {
         return res.status(400).json({ message: 'Invalid or expired OTP code!' });
       }
 
-      if (user.otpExpiresAt && new Date(user.otpExpiresAt).getTime() < Date.now()) {
+      if (new Date(otpRecord.expiresAt).getTime() < Date.now()) {
+        await otpRecord.update({ usedAt: new Date() });
         return res.status(400).json({ message: 'OTP code has expired! Please request a new OTP.' });
       }
 
-      // Hash new password and clear OTP
+      if (otpRecord.attempts >= OTP_MAX_ATTEMPTS) {
+        await otpRecord.update({ usedAt: new Date() });
+        return res.status(429).json({ message: 'Too many failed OTP attempts. Please request a new OTP code.' });
+      }
+
+      const expectedHash = hashOtp(cleanEmail, cleanOtp);
+      if (!timingSafeEqualHex(otpRecord.otpHash, expectedHash)) {
+        const nextAttempts = otpRecord.attempts + 1;
+        await otpRecord.update({
+          attempts: nextAttempts,
+          ...(nextAttempts >= OTP_MAX_ATTEMPTS ? { usedAt: new Date() } : {}),
+        });
+        return res.status(400).json({ message: 'Invalid or expired OTP code!' });
+      }
+
+      const user = await User.findOne({ where: { email: cleanEmail } });
+      if (!user) {
+        return res.status(404).json({ message: 'Account not found.' });
+      }
+
+      // Sync new password to Firebase Authentication so old Firebase passwords are also rejected
+      try {
+        const fbAuthUser = await FirebaseAdminService.getAuthUserByEmail(cleanEmail);
+        if (fbAuthUser?.uid) {
+          await FirebaseAdminService.updateAuthUserPassword(fbAuthUser.uid, cleanPassword);
+        }
+      } catch (fbErr: any) {
+        console.warn('Notice: Firebase Auth password update skipped/failed:', fbErr?.message || fbErr);
+      }
+
+      // Hash new password in SQLite and mark OTP single-use
       user.password = await bcrypt.hash(cleanPassword, 10);
+      if (user.status === 'invited') {
+        user.status = 'active';
+      }
       user.otp = null;
       user.otpExpiresAt = null;
       await user.save();
+      await otpRecord.update({ usedAt: new Date() });
 
       return res.json({ message: 'Password reset successfully! Please log in with your new password.' });
     } catch (err: any) {

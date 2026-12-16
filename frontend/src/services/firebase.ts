@@ -25,20 +25,38 @@ const firebaseConfig = {
 import { getFirestore, doc, getDoc, setDoc, deleteDoc, collection, query, where, getDocs } from 'firebase/firestore';
 import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
 
-const firebaseApp = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-export const firebaseAuth = getAuth(firebaseApp);
+export const isFirebaseConfigured = Boolean(
+  firebaseConfig.apiKey && firebaseConfig.authDomain && firebaseConfig.projectId
+);
 
-// Configure robust session persistence for browser, Android Webview and Capacitor
-try {
-  setPersistence(firebaseAuth, browserLocalPersistence).catch(() => {
-    setPersistence(firebaseAuth, indexedDBLocalPersistence).catch(console.warn);
-  });
-} catch (persistErr) {
-  console.warn('Firebase persistence initialization warning:', persistErr);
+let firebaseApp: any = null;
+let authInstance: any = null;
+let dbInstance: any = null;
+let storageInstance: any = null;
+
+if (isFirebaseConfigured) {
+  try {
+    firebaseApp = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+    authInstance = getAuth(firebaseApp);
+    try {
+      setPersistence(authInstance, browserLocalPersistence).catch(() => {
+        setPersistence(authInstance, indexedDBLocalPersistence).catch(console.warn);
+      });
+    } catch (persistErr) {
+      console.warn('Firebase persistence initialization warning:', persistErr);
+    }
+    dbInstance = getFirestore(firebaseApp);
+    storageInstance = getStorage(firebaseApp);
+  } catch (initErr) {
+    console.error('Firebase initialization warning:', initErr);
+  }
+} else {
+  console.warn('Firebase client environment variables are not configured; running in backend-primary mode.');
 }
 
-export const firebaseDb = getFirestore(firebaseApp);
-export const firebaseStorage = getStorage(firebaseApp);
+export const firebaseAuth: ReturnType<typeof getAuth> = authInstance;
+export const firebaseDb: ReturnType<typeof getFirestore> = dbInstance;
+export const firebaseStorage: ReturnType<typeof getStorage> = storageInstance;
 
 /**
  * Compresses an image file before generating a Data URL fallback.
@@ -108,18 +126,33 @@ export const resolveMediaUrl = (url?: string): string => {
   if (url.startsWith('data:') || url.startsWith('blob:')) return url;
   if (url.startsWith('https://firebasestorage.googleapis.com')) return url;
 
-  // If URL has localhost:8080 or 127.0.0.1:8080 but accessed on mobile or LAN IP
+  // If URL has localhost:8080 or 127.0.0.1:8080, rewrite to configured API base in non-local environments
   if (url.includes('localhost:8080') || url.includes('127.0.0.1:8080')) {
+    const apiBase = getApiBaseUrl();
+    if (apiBase) {
+      return url.replace(/https?:\/\/(localhost|127\.0\.0\.1):8080/, apiBase.replace(/\/+$/, ''));
+    }
     if (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
-      return url.replace(/https?:\/\/(localhost|127\.0\.0\.1):8080/, `${window.location.protocol}//${window.location.hostname}:8080`);
+      return url.replace(/https?:\/\/(localhost|127\.0\.0\.1):8080/, window.location.origin);
     }
   }
 
-  // If relative path /uploads/...
+  // If relative path /uploads/... append auth token for media tags
   if (url.startsWith('/uploads/')) {
     const apiBase = getApiBaseUrl();
-    if (apiBase) return `${apiBase}${url}`;
-    if (typeof window !== 'undefined') return `${window.location.origin}${url}`;
+    const baseResolved = apiBase
+      ? `${apiBase}${url}`
+      : typeof window !== 'undefined'
+        ? `${window.location.origin}${url}`
+        : url;
+    if (typeof window !== 'undefined') {
+      const token = localStorage.getItem('token') || sessionStorage.getItem('token');
+      if (token && !baseResolved.includes('token=')) {
+        const sep = baseResolved.includes('?') ? '&' : '?';
+        return `${baseResolved}${sep}token=${encodeURIComponent(token)}`;
+      }
+    }
+    return baseResolved;
   }
 
   return url;

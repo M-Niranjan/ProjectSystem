@@ -193,7 +193,7 @@ const playChime = () => {
     gain.connect(ctx.destination);
     osc.start();
     osc.stop(ctx.currentTime + 0.3);
-  } catch (e) {}
+  } catch (e) { }
 };
 
 export default function Messages() {
@@ -269,6 +269,7 @@ export default function Messages() {
   const [highlightedMsgId, setHighlightedMsgId] = useState<string | number | null>(null);
 
   const [convMetaMap, setConvMetaMap] = useState<Record<string, {
+    lastMessageId?: string | number;
     lastMessageText: string;
     lastMessageAt: string;
     lastSenderId: string | number;
@@ -289,7 +290,7 @@ export default function Messages() {
         });
         return parsed;
       }
-    } catch (e) {}
+    } catch (e) { }
     return {};
   });
 
@@ -324,7 +325,7 @@ export default function Messages() {
     try {
       const saved = localStorage.getItem('pms_comm_settings');
       if (saved) return JSON.parse(saved);
-    } catch (e) {}
+    } catch (e) { }
     return {
       soundEnabled: true,
       desktopNotifications: true,
@@ -401,7 +402,6 @@ export default function Messages() {
   const [docRecipientId, setDocRecipientId] = useState<string | number>('');
 
   // Action Menu, Dropdown Context Menu & Emoji Reaction Tray
-  const [activeMessageActionId, setActiveMessageActionId] = useState<string | number | null>(null);
   const [activeContextMenuMsgId, setActiveContextMenuMsgId] = useState<string | number | null>(null);
   const [activeReactionTrayMsgId, setActiveReactionTrayMsgId] = useState<string | number | null>(null);
   const [showThreadSearch, setShowThreadSearch] = useState(false);
@@ -461,6 +461,8 @@ export default function Messages() {
   const [editDepartment, setEditDepartment] = useState(user?.department || '');
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messagesCacheRef = useRef<Record<string, ChatMessage[]>>({});
+  const lastScrolledConvRef = useRef<string | null>(null);
   const firestoreUnsubscribeRef = useRef<(() => void) | null>(null);
   const conversationListenerRef = useRef<(() => void) | null>(null);
 
@@ -498,8 +500,8 @@ export default function Messages() {
           status: userStatus,
           lastSeen: serverTimestamp(),
           organizationId: orgId,
-        }, { merge: true }).catch(() => {});
-      } catch (e) {}
+        }, { merge: true }).catch(() => { });
+      } catch (e) { }
     };
 
     updatePresence();
@@ -516,8 +518,8 @@ export default function Messages() {
           isOnline: false,
           status: 'offline',
           lastSeen: serverTimestamp(),
-        }, { merge: true }).catch(() => {});
-      } catch (e) {}
+        }, { merge: true }).catch(() => { });
+      } catch (e) { }
     };
 
     window.addEventListener('beforeunload', handleBeforeUnload);
@@ -532,7 +534,7 @@ export default function Messages() {
     setSettings(newSettings);
     try {
       localStorage.setItem('pms_comm_settings', JSON.stringify(newSettings));
-    } catch (e) {}
+    } catch (e) { }
     setIsSettingsModalOpen(false);
     showToast('Settings saved successfully');
   };
@@ -598,7 +600,7 @@ export default function Messages() {
               });
             }
           });
-        } catch (err) {}
+        } catch (err) { }
       }
 
       // 2. Query Firestore organizationMembers collection
@@ -628,7 +630,7 @@ export default function Messages() {
               });
             }
           });
-        } catch (err) {}
+        } catch (err) { }
       }
 
       // 3. Try Backend API
@@ -679,10 +681,10 @@ export default function Messages() {
             }
           });
         }
-      } catch (err) {}
+      } catch (err) { }
 
       setContacts([AI_CONTACT, ...memberList]);
-    } catch (e) {}
+    } catch (e) { }
 
     // Channels / Projects
     try {
@@ -734,7 +736,7 @@ export default function Messages() {
             });
           }
         });
-      } catch (err) {}
+      } catch (err) { }
 
       setChannels(channelList);
 
@@ -770,7 +772,7 @@ export default function Messages() {
         }
       ];
       setTeams(teamList);
-    } catch (e) {}
+    } catch (e) { }
   }, [orgId, currentUid, userRoleNorm]);
 
   useEffect(() => {
@@ -900,191 +902,374 @@ export default function Messages() {
       return () => {
         unsubscribe();
       };
-    } catch (e) {}
+    } catch (e) { }
   }, [currentUid, userStatus, orgId]);
 
   // Real-Time Conversation Activity Metadata Listener (Requirements 3 & 4)
   // Ensures newest message moves the conversation to the top across all clients
   useEffect(() => {
-    if (!firebaseDb || !orgId) return;
+    if (!orgId) return;
 
     if (conversationListenerRef.current) {
       conversationListenerRef.current();
       conversationListenerRef.current = null;
     }
 
-    try {
-      const orgFilter = Array.from(new Set([
-        orgId,
-        activeOrganization?.organizationId,
-        activeOrganization?.id,
-        (user as any)?.organizationId,
-        'org_default',
-        'default-org'
-      ].filter(Boolean) as string[]));
+    if (firebaseDb) {
+      try {
+        const orgFilter = Array.from(new Set([
+          orgId,
+          activeOrganization?.organizationId,
+          activeOrganization?.id,
+          (user as any)?.organizationId,
+          'org_default',
+          'default-org'
+        ].filter(Boolean) as string[]));
 
-      const qConversations = query(
-        collection(firebaseDb, 'conversations'),
-        where('organizationId', 'in', orgFilter)
-      );
+        const qConversations = query(
+          collection(firebaseDb, 'conversations'),
+          where('organizationId', 'in', orgFilter)
+        );
 
-      const unsubscribe = onSnapshot(
-        qConversations,
-        (snapshot) => {
-          const newMetaMap: Record<string, any> = {};
-          const newUnreads: Record<string, number> = {};
+        const unsubscribe = onSnapshot(
+          qConversations,
+          (snapshot) => {
+            const newMetaMap: Record<string, any> = {};
+            const newUnreads: Record<string, number> = {};
 
-          snapshot.docs.forEach((docSnap) => {
-            const data = docSnap.data();
-            let lastAt = new Date().toISOString();
-            if (data.lastMessageAt?.toDate) {
-              lastAt = data.lastMessageAt.toDate().toISOString();
-            } else if (data.lastMessageAt?.seconds) {
-              lastAt = new Date(data.lastMessageAt.seconds * 1000).toISOString();
-            } else if (typeof data.lastMessageAt === 'string') {
-              lastAt = data.lastMessageAt;
-            } else if (data.lastMessageAtIso) {
-              lastAt = data.lastMessageAtIso;
-            }
+            snapshot.docs.forEach((docSnap) => {
+              const data = docSnap.data();
+              let lastAt = new Date().toISOString();
+              if (data.lastMessageAt?.toDate) {
+                lastAt = data.lastMessageAt.toDate().toISOString();
+              } else if (data.lastMessageAt?.seconds) {
+                lastAt = new Date(data.lastMessageAt.seconds * 1000).toISOString();
+              } else if (typeof data.lastMessageAt === 'string') {
+                lastAt = data.lastMessageAt;
+              } else if (data.lastMessageAtIso) {
+                lastAt = data.lastMessageAtIso;
+              }
 
-            const myIds = Array.from(new Set([
-              String(currentUid || ''),
-              String(user?.id || ''),
-              String(user?.uid || ''),
-              String((user as any)?.firebaseUid || ''),
-              String(user?.email || '').toLowerCase(),
-              String(user?.email || '').toLowerCase().replace(/\./g, '_'),
-            ].filter(Boolean)));
+              const myIds = Array.from(new Set([
+                String(currentUid || ''),
+                String(user?.id || ''),
+                String(user?.uid || ''),
+                String((user as any)?.firebaseUid || ''),
+                String(user?.email || '').toLowerCase(),
+                String(user?.email || '').toLowerCase().replace(/\./g, '_'),
+              ].filter(Boolean)));
 
-            let unreadForMe = 0;
-            // 1. Nested map check
-            if (data.unreadCounts && typeof data.unreadCounts === 'object') {
+              let unreadForMe = 0;
+              // 1. Nested map check
+              if (data.unreadCounts && typeof data.unreadCounts === 'object') {
+                for (const id of myIds) {
+                  const safeId = id.replace(/\./g, '_');
+                  if (typeof data.unreadCounts[id] === 'number') {
+                    unreadForMe = Math.max(unreadForMe, data.unreadCounts[id]);
+                  }
+                  if (typeof data.unreadCounts[safeId] === 'number') {
+                    unreadForMe = Math.max(unreadForMe, data.unreadCounts[safeId]);
+                  }
+                }
+              }
+              // 2. Flat dot-notation check
               for (const id of myIds) {
                 const safeId = id.replace(/\./g, '_');
-                if (typeof data.unreadCounts[id] === 'number') {
-                  unreadForMe = Math.max(unreadForMe, data.unreadCounts[id]);
+                const flatKey = `unreadCounts.${id}`;
+                if (typeof data[flatKey] === 'number') {
+                  unreadForMe = Math.max(unreadForMe, data[flatKey]);
                 }
-                if (typeof data.unreadCounts[safeId] === 'number') {
-                  unreadForMe = Math.max(unreadForMe, data.unreadCounts[safeId]);
+                const safeFlatKey = `unreadCounts.${safeId}`;
+                if (typeof data[safeFlatKey] === 'number') {
+                  unreadForMe = Math.max(unreadForMe, data[safeFlatKey]);
                 }
               }
-            }
-            // 2. Flat dot-notation check
-            for (const id of myIds) {
-              const safeId = id.replace(/\./g, '_');
-              const flatKey = `unreadCounts.${id}`;
-              if (typeof data[flatKey] === 'number') {
-                unreadForMe = Math.max(unreadForMe, data[flatKey]);
+
+              // 3. Dot fallback if last message was sent by someone else and not marked read
+              const lastSender = String(data.lastSenderId || '');
+              const isMe = myIds.includes(lastSender);
+              if (!isMe && data.lastMessageIsRead === false && unreadForMe === 0) {
+                unreadForMe = 1;
               }
-              const safeFlatKey = `unreadCounts.${safeId}`;
-              if (typeof data[safeFlatKey] === 'number') {
-                unreadForMe = Math.max(unreadForMe, data[safeFlatKey]);
+
+              // If user currently has this exact conversation open, unread count is strictly 0
+              const isOpen =
+                (selectedConversationId && selectedConversationId === docSnap.id) ||
+                (selectedUserId && (
+                  String(data.targetId) === String(selectedUserId) ||
+                  (Array.isArray(data.participants) && data.participants.includes(String(selectedUserId)))
+                ));
+
+              if (isOpen) {
+                unreadForMe = 0;
               }
-            }
 
-            // 3. Dot fallback if last message was sent by someone else and not marked read
-            const lastSender = String(data.lastSenderId || '');
-            const isMe = myIds.includes(lastSender);
-            if (!isMe && data.lastMessageIsRead === false && unreadForMe === 0) {
-              unreadForMe = 1;
-            }
+              // Key by conversation ID
+              newUnreads[docSnap.id] = unreadForMe;
 
-            // If user currently has this exact conversation open, unread count is strictly 0
-            const isOpen =
-              (selectedConversationId && selectedConversationId === docSnap.id) ||
-              (selectedUserId && (
-                String(data.targetId) === String(selectedUserId) ||
-                (Array.isArray(data.participants) && data.participants.includes(String(selectedUserId)))
-              ));
+              // Also key by the other participant's ID so contact list rows map reliably
+              if (Array.isArray(data.participants)) {
+                data.participants.forEach((p: any) => {
+                  const pid = String(p || '');
+                  if (!myIds.includes(pid)) {
+                    newUnreads[pid] = unreadForMe;
+                  }
+                });
+              }
+              if (Array.isArray(data.participantUids)) {
+                data.participantUids.forEach((p: any) => {
+                  const pid = String(p || '');
+                  if (!myIds.includes(pid)) {
+                    newUnreads[pid] = unreadForMe;
+                  }
+                });
+              }
+              if (data.targetId && !myIds.includes(String(data.targetId))) {
+                newUnreads[String(data.targetId)] = unreadForMe;
+              }
+              if (!isMe && lastSender) {
+                newUnreads[lastSender] = unreadForMe;
+              }
 
-            if (isOpen) {
-              unreadForMe = 0;
-            }
+              const metaObj = {
+                lastMessageText: data.lastMessageText || data.lastMessage || '',
+                lastMessageAt: lastAt,
+                lastSenderId: data.lastSenderId,
+                lastSenderName: data.lastSenderName || 'Member',
+                lastMessageIsRead: Boolean(data.lastMessageIsRead),
+                lastMessageStatus: data.lastMessageStatus || (data.lastMessageIsRead ? 'read' : 'sent'),
+                unreadCount: unreadForMe
+              };
 
-            // Key by conversation ID
-            newUnreads[docSnap.id] = unreadForMe;
+              newMetaMap[docSnap.id] = metaObj;
+              if (Array.isArray(data.participants)) {
+                data.participants.forEach((p: any) => {
+                  const pid = String(p || '');
+                  if (!myIds.includes(pid)) {
+                    newMetaMap[pid] = metaObj;
+                  }
+                });
+              }
+              if (data.targetId && !myIds.includes(String(data.targetId))) {
+                newMetaMap[String(data.targetId)] = metaObj;
+              }
+              if (!isMe && lastSender) {
+                newMetaMap[lastSender] = metaObj;
+              }
+            });
 
-            // Also key by the other participant's ID so contact list rows map reliably
-            if (Array.isArray(data.participants)) {
-              data.participants.forEach((p: any) => {
-                const pid = String(p || '');
-                if (!myIds.includes(pid)) {
-                  newUnreads[pid] = unreadForMe;
+            setConvMetaMap((prev) => {
+              const merged = { ...prev, ...newMetaMap };
+              try {
+                localStorage.setItem(`pms_conv_meta_${orgId}`, JSON.stringify(merged));
+              } catch (e) { }
+              return merged;
+            });
+
+            setConvMetaMap((prev) => {
+              const rank: Record<string, number> = { failed: 0, pending: 1, sending: 1, sent: 2, delivered: 3, read: 4 };
+              const merged = { ...prev };
+              Object.entries(newMetaMap).forEach(([k, inc]) => {
+                const cur = merged[k];
+                if (!cur) {
+                  merged[k] = inc;
+                  return;
+                }
+                const curTime = cur.lastMessageAt ? new Date(cur.lastMessageAt).getTime() : 0;
+                const incTime = inc.lastMessageAt ? new Date(inc.lastMessageAt).getTime() : 0;
+                // Never let stale Firestore snapshot overwrite newer SQLite status or downgrade same message
+                if (cur.lastMessageId && incTime <= curTime + 2000) {
+                  const curRank = rank[String(cur.lastMessageStatus || 'sent')] ?? 2;
+                  const incRank = rank[String(inc.lastMessageStatus || 'sent')] ?? 2;
+                  merged[k] = {
+                    ...inc,
+                    ...cur,
+                    lastMessageText: inc.lastMessageText || cur.lastMessageText,
+                    lastMessageStatus: curRank >= incRank ? cur.lastMessageStatus : inc.lastMessageStatus,
+                    lastMessageIsRead: curRank >= incRank ? cur.lastMessageIsRead : inc.lastMessageIsRead,
+                  };
+                } else {
+                  merged[k] = inc;
                 }
               });
-            }
-            if (Array.isArray(data.participantUids)) {
-              data.participantUids.forEach((p: any) => {
-                const pid = String(p || '');
-                if (!myIds.includes(pid)) {
-                  newUnreads[pid] = unreadForMe;
-                }
-              });
-            }
-            if (data.targetId && !myIds.includes(String(data.targetId))) {
-              newUnreads[String(data.targetId)] = unreadForMe;
-            }
-            if (!isMe && lastSender) {
-              newUnreads[lastSender] = unreadForMe;
-            }
+              try {
+                localStorage.setItem(`pms_conv_meta_${orgId}`, JSON.stringify(merged));
+              } catch (e) { }
+              return merged;
+            });
 
-            const metaObj = {
-              lastMessageText: data.lastMessageText || data.lastMessage || '',
-              lastMessageAt: lastAt,
-              lastSenderId: data.lastSenderId,
-              lastSenderName: data.lastSenderName || 'Member',
-              lastMessageIsRead: Boolean(data.lastMessageIsRead),
-              lastMessageStatus: data.lastMessageStatus || (data.lastMessageIsRead ? 'read' : 'sent'),
-              unreadCount: unreadForMe
+            const distinctStoreUnreads: Record<string, number> = {};
+            snapshot.docs.forEach((docSnap) => {
+              distinctStoreUnreads[docSnap.id] = newUnreads[docSnap.id] || 0;
+            });
+            useCommunicationStore.getState().setUnreadCounts(distinctStoreUnreads);
+          },
+          (err) => {
+            console.warn('Conversations real-time subscription notice:', err.message);
+          }
+        );
+
+        conversationListenerRef.current = unsubscribe;
+      } catch (e) { }
+    }
+
+    // Hydrate authoritative conversation metadata from SQLite backend & listen globally across ALL conversations
+    const hydrateBackendConversations = async () => {
+      try {
+        const res = await api.get('/api/messages/conversations');
+        if (!Array.isArray(res.data)) return;
+        const statusRank: Record<string, number> = {
+          failed: 0,
+          pending: 1,
+          sending: 1,
+          sent: 2,
+          delivered: 3,
+          read: 4,
+        };
+        setConvMetaMap((prev) => {
+          const next = { ...prev };
+          res.data.forEach((conv: any) => {
+            const cid = String(conv.conversationId || conv.id || '');
+            if (!cid) return;
+            const cur = next[cid];
+            const incomingStatus = conv.lastMessageStatus || 'sent';
+            const sameMsg = cur?.lastMessageId && conv.lastMessageId && String(cur.lastMessageId) === String(conv.lastMessageId);
+            const resolvedStatus = sameMsg
+              ? ((statusRank[incomingStatus] ?? 2) >= (statusRank[String(cur.lastMessageStatus || 'sent')] ?? 2)
+                ? incomingStatus
+                : cur.lastMessageStatus)
+              : incomingStatus;
+            next[cid] = {
+              ...(cur || {}),
+              lastMessageId: conv.lastMessageId || cur?.lastMessageId,
+              lastMessageText: conv.lastMessageText || cur?.lastMessageText || '',
+              lastMessageAt: conv.lastMessageAt || cur?.lastMessageAt || new Date().toISOString(),
+              lastSenderId: conv.lastSenderId || cur?.lastSenderId || '',
+              lastSenderName: conv.lastSenderName || cur?.lastSenderName || '',
+              lastMessageStatus: resolvedStatus,
+              lastMessageIsRead: resolvedStatus === 'read',
             };
-
-            newMetaMap[docSnap.id] = metaObj;
-            if (Array.isArray(data.participants)) {
-              data.participants.forEach((p: any) => {
-                const pid = String(p || '');
-                if (!myIds.includes(pid)) {
-                  newMetaMap[pid] = metaObj;
-                }
-              });
-            }
-            if (data.targetId && !myIds.includes(String(data.targetId))) {
-              newMetaMap[String(data.targetId)] = metaObj;
-            }
-            if (!isMe && lastSender) {
-              newMetaMap[lastSender] = metaObj;
-            }
           });
+          try {
+            localStorage.setItem(`pms_conv_meta_${orgId}`, JSON.stringify(next));
+          } catch { }
+          return next;
+        });
+      } catch { }
+    };
 
-          setConvMetaMap((prev) => {
-            const merged = { ...prev, ...newMetaMap };
-            try {
-              localStorage.setItem(`pms_conv_meta_${orgId}`, JSON.stringify(merged));
-            } catch (e) {}
-            return merged;
-          });
+    hydrateBackendConversations();
 
-          setUnreadMap((prev) => ({ ...prev, ...newUnreads }));
+    const sock = getSocket();
+    const onGlobalConvUpdate = (conv: any) => {
+      if (!conv) return;
+      const cid = String(conv.conversationId || conv.id || '');
+      if (!cid) return;
+      setConvMetaMap((prev) => {
+        const cur = prev[cid];
+        const statusRank: Record<string, number> = { failed: 0, pending: 1, sending: 1, sent: 2, delivered: 3, read: 4 };
+        const incomingStatus = conv.lastMessageStatus || cur?.lastMessageStatus || 'sent';
+        const sameMsg = Boolean(cur?.lastMessageId && conv.lastMessageId && String(cur.lastMessageId) === String(conv.lastMessageId));
+        const nextStatus = sameMsg
+          ? ((statusRank[incomingStatus] ?? 2) >= (statusRank[String(cur?.lastMessageStatus || 'sent')] ?? 2)
+            ? incomingStatus
+            : cur?.lastMessageStatus || incomingStatus)
+          : incomingStatus;
+        const next = {
+          ...prev,
+          [cid]: {
+            ...(cur || {}),
+            lastMessageId: conv.lastMessageId || cur?.lastMessageId,
+            lastMessageText: conv.lastMessageText || cur?.lastMessageText || '',
+            lastMessageAt: conv.lastMessageAt || cur?.lastMessageAt || new Date().toISOString(),
+            lastSenderId: conv.lastSenderId || cur?.lastSenderId || '',
+            lastSenderName: conv.lastSenderName || cur?.lastSenderName || '',
+            lastMessageStatus: nextStatus,
+            lastMessageIsRead: nextStatus === 'read',
+          },
+        };
+        try {
+          localStorage.setItem(`pms_conv_meta_${orgId}`, JSON.stringify(next));
+        } catch { }
+        return next;
+      });
+    };
 
-          const distinctStoreUnreads: Record<string, number> = {};
-          snapshot.docs.forEach((docSnap) => {
-            distinctStoreUnreads[docSnap.id] = newUnreads[docSnap.id] || 0;
-          });
-          useCommunicationStore.getState().setUnreadCounts(distinctStoreUnreads);
-        },
-        (err) => {
-          console.warn('Conversations real-time subscription notice:', err.message);
+    const onGlobalMsgStatus = (upd: any) => {
+      if (!upd?.conversationId) return;
+      const cid = String(upd.conversationId);
+      setConvMetaMap((prev) => {
+        const cur = prev[cid];
+        if (!cur) return prev;
+        if (cur.lastMessageId && upd.messageId && String(cur.lastMessageId) !== String(upd.messageId)) {
+          return prev;
         }
-      );
+        const statusRank: Record<string, number> = { failed: 0, pending: 1, sending: 1, sent: 2, delivered: 3, read: 4 };
+        const curRank = statusRank[String(cur.lastMessageStatus || 'sent')] ?? 2;
+        const incRank = statusRank[String(upd.status || 'sent')] ?? 2;
+        if (incRank <= curRank) return prev;
+        const next = {
+          ...prev,
+          [cid]: {
+            ...cur,
+            lastMessageStatus: upd.status,
+            lastMessageIsRead: upd.status === 'read',
+          },
+        };
+        try {
+          localStorage.setItem(`pms_conv_meta_${orgId}`, JSON.stringify(next));
+        } catch { }
+        return next;
+      });
+    };
 
-      conversationListenerRef.current = unsubscribe;
-      return () => {
-        if (conversationListenerRef.current) {
-          conversationListenerRef.current();
-          conversationListenerRef.current = null;
-        }
-      };
-    } catch (e) {}
-  }, [orgId, currentUid]);
+    const onGlobalMsgNew = (incoming: any) => {
+      if (!incoming?.conversationId) return;
+      const cid = String(incoming.conversationId);
+      const preview =
+        incoming.content ||
+        (incoming.messageType === 'audio'
+          ? 'Voice message'
+          : incoming.messageType === 'image'
+            ? 'Photo'
+            : incoming.fileName
+              ? `Attachment: ${incoming.fileName}`
+              : 'Message');
+      setConvMetaMap((prev) => {
+        const next = {
+          ...prev,
+          [cid]: {
+            ...(prev[cid] || {}),
+            lastMessageId: incoming.id || incoming.messageId,
+            lastMessageText: preview,
+            lastMessageAt: incoming.createdAt || new Date().toISOString(),
+            lastSenderId: incoming.senderId || incoming.sender?.id || '',
+            lastSenderName: incoming.sender?.name || 'Member',
+            lastMessageStatus: incoming.status || 'sent',
+            lastMessageIsRead: incoming.status === 'read',
+          },
+        };
+        try {
+          localStorage.setItem(`pms_conv_meta_${orgId}`, JSON.stringify(next));
+        } catch { }
+        return next;
+      });
+    };
+
+    sock?.on('conversation:update', onGlobalConvUpdate);
+    sock?.on('message:status', onGlobalMsgStatus);
+    sock?.on('message:new', onGlobalMsgNew);
+
+    return () => {
+      sock?.off('conversation:update', onGlobalConvUpdate);
+      sock?.off('message:status', onGlobalMsgStatus);
+      sock?.off('message:new', onGlobalMsgNew);
+      if (conversationListenerRef.current) {
+        conversationListenerRef.current();
+        conversationListenerRef.current = null;
+      }
+    };
+  }, [orgId, currentUid, socketConnected]);
 
   // Real-Time Activity Handlers (Typing, Recording audio, Sending attachment)
   const handleActivityChange = useCallback(
@@ -1124,8 +1309,8 @@ export default function Messages() {
           updatedAt: serverTimestamp()
         },
         { merge: true }
-      ).catch(() => {});
-    } catch {}
+      ).catch(() => { });
+    } catch { }
   }, [selectedConversationId, selectedConversationType, selectedUserId, currentUid, user?.name, orgId]);
 
   const clearUserTyping = useCallback(() => {
@@ -1147,8 +1332,8 @@ export default function Messages() {
           updatedAt: serverTimestamp()
         },
         { merge: true }
-      ).catch(() => {});
-    } catch (e) {}
+      ).catch(() => { });
+    } catch (e) { }
   }, [selectedConversationId, currentUid, orgId]);
 
   // Real-time listener for typing indicator in active conversation
@@ -1202,7 +1387,7 @@ export default function Messages() {
         clearUserTyping();
       };
     } catch (e) {
-      return () => {};
+      return () => { };
     }
   }, [selectedConversationId, currentUid, clearUserTyping]);
 
@@ -1241,9 +1426,40 @@ export default function Messages() {
       firestoreUnsubscribeRef.current = null;
     }
 
-    // Step 2: Synchronously purge previous messages state so no messages bleed across users (Requirement 6)
-    setMessages([]);
-    setIsLoadingMessages(true);
+    // Save current conversation messages in memory cache before switching for instant back-and-forth rendering
+    if (selectedConversationId && messages.length > 0) {
+      messagesCacheRef.current[selectedConversationId] = messages;
+    }
+
+    // Step 2: Synchronously load cached messages for target chat (zero blank/spinner flash) or clear if uncached
+    let nextInitialMessages: ChatMessage[] | null = messagesCacheRef.current[convId] || null;
+    if (!nextInitialMessages) {
+      try {
+        const raw = localStorage.getItem(`pms_chat_cache_${orgId}_${convId}`);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0 && parsed.every((m: any) => !m.conversationId || m.conversationId === convId)) {
+            nextInitialMessages = type === 'ai'
+              ? parsed
+              : parsed.filter((m: any) => {
+                  const idStr = String(m.id || '');
+                  return idStr.startsWith('msg_') || idStr.startsWith('temp_') || idStr.startsWith('gen-init-');
+                });
+            if (nextInitialMessages.length > 0) {
+              messagesCacheRef.current[convId] = nextInitialMessages;
+            }
+          }
+        }
+      } catch { }
+    }
+
+    if (nextInitialMessages && nextInitialMessages.length > 0) {
+      setMessages(nextInitialMessages);
+      setIsLoadingMessages(false);
+    } else {
+      setMessages([]);
+      setIsLoadingMessages(type !== 'ai');
+    }
     setShowThreadSearch(false);
     setMessageSearchQuery('');
 
@@ -1308,9 +1524,9 @@ export default function Messages() {
         });
 
         const convRef = doc(firebaseDb, 'conversations', convId);
-        updateDoc(convRef, clearUpdates).catch(() => {});
+        updateDoc(convRef, clearUpdates).catch(() => { });
         useCommunicationStore.getState().clearUnread(convId);
-      } catch (e) {}
+      } catch (e) { }
     }
   };
 
@@ -1322,12 +1538,17 @@ export default function Messages() {
       return;
     }
 
-    setIsLoadingMessages(true);
-
-    // Clean up any existing listener to guarantee ZERO duplicate listeners (Requirement 5 & 44)
     if (firestoreUnsubscribeRef.current) {
       firestoreUnsubscribeRef.current();
       firestoreUnsubscribeRef.current = null;
+    }
+
+    const memCached = messagesCacheRef.current[selectedConversationId];
+    if (memCached && memCached.length > 0) {
+      setMessages(memCached);
+      setIsLoadingMessages(false);
+    } else {
+      setIsLoadingMessages(selectedConversationType !== 'ai');
     }
 
     // Verify local cache: strictly load ONLY messages matching current selectedConversationId (Requirement 6)
@@ -1395,9 +1616,9 @@ export default function Messages() {
       setMessages([]);
     }
 
-    // Set up real-time listener strictly scoped to conversationId AND organizationId (ORGANIZATION ISOLATION)
+    // Set up Firestore listener ONLY for AI Assistant (SQLite + Socket.IO is authoritative for DM/Channel/Team)
     try {
-      if (firebaseDb) {
+      if (firebaseDb && selectedConversationType === 'ai') {
         const q = query(
           collection(firebaseDb, 'messages'),
           where('conversationId', '==', selectedConversationId),
@@ -1503,7 +1724,7 @@ export default function Messages() {
                     isRead: true,
                     status: 'read',
                     readBy: arrayUnion(String(currentUid)),
-                  }).catch(() => {});
+                  }).catch(() => { });
                 });
                 if (selectedConversationId) {
                   const clearPayload: Record<string, any> = {
@@ -1513,7 +1734,7 @@ export default function Messages() {
                   };
                   if (user?.id) clearPayload[`unreadCounts.${user.id}`] = 0;
                   if (user?.uid) clearPayload[`unreadCounts.${user.uid}`] = 0;
-                  updateDoc(doc(firebaseDb, 'conversations', selectedConversationId), clearPayload).catch(() => {});
+                  updateDoc(doc(firebaseDb, 'conversations', selectedConversationId), clearPayload).catch(() => { });
 
                   setUnreadMap((prev) => ({
                     ...prev,
@@ -1562,7 +1783,7 @@ export default function Messages() {
                 );
                 try {
                   localStorage.setItem(localCacheKey, JSON.stringify(merged));
-                } catch (e) {}
+                } catch (e) { }
                 return merged;
               });
             } else {
@@ -1620,15 +1841,41 @@ export default function Messages() {
           if (firstUnread) setFirstUnreadMsgId(firstUnread.id);
 
           setMessages((prev) => {
+            const rank: Record<string, number> = {
+              failed: 0,
+              pending: 1,
+              sending: 1,
+              sent: 2,
+              delivered: 3,
+              read: 4,
+            };
             const byId = new Map<string, ChatMessage>();
             prev.forEach((m) => {
               if (!m.conversationId || m.conversationId === selectedConversationId) {
-                byId.set(String(m.id), m);
+                // Only keep SQLite/pending messages for non-AI conversations so stale Firestore IDs never linger
+                const idStr = String(m.id);
+                if (idStr.startsWith('msg_') || idStr.startsWith('temp_') || idStr.startsWith('gen-init-')) {
+                  byId.set(idStr, m);
+                }
               }
             });
             rows.forEach((m) => {
               const existing = byId.get(String(m.id));
-              byId.set(String(m.id), existing ? { ...existing, ...m } : m);
+              if (!existing) {
+                byId.set(String(m.id), m);
+              } else {
+                const exRank = rank[String(existing.status || 'sent')] ?? 2;
+                const incRank = rank[String(m.status || 'sent')] ?? 2;
+                const bestStatus = exRank > incRank ? existing.status : m.status;
+                byId.set(String(m.id), {
+                  ...existing,
+                  ...m,
+                  status: bestStatus as any,
+                  isRead: bestStatus === 'read' || Boolean(existing.isRead) || Boolean(m.isRead),
+                  deliveredAt: existing.deliveredAt || m.deliveredAt || null,
+                  readAt: existing.readAt || m.readAt || null,
+                });
+              }
             });
             const merged = Array.from(byId.values()).sort(
               (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
@@ -1641,10 +1888,26 @@ export default function Messages() {
           markConversationReadRealtime(selectedConversationId);
           useCommunicationStore.getState().clearUnread(selectedConversationId);
         }
-      } catch {}
+      } catch { } finally {
+        if (!cancelled) setIsLoadingMessages(false);
+      }
     };
 
     loadBackendMessages();
+
+    const statusRank: Record<string, number> = {
+      failed: 0,
+      pending: 1,
+      sending: 1,
+      sent: 2,
+      delivered: 3,
+      read: 4,
+    };
+    const pickHigherStatus = (a?: string, b?: string) => {
+      const sa = String(a || 'sent');
+      const sb = String(b || 'sent');
+      return (statusRank[sa] ?? 2) >= (statusRank[sb] ?? 2) ? sa : sb;
+    };
 
     const sock = getSocket();
     const onMessageNew = (incoming: any) => {
@@ -1657,7 +1920,16 @@ export default function Messages() {
         );
         if (idx >= 0) {
           const copy = [...prev];
-          copy[idx] = { ...copy[idx], ...incoming };
+          const existing = copy[idx];
+          const bestStatus = pickHigherStatus(existing.status, incoming.status);
+          copy[idx] = {
+            ...existing,
+            ...incoming,
+            status: bestStatus as any,
+            isRead: bestStatus === 'read' || Boolean(existing.isRead) || Boolean(incoming.isRead),
+            deliveredAt: existing.deliveredAt || incoming.deliveredAt || null,
+            readAt: existing.readAt || incoming.readAt || null,
+          };
           return copy;
         }
         return [...prev, incoming].sort(
@@ -1666,7 +1938,14 @@ export default function Messages() {
       });
 
       const sId = String(incoming.senderId || incoming.sender?.id || '');
-      const isOwn = sId === String(currentUid) || sId === String(user?.id);
+      const myIds = [
+        String(currentUid || ''),
+        String(user?.id || ''),
+        String(user?.uid || ''),
+        String((user as any)?.firebaseUid || ''),
+        String(user?.email || '').toLowerCase(),
+      ].filter(Boolean);
+      const isOwn = myIds.includes(sId);
       if (!isOwn && isAppTabActive()) {
         markConversationReadRealtime(selectedConversationId);
       }
@@ -1677,10 +1956,11 @@ export default function Messages() {
       setMessages((prev) =>
         prev.map((m) => {
           if (String(m.id) !== String(upd.messageId)) return m;
+          const nextStatus = pickHigherStatus(m.status, upd.status || m.status);
           return {
             ...m,
-            status: upd.status || m.status,
-            isRead: upd.status === 'read' ? true : m.isRead,
+            status: nextStatus as any,
+            isRead: nextStatus === 'read' ? true : m.isRead,
             deliveredAt: upd.deliveredAt || m.deliveredAt,
             readAt: upd.readAt || m.readAt,
             deliveredTo: upd.deliveredTo || m.deliveredTo,
@@ -1691,12 +1971,17 @@ export default function Messages() {
       setConvMetaMap((prev) => {
         const cur = prev[selectedConversationId];
         if (!cur) return prev;
+        if (cur.lastMessageId && upd.messageId && String(cur.lastMessageId) !== String(upd.messageId)) {
+          return prev;
+        }
+        const nextStatus = pickHigherStatus(cur.lastMessageStatus, upd.status || cur.lastMessageStatus);
+        if (nextStatus === cur.lastMessageStatus) return prev;
         return {
           ...prev,
           [selectedConversationId]: {
             ...cur,
-            lastMessageStatus: upd.status || cur.lastMessageStatus,
-            lastMessageIsRead: upd.status === 'read' ? true : cur.lastMessageIsRead,
+            lastMessageStatus: nextStatus,
+            lastMessageIsRead: nextStatus === 'read' ? true : cur.lastMessageIsRead,
           },
         };
       });
@@ -1782,15 +2067,58 @@ export default function Messages() {
       } else {
         setHasMoreOlder(false);
       }
-    } catch {} finally {
+    } catch { } finally {
       setIsLoadingOlder(false);
     }
   };
 
-  // Scroll to bottom when messages update
+  // Scroll to bottom when messages update & mirror latest authoritative message status into left sidebar
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+    if (selectedConversationId) {
+      messagesCacheRef.current[selectedConversationId] = messages;
+    }
+    const isInitialConvSwitch = lastScrolledConvRef.current !== selectedConversationId;
+    if (messages.length > 0) {
+      lastScrolledConvRef.current = selectedConversationId || null;
+      messagesEndRef.current?.scrollIntoView({ behavior: isInitialConvSwitch ? 'auto' : 'smooth' });
+    }
+    if (!selectedConversationId || selectedConversationType === 'ai' || messages.length === 0) return;
+
+    const latest = messages[messages.length - 1];
+    if (!latest || String(latest.conversationId || selectedConversationId) !== String(selectedConversationId)) return;
+
+    const resolvedStatus = latest.isRead ? 'read' : (latest.status || 'sent');
+    setConvMetaMap((prev) => {
+      const cur = prev[selectedConversationId];
+      if (
+        cur &&
+        String(cur.lastMessageId || '') === String(latest.id) &&
+        cur.lastMessageStatus === resolvedStatus &&
+        cur.lastMessageIsRead === (resolvedStatus === 'read')
+      ) {
+        return prev;
+      }
+      const next = {
+        ...prev,
+        [selectedConversationId]: {
+          ...(cur || {}),
+          lastMessageId: latest.id,
+          lastMessageText: latest.isDeleted
+            ? 'This message was deleted'
+            : latest.content || latest.fileName || cur?.lastMessageText || '',
+          lastMessageAt: latest.createdAt || cur?.lastMessageAt || new Date().toISOString(),
+          lastSenderId: latest.senderId || latest.sender?.id || cur?.lastSenderId || '',
+          lastSenderName: latest.sender?.name || cur?.lastSenderName || 'Member',
+          lastMessageStatus: resolvedStatus,
+          lastMessageIsRead: resolvedStatus === 'read',
+        },
+      };
+      try {
+        localStorage.setItem(`pms_conv_meta_${orgId}`, JSON.stringify(next));
+      } catch { }
+      return next;
+    });
+  }, [messages, selectedConversationId, selectedConversationType, orgId]);
 
   // 4. SEND MESSAGE HANDLER WITH FIRESTORE PERSISTENCE (Requirements 3, 7, 8, 10, 13, 14)
   const handleSendMessage = async (content: string, fileAttachment?: { name: string; url: string; size: number }) => {
@@ -1810,7 +2138,7 @@ export default function Messages() {
       if (sock?.connected) {
         sock.emit('message:edit', { messageId: editId, content });
       } else {
-        api.put(`/api/messages/${encodeURIComponent(editId)}/edit`, { content }).catch(() => {});
+        api.put(`/api/messages/${encodeURIComponent(editId)}/edit`, { content }).catch(() => { });
       }
 
       if (firebaseDb) {
@@ -1822,7 +2150,7 @@ export default function Messages() {
             isEdited: true,
             updatedAt: serverTimestamp()
           });
-        } catch (e) {}
+        } catch (e) { }
       }
       return;
     }
@@ -1833,19 +2161,19 @@ export default function Messages() {
     const targetUserId = selectedConversationType === 'dm' ? String(selectedUserId) : null;
     const participants = selectedConversationType === 'dm'
       ? Array.from(new Set([
-          String(currentUid),
-          String(user?.id || ''),
-          String(user?.uid || ''),
-          String((user as any)?.firebaseUid || ''),
-          String(user?.email || '').toLowerCase(),
-          String(selectedUserId || ''),
-          String(targetUserId || ''),
-          String(activeContactObj?.id || ''),
-          String(activeContactObj?.uid || ''),
-          String((activeContactObj as any)?.firebaseUid || ''),
-          String((activeContactObj as any)?.sqlId || ''),
-          String(activeContactObj?.email || '').toLowerCase()
-        ].filter(Boolean)))
+        String(currentUid),
+        String(user?.id || ''),
+        String(user?.uid || ''),
+        String((user as any)?.firebaseUid || ''),
+        String(user?.email || '').toLowerCase(),
+        String(selectedUserId || ''),
+        String(targetUserId || ''),
+        String(activeContactObj?.id || ''),
+        String(activeContactObj?.uid || ''),
+        String((activeContactObj as any)?.firebaseUid || ''),
+        String((activeContactObj as any)?.sqlId || ''),
+        String(activeContactObj?.email || '').toLowerCase()
+      ].filter(Boolean)))
       : [];
 
     const isImageAttachment = Boolean(
@@ -1866,12 +2194,12 @@ export default function Messages() {
     const msgType = fileAttachment ? (isVoiceAttachment ? 'audio' : isImageAttachment ? 'image' : 'file') : 'text';
     const fileMime = fileAttachment
       ? (isImageAttachment
-          ? 'image/jpeg'
-          : isVoiceAttachment
+        ? 'image/jpeg'
+        : isVoiceAttachment
           ? 'audio/webm'
           : fileAttachment.name.endsWith('.pdf')
-          ? 'application/pdf'
-          : 'application/octet-stream')
+            ? 'application/pdf'
+            : 'application/octet-stream')
       : null;
 
     const isCurrentlyOffline = !navigator.onLine || isOffline;
@@ -1915,7 +2243,7 @@ export default function Messages() {
       const next = [...sanitizedPrev, newMsg];
       try {
         localStorage.setItem(`pms_chat_cache_${orgId}_${selectedConversationId}`, JSON.stringify(next));
-      } catch (e) {}
+      } catch (e) { }
       return next;
     });
 
@@ -1942,7 +2270,7 @@ export default function Messages() {
       };
       try {
         localStorage.setItem(`pms_conv_meta_${orgId}`, JSON.stringify(next));
-      } catch (e) {}
+      } catch (e) { }
       return next;
     });
 
@@ -1950,11 +2278,11 @@ export default function Messages() {
       selectedConversationType === 'dm'
         ? participants
         : Array.from(
-            new Set([
-              String(currentUid),
-              ...contacts.filter((c) => c.id !== AI_ASSISTANT_ID).flatMap((c) => [String(c.uid || c.id), String(c.id)].filter(Boolean)),
-            ])
-          );
+          new Set([
+            String(currentUid),
+            ...contacts.filter((c) => c.id !== AI_ASSISTANT_ID).flatMap((c) => [String(c.uid || c.id), String(c.id)].filter(Boolean)),
+          ])
+        );
 
     const socketPayload = {
       clientTempId: tempId,
@@ -1988,21 +2316,36 @@ export default function Messages() {
       const rtResult = await sendRealtimeMessage(socketPayload);
       if (rtResult.ok && rtResult.message) {
         const srv = rtResult.message;
+        const rank: Record<string, number> = { failed: 0, pending: 1, sending: 1, sent: 2, delivered: 3, read: 4 };
+        const pickBest = (a?: string, b?: string) =>
+          (rank[String(a || 'sent')] ?? 2) >= (rank[String(b || 'sent')] ?? 2) ? String(a || 'sent') : String(b || 'sent');
         setMessages((prev) =>
-          prev.map((m) =>
-            String(m.id) === tempId || String(m.id) === String(srv.id)
-              ? { ...m, ...srv, id: srv.id, messageId: srv.id }
-              : m
-          )
+          prev.map((m) => {
+            if (String(m.id) !== tempId && String(m.id) !== String(srv.id)) return m;
+            const best = pickBest(m.status, srv.status || 'sent');
+            return {
+              ...m,
+              ...srv,
+              id: srv.id,
+              messageId: srv.id,
+              status: best as any,
+              isRead: best === 'read' || Boolean(m.isRead) || Boolean(srv.isRead),
+              deliveredAt: m.deliveredAt || srv.deliveredAt || null,
+              readAt: m.readAt || srv.readAt || null,
+            };
+          })
         );
         setConvMetaMap((prev) => {
           const cur = prev[selectedConversationId];
           if (!cur) return prev;
+          const best = pickBest(cur.lastMessageStatus, srv.status || 'sent');
           return {
             ...prev,
             [selectedConversationId]: {
               ...cur,
-              lastMessageStatus: srv.status || 'sent',
+              lastMessageId: srv.id,
+              lastMessageStatus: best,
+              lastMessageIsRead: best === 'read',
             },
           };
         });
@@ -2079,7 +2422,7 @@ export default function Messages() {
             };
             try {
               localStorage.setItem(`pms_conv_meta_${orgId}`, JSON.stringify(updated));
-            } catch (e) {}
+            } catch (e) { }
             return updated;
           });
         }
@@ -2157,7 +2500,7 @@ export default function Messages() {
 
         try {
           await updateDoc(doc(firebaseDb, 'conversations', selectedConversationId), unreadUpdates);
-        } catch (e) {}
+        } catch (e) { }
 
         // Background sync to backend SQLite API if numeric SQL ID exists
         const sqlTargetId = (activeContactObj as any)?.sqlId || (typeof targetUserId === 'string' && /^\d+$/.test(targetUserId) ? Number(targetUserId) : undefined);
@@ -2165,7 +2508,7 @@ export default function Messages() {
           api.post('/api/messages', {
             content: content || (fileAttachment ? `Attachment: ${fileAttachment.name}` : ''),
             recipientId: sqlTargetId,
-          }).catch(() => {});
+          }).catch(() => { });
         }
 
         // AI Assistant Response Automation (Requirement 1)
@@ -2199,7 +2542,7 @@ export default function Messages() {
               const next = [...prev, aiMsg];
               try {
                 localStorage.setItem(`pms_chat_cache_${orgId}_${selectedConversationId}`, JSON.stringify(next));
-              } catch (e) {}
+              } catch (e) { }
               return next;
             });
 
@@ -2226,7 +2569,7 @@ export default function Messages() {
         };
         try {
           localStorage.setItem(`pms_conv_meta_${orgId}`, JSON.stringify(updated));
-        } catch (e) {}
+        } catch (e) { }
         return updated;
       });
       showToast('Failed to send message. Please tap Retry.');
@@ -2333,7 +2676,7 @@ export default function Messages() {
               };
               try {
                 localStorage.setItem(`pms_conv_meta_${orgId}`, JSON.stringify(updated));
-              } catch (e) {}
+              } catch (e) { }
               return updated;
             });
 
@@ -2380,7 +2723,7 @@ export default function Messages() {
           };
           try {
             localStorage.setItem(`pms_conv_meta_${orgId}`, JSON.stringify(updated));
-          } catch (e) {}
+          } catch (e) { }
           return updated;
         });
       }
@@ -2411,7 +2754,7 @@ export default function Messages() {
     if (sock?.connected && typeof msgId === 'string' && !msgId.startsWith('temp_')) {
       sock.emit('message:react', { messageId: msgId, emoji });
     } else if (typeof msgId === 'string' && !msgId.startsWith('temp_')) {
-      api.post(`/api/messages/${encodeURIComponent(msgId)}/react`, { emoji }).catch(() => {});
+      api.post(`/api/messages/${encodeURIComponent(msgId)}/react`, { emoji }).catch(() => { });
     }
 
     if (firebaseDb && typeof msgId === 'string' && !msgId.startsWith('temp_')) {
@@ -2419,7 +2762,7 @@ export default function Messages() {
         await updateDoc(doc(firebaseDb, 'messages', msgId), {
           reactions: nextReactionsMap
         });
-      } catch (e) {}
+      } catch (e) { }
     }
   };
 
@@ -2430,7 +2773,7 @@ export default function Messages() {
     );
     showToast('Updated starred messages');
     if (typeof msgId === 'string' && !msgId.startsWith('temp_')) {
-      api.post(`/api/messages/${encodeURIComponent(msgId)}/star`).catch(() => {});
+      api.post(`/api/messages/${encodeURIComponent(msgId)}/star`).catch(() => { });
     }
   };
 
@@ -2442,7 +2785,7 @@ export default function Messages() {
     );
     showToast(msg.isPinned ? 'Message unpinned' : 'Message pinned');
     if (typeof msg.id === 'string' && !msg.id.startsWith('temp_')) {
-      api.post(`/api/messages/${encodeURIComponent(msg.id)}/pin`).catch(() => {});
+      api.post(`/api/messages/${encodeURIComponent(msg.id)}/pin`).catch(() => { });
     }
   };
 
@@ -2451,7 +2794,7 @@ export default function Messages() {
     useCommunicationStore.getState().toggleMuteConversation(selectedConversationId);
     const isNowMuted = useCommunicationStore.getState().mutedConversations.has(selectedConversationId);
     showToast(isNowMuted ? 'Notifications muted for this chat' : 'Notifications unmuted');
-    api.post(`/api/messages/conversations/${encodeURIComponent(selectedConversationId)}/mute`).catch(() => {});
+    api.post(`/api/messages/conversations/${encodeURIComponent(selectedConversationId)}/mute`).catch(() => { });
   };
 
   const handleToggleArchiveCurrent = async () => {
@@ -2459,7 +2802,7 @@ export default function Messages() {
     useCommunicationStore.getState().toggleArchiveConversation(selectedConversationId);
     const isNowArchived = useCommunicationStore.getState().archivedConversations.has(selectedConversationId);
     showToast(isNowArchived ? 'Conversation archived' : 'Conversation unarchived');
-    api.post(`/api/messages/conversations/${encodeURIComponent(selectedConversationId)}/archive`).catch(() => {});
+    api.post(`/api/messages/conversations/${encodeURIComponent(selectedConversationId)}/archive`).catch(() => { });
   };
 
   // Delete Message: Delete for me vs Delete for everyone
@@ -2487,7 +2830,7 @@ export default function Messages() {
       if (sock?.connected) {
         sock.emit('message:delete', { messageId: msgId, mode });
       } else {
-        api.delete(`/api/messages/${encodeURIComponent(msgId)}?mode=${mode}`).catch(() => {});
+        api.delete(`/api/messages/${encodeURIComponent(msgId)}?mode=${mode}`).catch(() => { });
       }
     }
 
@@ -2500,7 +2843,7 @@ export default function Messages() {
           fileName: null,
           updatedAt: serverTimestamp()
         });
-      } catch (e) {}
+      } catch (e) { }
     }
   };
 
@@ -2509,7 +2852,7 @@ export default function Messages() {
     setMessages([]);
     try {
       localStorage.removeItem(`pms_chat_cache_${orgId}_${selectedConversationId}`);
-    } catch (e) {}
+    } catch (e) { }
     showToast('Chat cleared');
   };
 
@@ -2616,13 +2959,13 @@ export default function Messages() {
   };
 
   // Active Conversation Objects
-  const activeChannelObj = channels.find((c) => String(c.id) === String(selectedChannelId)) || 
+  const activeChannelObj = channels.find((c) => String(c.id) === String(selectedChannelId)) ||
     (selectedConversationType === 'channel' && selectedChannelId ? { id: selectedChannelId, name: String(selectedChannelId), description: 'Project Channel', isPrivate: false, membersCount: 5 } : null);
 
-  const activeTeamObj = teams.find((t) => String(t.id) === String(selectedTeamId)) || 
+  const activeTeamObj = teams.find((t) => String(t.id) === String(selectedTeamId)) ||
     (selectedConversationType === 'team' && selectedTeamId ? { id: selectedTeamId, name: String(selectedTeamId), description: 'Team Workspace Channel', department: 'Engineering', membersCount: 4 } : null);
 
-  const activeContactObj = contacts.find((c) => String(c.id) === String(selectedUserId) || (c.uid && String(c.uid) === String(selectedUserId))) || 
+  const activeContactObj = contacts.find((c) => String(c.id) === String(selectedUserId) || (c.uid && String(c.uid) === String(selectedUserId))) ||
     (selectedConversationType === 'dm' && selectedUserId ? { id: selectedUserId, uid: String(selectedUserId), name: String(selectedUserId), email: '', role: 'ROLE_EMPLOYEE', isOnline: false, status: 'offline' as const } : null) ||
     (selectedConversationType === 'ai' ? AI_CONTACT : null);
 
@@ -2778,6 +3121,17 @@ export default function Messages() {
   // Combine Channels, Teams, Contacts, and AI Assistant
   const allConversations: UnifiedConvItem[] = useMemo(() => {
     const list: UnifiedConvItem[] = [];
+    const myOwnIds = Array.from(
+      new Set(
+        [
+          String(currentUid || ''),
+          String(user?.id || ''),
+          String(user?.uid || ''),
+          String((user as any)?.firebaseUid || ''),
+          String(user?.email || '').toLowerCase(),
+        ].filter(Boolean)
+      )
+    );
 
     const resolvePreviewStatus = (meta?: any) => {
       if (!meta) return 'sent';
@@ -2807,7 +3161,7 @@ export default function Messages() {
       formattedTime: formatRelativeTime(aiMeta?.lastMessageAt),
       previewText: aiMeta?.lastMessageText || 'Ask about sprint tasks, documents, or team updates',
       unreadCount: (selectedConversationId === aiConvId || selectedUserId === AI_ASSISTANT_ID) ? 0 : (unreadMap[aiConvId] ?? 0),
-      isLastMe: String(aiMeta?.lastSenderId) === String(currentUid),
+      isLastMe: myOwnIds.includes(String(aiMeta?.lastSenderId || '')),
       isLastRead: true,
       lastMessageStatus: 'read'
     });
@@ -2831,7 +3185,7 @@ export default function Messages() {
         formattedTime: formatRelativeTime(meta?.lastMessageAt),
         previewText: meta?.lastMessageText || ch.description || 'Public channel',
         unreadCount: rawUnread,
-        isLastMe: String(meta?.lastSenderId) === String(currentUid),
+        isLastMe: myOwnIds.includes(String(meta?.lastSenderId || '')),
         isLastRead: Boolean(meta?.lastMessageIsRead),
         lastMessageStatus: resolvePreviewStatus(meta)
       });
@@ -2856,7 +3210,7 @@ export default function Messages() {
         formattedTime: formatRelativeTime(meta?.lastMessageAt),
         previewText: meta?.lastMessageText || t.description || 'Team channel',
         unreadCount: rawUnread,
-        isLastMe: String(meta?.lastSenderId) === String(currentUid),
+        isLastMe: myOwnIds.includes(String(meta?.lastSenderId || '')),
         isLastRead: Boolean(meta?.lastMessageIsRead),
         lastMessageStatus: resolvePreviewStatus(meta)
       });
@@ -2866,7 +3220,19 @@ export default function Messages() {
     contacts.filter((c) => c.id !== AI_ASSISTANT_ID).forEach((c) => {
       const contactUid = String(c.uid || c.id);
       const convId = getConversationId('dm', orgId, contactUid, currentUid);
-      const meta = convMetaMap[convId] || convMetaMap[contactUid] || convMetaMap[String(c.id)] || convMetaMap[String(c.uid)] || convMetaMap[String((c as any).firebaseUid || '')] || convMetaMap[String(c.email || '').toLowerCase()];
+      const altConvIdSql = user?.id && c.id ? getConversationId('dm', orgId, String(c.id), String(user.id)) : '';
+      const altConvIdFb = (user as any)?.firebaseUid && (c as any)?.firebaseUid
+        ? getConversationId('dm', orgId, String((c as any).firebaseUid), String((user as any).firebaseUid))
+        : '';
+      const meta =
+        convMetaMap[convId] ||
+        (altConvIdSql ? convMetaMap[altConvIdSql] : undefined) ||
+        (altConvIdFb ? convMetaMap[altConvIdFb] : undefined) ||
+        convMetaMap[contactUid] ||
+        convMetaMap[String(c.id)] ||
+        convMetaMap[String(c.uid)] ||
+        convMetaMap[String((c as any).firebaseUid || '')] ||
+        convMetaMap[String(c.email || '').toLowerCase()];
       const lastTime = meta?.lastMessageAt ? new Date(meta.lastMessageAt).getTime() : 1000;
       const isCurrentlyOpen = (selectedConversationId && selectedConversationId === convId) || (selectedUserId && (String(selectedUserId) === contactUid || String(selectedUserId) === String(c.id)));
       const rawUnread = isCurrentlyOpen ? 0 : (unreadMap[convId] ?? unreadMap[contactUid] ?? unreadMap[String(c.id)] ?? unreadMap[String(c.uid)] ?? unreadMap[String((c as any).firebaseUid || '')] ?? unreadMap[String(c.email || '').toLowerCase()] ?? 0);
@@ -2885,14 +3251,14 @@ export default function Messages() {
         formattedTime: formatRelativeTime(meta?.lastMessageAt),
         previewText: meta?.lastMessageText || formatRoleName(c.role, 'title') || c.designation || 'Workspace Member',
         unreadCount: rawUnread,
-        isLastMe: String(meta?.lastSenderId) === String(currentUid),
+        isLastMe: myOwnIds.includes(String(meta?.lastSenderId || '')),
         isLastRead: Boolean(meta?.lastMessageIsRead),
         lastMessageStatus: resolvePreviewStatus(meta)
       });
     });
 
     return list;
-  }, [channels, teams, contacts, convMetaMap, unreadMap, orgId, currentUid, selectedConversationId, selectedUserId, selectedChannelId, selectedTeamId]);
+  }, [channels, teams, contacts, convMetaMap, unreadMap, orgId, currentUid, user, selectedConversationId, selectedUserId, selectedChannelId, selectedTeamId]);
 
   // Sort by latest conversation activity (Requirement 3: Most recent chat moves to top)
   const unifiedSortedList = useMemo(() => {
@@ -2934,7 +3300,7 @@ export default function Messages() {
 
   return (
     <div className="h-full w-full flex bg-[var(--bg-card)] text-[var(--text-primary)] rounded-none sm:rounded-2xl border-0 sm:border border-[var(--border-color)] overflow-hidden relative shadow-2xl select-none font-sans overscroll-none">
-      
+
       {/* Offline Alert Banner (Requirement 39) */}
       <AnimatePresence>
         {isOffline && (
@@ -2954,7 +3320,7 @@ export default function Messages() {
       {/* ZONE 1: SLIM LEFT VERTICAL ICON RAIL (~56px - 64px)                       */}
       {/* ========================================================================= */}
       <aside className="hidden md:flex w-14 sm:w-16 bg-[var(--bg-elevated)] border-r border-[var(--border-color)] flex-col items-center justify-between py-3.5 shrink-0 z-30 h-full select-none">
-        
+
         {/* Top: Primary Navigation Icons */}
         <div className="flex flex-col items-center gap-3 w-full">
           <button
@@ -2980,11 +3346,10 @@ export default function Messages() {
               setNavRailTab('chats');
               setChatFilter('dms');
             }}
-            className={`w-10 h-10 rounded-xl flex items-center justify-center relative transition-all cursor-pointer ${
-              navRailTab === 'chats'
-                ? 'bg-[var(--bg-active-nav)] text-blue-400'
-                : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] hover:bg-[var(--bg-active-nav)]'
-            }`}
+            className={`w-10 h-10 rounded-xl flex items-center justify-center relative transition-all cursor-pointer ${navRailTab === 'chats'
+              ? 'bg-[var(--bg-active-nav)] text-blue-400'
+              : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] hover:bg-[var(--bg-active-nav)]'
+              }`}
             title="Direct Messages"
           >
             <MessageSquare className="w-5 h-5" />
@@ -3001,11 +3366,10 @@ export default function Messages() {
               setNavRailTab('teams');
               setChatFilter('teams');
             }}
-            className={`w-10 h-10 rounded-xl flex items-center justify-center relative transition-all cursor-pointer ${
-              navRailTab === 'teams'
-                ? 'bg-[var(--bg-active-nav)] text-blue-400'
-                : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] hover:bg-[var(--bg-active-nav)]'
-            }`}
+            className={`w-10 h-10 rounded-xl flex items-center justify-center relative transition-all cursor-pointer ${navRailTab === 'teams'
+              ? 'bg-[var(--bg-active-nav)] text-blue-400'
+              : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] hover:bg-[var(--bg-active-nav)]'
+              }`}
             title="Team Chats (Departments & Teams)"
           >
             <Users className="w-5 h-5" />
@@ -3022,11 +3386,10 @@ export default function Messages() {
               setNavRailTab('channels');
               setChatFilter('channels');
             }}
-            className={`w-10 h-10 rounded-xl flex items-center justify-center relative transition-all cursor-pointer ${
-              navRailTab === 'channels'
-                ? 'bg-[var(--bg-active-nav)] text-blue-400'
-                : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] hover:bg-[var(--bg-active-nav)]'
-            }`}
+            className={`w-10 h-10 rounded-xl flex items-center justify-center relative transition-all cursor-pointer ${navRailTab === 'channels'
+              ? 'bg-[var(--bg-active-nav)] text-blue-400'
+              : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] hover:bg-[var(--bg-active-nav)]'
+              }`}
             title="Team & Project Channels"
           >
             <Hash className="w-5 h-5" />
@@ -3040,11 +3403,10 @@ export default function Messages() {
           {/* AI Assistant Icon */}
           <button
             onClick={() => handleSelectConversation('ai', AI_ASSISTANT_ID)}
-            className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
-              selectedConversationType === 'ai'
-                ? 'bg-[var(--bg-active-nav)] text-purple-400'
-                : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] hover:bg-[var(--bg-active-nav)]'
-            }`}
+            className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${selectedConversationType === 'ai'
+              ? 'bg-[var(--bg-active-nav)] text-purple-400'
+              : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] hover:bg-[var(--bg-active-nav)]'
+              }`}
             title="Project AI Assistant"
           >
             <Sparkles className="w-5 h-5 text-purple-400" />
@@ -3075,15 +3437,14 @@ export default function Messages() {
                 className="w-9 h-9 rounded-full object-cover ring-2 ring-blue-500/40 hover:ring-blue-500 transition-all"
               />
               <span
-                className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-[var(--border-color)] ${
-                  userStatus === 'online'
-                    ? 'bg-emerald-500'
-                    : userStatus === 'away'
+                className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-[var(--border-color)] ${userStatus === 'online'
+                  ? 'bg-emerald-500'
+                  : userStatus === 'away'
                     ? 'bg-amber-400'
                     : userStatus === 'busy'
-                    ? 'bg-rose-500'
-                    : 'bg-slate-400'
-                }`}
+                      ? 'bg-rose-500'
+                      : 'bg-slate-400'
+                  }`}
               />
             </button>
 
@@ -3128,9 +3489,8 @@ export default function Messages() {
                             setIsProfileMenuOpen(false);
                             showToast('Status set to Online');
                           }}
-                          className={`px-2 py-1 rounded-lg flex items-center gap-1.5 text-[11px] ${
-                            userStatus === 'online' ? 'bg-blue-500/20 text-blue-400 font-bold' : 'hover:bg-[var(--bg-active-nav)]'
-                          }`}
+                          className={`px-2 py-1 rounded-lg flex items-center gap-1.5 text-[11px] ${userStatus === 'online' ? 'bg-blue-500/20 text-blue-400 font-bold' : 'hover:bg-[var(--bg-active-nav)]'
+                            }`}
                         >
                           <span className="w-2 h-2 rounded-full bg-emerald-500" />
                           <span>Online</span>
@@ -3141,9 +3501,8 @@ export default function Messages() {
                             setIsProfileMenuOpen(false);
                             showToast('Status set to Away');
                           }}
-                          className={`px-2 py-1 rounded-lg flex items-center gap-1.5 text-[11px] ${
-                            userStatus === 'away' ? 'bg-amber-500/20 text-amber-400 font-bold' : 'hover:bg-[var(--bg-active-nav)]'
-                          }`}
+                          className={`px-2 py-1 rounded-lg flex items-center gap-1.5 text-[11px] ${userStatus === 'away' ? 'bg-amber-500/20 text-amber-400 font-bold' : 'hover:bg-[var(--bg-active-nav)]'
+                            }`}
                         >
                           <span className="w-2 h-2 rounded-full bg-amber-400" />
                           <span>Away</span>
@@ -3154,9 +3513,8 @@ export default function Messages() {
                             setIsProfileMenuOpen(false);
                             showToast('Status set to Busy / DND');
                           }}
-                          className={`px-2 py-1 rounded-lg flex items-center gap-1.5 text-[11px] ${
-                            userStatus === 'busy' ? 'bg-rose-500/20 text-rose-400 font-bold' : 'hover:bg-[var(--bg-active-nav)]'
-                          }`}
+                          className={`px-2 py-1 rounded-lg flex items-center gap-1.5 text-[11px] ${userStatus === 'busy' ? 'bg-rose-500/20 text-rose-400 font-bold' : 'hover:bg-[var(--bg-active-nav)]'
+                            }`}
                         >
                           <span className="w-2 h-2 rounded-full bg-rose-500" />
                           <span>Busy</span>
@@ -3167,9 +3525,8 @@ export default function Messages() {
                             setIsProfileMenuOpen(false);
                             showToast('Status set to Offline');
                           }}
-                          className={`px-2 py-1 rounded-lg flex items-center gap-1.5 text-[11px] ${
-                            userStatus === 'offline' ? 'bg-slate-500/20 text-slate-300 font-bold' : 'hover:bg-[var(--bg-active-nav)]'
-                          }`}
+                          className={`px-2 py-1 rounded-lg flex items-center gap-1.5 text-[11px] ${userStatus === 'offline' ? 'bg-slate-500/20 text-slate-300 font-bold' : 'hover:bg-[var(--bg-active-nav)]'
+                            }`}
                         >
                           <span className="w-2 h-2 rounded-full bg-slate-400" />
                           <span>Offline</span>
@@ -3210,7 +3567,7 @@ export default function Messages() {
                               isOnline: false,
                               status: 'offline',
                               lastSeen: serverTimestamp(),
-                            }, { merge: true }).catch(() => {}).finally(() => logout());
+                            }, { merge: true }).catch(() => { }).finally(() => logout());
                           } else {
                             logout();
                           }
@@ -3233,12 +3590,11 @@ export default function Messages() {
       {/* ZONE 2: CHATS DIRECTORY PANEL (~340px - 380px)                            */}
       {/* ========================================================================= */}
       <div
-        className={`${
-          mobileView === 'chat' ? 'hidden md:flex' : 'flex'
-        } w-full md:w-[340px] lg:w-[380px] border-r border-[var(--border-color)] bg-[var(--bg-card)] flex-col shrink-0 z-10 transition-all duration-200 h-full overflow-hidden relative`}
+        className={`${mobileView === 'chat' ? 'hidden md:flex' : 'flex'
+          } w-full md:w-[340px] lg:w-[380px] border-r border-[var(--border-color)] bg-[var(--bg-card)] flex-col shrink-0 z-10 transition-all duration-200 h-full overflow-hidden relative`}
       >
         <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
-          
+
           {/* Mobile Chat Header (md:hidden) */}
           <div className="md:hidden px-4 pt-3.5 pb-2.5 bg-[var(--bg-card)] border-b border-[var(--border-color)] flex items-center justify-between shrink-0 select-none">
             <div className="flex items-center gap-2">
@@ -3287,18 +3643,18 @@ export default function Messages() {
                 {chatFilter === 'channels'
                   ? 'Team Channels'
                   : chatFilter === 'teams'
-                  ? 'Team Chats'
-                  : chatFilter === 'unread'
-                  ? 'Unread Messages'
-                  : chatFilter === 'dms'
-                  ? 'Direct Messages'
-                  : 'All Messages'}
+                    ? 'Team Chats'
+                    : chatFilter === 'unread'
+                      ? 'Unread Messages'
+                      : chatFilter === 'dms'
+                        ? 'Direct Messages'
+                        : 'All Messages'}
               </h2>
               <span className="px-2 py-0.5 rounded-full bg-[var(--bg-card)] border border-[var(--border-color)] text-[11px] font-semibold text-[var(--text-secondary)]">
                 {unifiedSortedList.length}
               </span>
             </div>
-            
+
             {/* Desktop Header Action Buttons */}
             <div className="flex items-center gap-1.5 relative">
               <button
@@ -3423,11 +3779,10 @@ export default function Messages() {
                   if (f.id === 'teams') setNavRailTab('teams');
                   if (f.id === 'channels') setNavRailTab('channels');
                 }}
-                className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer flex items-center gap-1.5 ${
-                  chatFilter === f.id
-                    ? 'bg-blue-600 text-white font-bold shadow-md shadow-blue-500/25 border border-blue-400/30'
-                    : 'bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text-secondary)] hover:bg-[var(--bg-active-nav)]'
-                }`}
+                className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer flex items-center gap-1.5 ${chatFilter === f.id
+                  ? 'bg-blue-600 text-white font-bold shadow-md shadow-blue-500/25 border border-blue-400/30'
+                  : 'bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text-secondary)] hover:bg-[var(--bg-active-nav)]'
+                  }`}
               >
                 <span>{f.label}</span>
                 {f.count > 0 && (
@@ -3448,9 +3803,8 @@ export default function Messages() {
                 <button
                   key={item.convId}
                   onClick={() => handleSelectConversation(item.type, item.targetId)}
-                  className={`w-full flex items-center gap-3 px-3 py-3 text-left transition-all cursor-pointer ${
-                    isSelected ? 'bg-[var(--bg-active-nav)]' : 'hover:bg-[var(--bg-elevated)]'
-                  }`}
+                  className={`w-full flex items-center gap-3 px-3 py-3 text-left transition-all cursor-pointer ${isSelected ? 'bg-[var(--bg-active-nav)]' : 'hover:bg-[var(--bg-elevated)]'
+                    }`}
                 >
                   {/* Avatar */}
                   <div className="relative shrink-0">
@@ -3475,15 +3829,14 @@ export default function Messages() {
                     )}
                     {item.type === 'dm' && (
                       <span
-                        className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-[var(--bg-card)] ${
-                          item.status === 'busy'
-                            ? 'bg-rose-500'
-                            : item.status === 'away'
+                        className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-[var(--bg-card)] ${item.status === 'busy'
+                          ? 'bg-rose-500'
+                          : item.status === 'away'
                             ? 'bg-amber-400'
                             : item.isOnline
-                            ? 'bg-emerald-500'
-                            : 'bg-[var(--text-muted)]'
-                        }`}
+                              ? 'bg-emerald-500'
+                              : 'bg-[var(--text-muted)]'
+                          }`}
                       />
                     )}
                     {item.type === 'ai' && (
@@ -3513,8 +3866,9 @@ export default function Messages() {
                       </span>
                     </div>
 
-                    <div className="flex items-center justify-between">
-                      <p className={`text-xs truncate flex items-center gap-1 ${item.unreadCount > 0 ? 'text-[var(--text-primary)] font-semibold' : 'text-[var(--text-muted)]'}`}>
+                    <div className="flex items-center justify-between gap-2 min-w-0">
+                      <p className={`text-xs min-w-0 flex items-center gap-1.5 ${item.unreadCount > 0 ? 'text-[var(--text-primary)] font-semibold' : 'text-[var(--text-muted)]'}`}>
+                        <span className="truncate">{item.previewText}</span>
                         {item.isLastMe && (
                           <MessageStatus
                             status={item.lastMessageStatus}
@@ -3524,7 +3878,6 @@ export default function Messages() {
                             className="shrink-0"
                           />
                         )}
-                        <span className="truncate">{item.previewText}</span>
                       </p>
                       {!isSelected && item.unreadCount > 0 && (
                         <span className="ml-2 min-w-[20px] h-5 px-1.5 bg-[var(--status-success)] text-white text-[11px] font-semibold rounded-full flex items-center justify-center shrink-0">
@@ -3585,9 +3938,8 @@ export default function Messages() {
       {/* ZONE 3: MAIN CANVAS (EMPTY STATE vs ACTIVE CHAT)                          */}
       {/* ========================================================================= */}
       <div
-        className={`${
-          mobileView === 'chat' ? 'flex' : 'hidden md:flex'
-        } flex-1 min-w-0 flex-col justify-between overflow-hidden bg-[var(--bg-main)] relative h-full`}
+        className={`${mobileView === 'chat' ? 'flex' : 'hidden md:flex'
+          } flex-1 min-w-0 flex-col justify-between overflow-hidden bg-[var(--bg-main)] relative h-full`}
       >
         {!hasActiveConversation ? (
           /* EMPTY STATE SCREEN */
@@ -3704,7 +4056,7 @@ export default function Messages() {
                 </button>
 
                 {/* Avatar and Channel/Team/Contact Details (Click to open conversation details) */}
-                <div 
+                <div
                   onClick={toggleDetailsPanel}
                   className="cursor-pointer group flex items-center gap-3 min-w-0 select-none"
                   title="View conversation info"
@@ -3767,17 +4119,16 @@ export default function Messages() {
                               className="w-10 h-10 rounded-full object-cover ring-1 ring-[var(--border-color)]"
                             />
                             <span
-                              className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-[var(--border-color)] ${
-                                activeContactObj?.id === AI_ASSISTANT_ID
-                                  ? 'bg-purple-500'
-                                  : contactStatus === 'busy'
+                              className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-[var(--border-color)] ${activeContactObj?.id === AI_ASSISTANT_ID
+                                ? 'bg-purple-500'
+                                : contactStatus === 'busy'
                                   ? 'bg-rose-500'
                                   : contactStatus === 'away'
-                                  ? 'bg-amber-400'
-                                  : contactOnline
-                                  ? 'bg-emerald-500'
-                                  : 'bg-[var(--text-muted)]'
-                              }`}
+                                    ? 'bg-amber-400'
+                                    : contactOnline
+                                      ? 'bg-emerald-500'
+                                      : 'bg-[var(--text-muted)]'
+                                }`}
                             />
                           </div>
                           <div className="min-w-0">
@@ -3871,9 +4222,8 @@ export default function Messages() {
                     setShowThreadSearch(next);
                     if (!next) setMessageSearchQuery('');
                   }}
-                  className={`p-2 rounded-full transition-colors cursor-pointer ${
-                    showThreadSearch ? 'bg-[var(--accent-primary)] text-white shadow-xs' : 'hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
+                  className={`p-2 rounded-full transition-colors cursor-pointer ${showThreadSearch ? 'bg-[var(--accent-primary)] text-white shadow-xs' : 'hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
                   title={showThreadSearch ? "Close search" : "Search in conversation"}
                 >
                   <Search className="w-5 h-5" />
@@ -3906,12 +4256,12 @@ export default function Messages() {
                     className="w-full bg-transparent text-xs font-medium outline-none text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
                     autoFocus
                   />
-                  <button 
+                  <button
                     type="button"
                     onClick={() => {
                       setShowThreadSearch(false);
                       setMessageSearchQuery('');
-                    }} 
+                    }}
                     className="p-1 rounded-full text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer shrink-0"
                     title="Close search"
                   >
@@ -3944,9 +4294,12 @@ export default function Messages() {
                 </div>
               )}
               {isLoadingMessages ? (
-                <div className="h-full flex flex-col items-center justify-center gap-3 text-[var(--text-muted)]">
-                  <Loader2 className="w-7 h-7 animate-spin text-blue-400" />
-                  <p className="text-xs font-semibold">Synchronizing messages with Firestore...</p>
+                <div className="space-y-3 py-4 animate-pulse">
+                  {[0, 1, 2, 3].map((idx) => (
+                    <div key={idx} className={`flex ${idx % 2 === 0 ? 'justify-start' : 'justify-end'}`}>
+                      <div className="h-11 w-48 sm:w-64 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-color)]/60" />
+                    </div>
+                  ))}
                 </div>
               ) : filteredMessages.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center p-6 text-center max-w-sm mx-auto space-y-3">
@@ -4010,448 +4363,439 @@ export default function Messages() {
                           <div className="flex-1 h-px bg-[var(--accent-primary)]/40" />
                         </div>
                       )}
-                    <div
-                      id={`msg-${msg.id}`}
-                      onContextMenu={(e) => {
-                        if (msg.isDeleted) return;
-                        e.preventDefault();
-                        e.stopPropagation();
-                        setActiveContextMenuMsgId(msg.id);
-                        setActiveReactionTrayMsgId(null);
-                      }}
-                      onTouchStart={() => {
-                        if (msg.isDeleted) return;
-                        if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
-                        longPressTimerRef.current = setTimeout(() => {
+                      <div
+                        id={`msg-${msg.id}`}
+                        onContextMenu={(e) => {
+                          if (msg.isDeleted) return;
+                          e.preventDefault();
+                          e.stopPropagation();
                           setActiveContextMenuMsgId(msg.id);
                           setActiveReactionTrayMsgId(null);
-                        }, 500);
-                      }}
-                      onTouchEnd={() => {
-                        if (longPressTimerRef.current) {
-                          clearTimeout(longPressTimerRef.current);
-                          longPressTimerRef.current = null;
-                        }
-                      }}
-                      onTouchMove={() => {
-                        if (longPressTimerRef.current) {
-                          clearTimeout(longPressTimerRef.current);
-                          longPressTimerRef.current = null;
-                        }
-                      }}
-                      className={`flex items-start gap-2 group relative transition-all duration-300 ${
-                        isMe ? 'flex-row-reverse' : 'flex-row'
-                      } ${isHighlighted ? 'bg-blue-500/20 p-2 rounded-2xl ring-2 ring-blue-500' : ''}`}
-                      onMouseEnter={() => setActiveMessageActionId(msg.id)}
-                      onMouseLeave={() => setActiveMessageActionId(null)}
-                    >
-                      {/* Message Bubble Container */}
-                      <div className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} max-w-[85%] sm:max-w-[70%]`}>
-                        {/* Sender Name in Channels/Teams for other users */}
-                        {!isMe && (selectedConversationType === 'channel' || selectedConversationType === 'team') && (
-                          <span className="text-[11px] font-bold text-[var(--accent-primary)] mb-0.5 px-1">
-                            {msg.sender.name}
-                          </span>
-                        )}
-
-                        {/* Quoted Reply Banner */}
-                        {msg.replyTo && (
-                          <div
-                            onClick={() => {
-                              const targetElement = document.getElementById(`msg-${msg.replyTo?.id}`);
-                              if (targetElement) {
-                                targetElement.scrollIntoView({ behavior: 'smooth' });
-                                setHighlightedMsgId(msg.replyTo?.id || null);
-                                setTimeout(() => setHighlightedMsgId(null), 1800);
-                              }
-                            }}
-                            className="mb-1 px-3 py-1.5 bg-[var(--bg-card)] border-l-3 border-blue-500 rounded-r-lg text-[11px] text-[var(--text-muted)] max-w-full truncate cursor-pointer hover:bg-[var(--bg-card)] transition-colors"
-                            title="Click to view quoted message"
-                          >
-                            <span className="font-bold text-blue-400 mr-1">↳ {msg.replyTo.senderName}:</span>
-                            <span className="italic">"{msg.replyTo.content}"</span>
-                          </div>
-                        )}
-
-                        {/* Message Bubble */}
-                        <div
-                          className={`pl-3.5 pr-6 py-2 rounded-xl text-[13.5px] leading-relaxed shadow-sm break-words relative group/bubble ${
-                            isMe
-                              ? 'bg-[#3458CE] text-white dark:bg-[#252A38] dark:text-[#F5F5F5] border border-transparent dark:border-[#7895F5]/40 rounded-tr-xs shadow-xs'
-                              : 'bg-[var(--bg-elevated)] text-[var(--text-primary)] rounded-tl-xs'
-                          }`}
-                        >
-                          {/* WhatsApp Bubble Context Chevron (Appears on hover over message) */}
-                          {!msg.isDeleted && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setActiveContextMenuMsgId(
-                                  String(activeContextMenuMsgId) === String(msg.id) ? null : msg.id
-                                );
-                                setActiveReactionTrayMsgId(null);
-                              }}
-                              className={`absolute top-1 right-1 w-5 h-5 rounded-full bg-black/25 hover:bg-black/45 text-[var(--text-muted)] hover:text-white flex items-center justify-center transition-all cursor-pointer z-10 ${
-                                String(activeContextMenuMsgId) === String(msg.id)
-                                  ? 'opacity-100'
-                                  : 'opacity-0 group-hover:opacity-100'
-                              }`}
-                              title="Message options"
-                            >
-                              <ChevronDown className="w-3.5 h-3.5" />
-                            </button>
+                        }}
+                        onTouchStart={() => {
+                          if (msg.isDeleted) return;
+                          if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+                          longPressTimerRef.current = setTimeout(() => {
+                            setActiveContextMenuMsgId(msg.id);
+                            setActiveReactionTrayMsgId(null);
+                          }, 500);
+                        }}
+                        onTouchEnd={() => {
+                          if (longPressTimerRef.current) {
+                            clearTimeout(longPressTimerRef.current);
+                            longPressTimerRef.current = null;
+                          }
+                        }}
+                        onTouchMove={() => {
+                          if (longPressTimerRef.current) {
+                            clearTimeout(longPressTimerRef.current);
+                            longPressTimerRef.current = null;
+                          }
+                        }}
+                        className={`flex items-start gap-2 group relative transition-colors duration-150 ${isMe ? 'flex-row-reverse' : 'flex-row'
+                          } ${isHighlighted ? 'bg-blue-500/20 p-2 rounded-2xl ring-2 ring-blue-500' : ''}`}
+                      >
+                        {/* Message Bubble Container */}
+                        <div className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} max-w-[85%] sm:max-w-[70%]`}>
+                          {/* Sender Name in Channels/Teams for other users */}
+                          {!isMe && (selectedConversationType === 'channel' || selectedConversationType === 'team') && (
+                            <span className="text-[11px] font-bold text-[var(--accent-primary)] mb-0.5 px-1">
+                              {msg.sender.name}
+                            </span>
                           )}
 
-                          {/* Dropdown Context Menu */}
-                          {String(activeContextMenuMsgId) === String(msg.id) && !msg.isDeleted && (
+                          {/* Quoted Reply Banner */}
+                          {msg.replyTo && (
                             <div
-                              className={`absolute top-7 ${
-                                isMe ? 'right-0' : 'left-0'
-                              } z-50 w-44 py-1.5 rounded-xl bg-[var(--bg-hover)] border border-[var(--border-color)] shadow-[0_12px_28px_rgba(0,0,0,0.65)] text-[var(--text-secondary)] text-[13px] font-normal backdrop-blur-md animate-in fade-in zoom-in-95 duration-100`}
-                              onClick={(e) => e.stopPropagation()}
+                              onClick={() => {
+                                const targetElement = document.getElementById(`msg-${msg.replyTo?.id}`);
+                                if (targetElement) {
+                                  targetElement.scrollIntoView({ behavior: 'smooth' });
+                                  setHighlightedMsgId(msg.replyTo?.id || null);
+                                  setTimeout(() => setHighlightedMsgId(null), 1800);
+                                }
+                              }}
+                              className="mb-1 px-3 py-1.5 bg-[var(--bg-card)] border-l-3 border-blue-500 rounded-r-lg text-[11px] text-[var(--text-muted)] max-w-full truncate cursor-pointer hover:bg-[var(--bg-card)] transition-colors"
+                              title="Click to view quoted message"
                             >
-                              <button
-                                onClick={() => {
-                                  setReplyToMessage(msg);
-                                  setActiveContextMenuMsgId(null);
-                                }}
-                                className="w-full px-3 py-2 text-left hover:bg-[var(--bg-secondary)] flex items-center gap-3 cursor-pointer transition-colors"
-                              >
-                                <Reply className="w-4 h-4 text-[var(--text-muted)]" />
-                                <span>Reply</span>
-                              </button>
+                              <span className="font-bold text-blue-400 mr-1">↳ {msg.replyTo.senderName}:</span>
+                              <span className="italic">"{msg.replyTo.content}"</span>
+                            </div>
+                          )}
 
+                          {/* Message Bubble */}
+                          <div
+                            className={`pl-3.5 pr-6 py-2 rounded-xl text-[13.5px] leading-relaxed shadow-sm break-words relative group/bubble ${isMe
+                              ? 'bg-[#3458CE] text-white dark:bg-[#252A38] dark:text-[#F5F5F5] border border-transparent dark:border-[#7895F5]/40 rounded-tr-xs shadow-xs'
+                              : 'bg-[var(--bg-elevated)] text-[var(--text-primary)] rounded-tl-xs'
+                              }`}
+                          >
+                            {/* WhatsApp Bubble Context Chevron (Appears on hover over message) */}
+                            {!msg.isDeleted && (
                               <button
-                                onClick={() => {
-                                  setActiveReactionTrayMsgId(msg.id);
-                                  setActiveContextMenuMsgId(null);
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setActiveContextMenuMsgId(
+                                    String(activeContextMenuMsgId) === String(msg.id) ? null : msg.id
+                                  );
+                                  setActiveReactionTrayMsgId(null);
                                 }}
-                                className="w-full px-3 py-2 text-left hover:bg-[var(--bg-secondary)] flex items-center gap-3 cursor-pointer transition-colors"
+                                className={`absolute top-1 right-1 w-5 h-5 rounded-full bg-black/25 hover:bg-black/45 text-[var(--text-muted)] hover:text-white flex items-center justify-center transition-all cursor-pointer z-10 ${String(activeContextMenuMsgId) === String(msg.id)
+                                  ? 'opacity-100'
+                                  : 'opacity-0 group-hover:opacity-100'
+                                  }`}
+                                title="Message options"
                               >
-                                <Smile className="w-4 h-4 text-[var(--text-muted)]" />
-                                <span>React</span>
+                                <ChevronDown className="w-3.5 h-3.5" />
                               </button>
+                            )}
 
-                              <button
-                                onClick={() => {
-                                  setForwardModalData({ isOpen: true, messageText: msg.content });
-                                  setActiveContextMenuMsgId(null);
-                                }}
-                                className="w-full px-3 py-2 text-left hover:bg-[var(--bg-secondary)] flex items-center gap-3 cursor-pointer transition-colors"
+                            {/* Dropdown Context Menu */}
+                            {String(activeContextMenuMsgId) === String(msg.id) && !msg.isDeleted && (
+                              <div
+                                className={`absolute top-7 ${isMe ? 'right-0' : 'left-0'
+                                  } z-50 w-44 py-1.5 rounded-xl bg-[var(--bg-hover)] border border-[var(--border-color)] shadow-[0_12px_28px_rgba(0,0,0,0.65)] text-[var(--text-secondary)] text-[13px] font-normal backdrop-blur-md animate-in fade-in zoom-in-95 duration-100`}
+                                onClick={(e) => e.stopPropagation()}
                               >
-                                <Share2 className="w-4 h-4 text-[var(--text-muted)]" />
-                                <span>Forward</span>
-                              </button>
-
-                              <button
-                                onClick={() => {
-                                  handleCopyMessage(msg.content);
-                                  setActiveContextMenuMsgId(null);
-                                }}
-                                className="w-full px-3 py-2 text-left hover:bg-[var(--bg-secondary)] flex items-center gap-3 cursor-pointer transition-colors"
-                              >
-                                <Copy className="w-4 h-4 text-[var(--text-muted)]" />
-                                <span>Copy</span>
-                              </button>
-
-                              <button
-                                onClick={() => {
-                                  handleToggleStarMessage(msg.id);
-                                  setActiveContextMenuMsgId(null);
-                                }}
-                                className="w-full px-3 py-2 text-left hover:bg-[var(--bg-secondary)] flex items-center gap-3 cursor-pointer transition-colors"
-                              >
-                                <Star className={`w-4 h-4 ${(msg as any).isStarred ? 'text-amber-400 fill-amber-400' : 'text-[var(--text-muted)]'}`} />
-                                <span>{(msg as any).isStarred ? 'Unstar' : 'Star'}</span>
-                              </button>
-
-                              <button
-                                onClick={() => {
-                                  handleTogglePinMessage(msg);
-                                  setActiveContextMenuMsgId(null);
-                                }}
-                                className="w-full px-3 py-2 text-left hover:bg-[var(--bg-secondary)] flex items-center gap-3 cursor-pointer transition-colors"
-                              >
-                                <Pin className={`w-4 h-4 ${msg.isPinned ? 'text-blue-400' : 'text-[var(--text-muted)]'}`} />
-                                <span>{msg.isPinned ? 'Unpin' : 'Pin'}</span>
-                              </button>
-
-                              {isMe && (
                                 <button
                                   onClick={() => {
-                                    setMessageInfoTarget(msg);
+                                    setReplyToMessage(msg);
                                     setActiveContextMenuMsgId(null);
                                   }}
                                   className="w-full px-3 py-2 text-left hover:bg-[var(--bg-secondary)] flex items-center gap-3 cursor-pointer transition-colors"
                                 >
-                                  <Info className="w-4 h-4 text-[var(--text-muted)]" />
-                                  <span>Message Info</span>
+                                  <Reply className="w-4 h-4 text-[var(--text-muted)]" />
+                                  <span>Reply</span>
                                 </button>
-                              )}
 
-                              {isMe && (
                                 <button
                                   onClick={() => {
-                                    setEditingMessage(msg);
+                                    setActiveReactionTrayMsgId(msg.id);
                                     setActiveContextMenuMsgId(null);
                                   }}
-                                  className="w-full px-3 py-2 text-left hover:bg-[var(--bg-secondary)] flex items-center gap-3 cursor-pointer text-blue-400 hover:text-blue-300 transition-colors"
+                                  className="w-full px-3 py-2 text-left hover:bg-[var(--bg-secondary)] flex items-center gap-3 cursor-pointer transition-colors"
                                 >
-                                  <Edit2 className="w-4 h-4" />
-                                  <span>Edit</span>
+                                  <Smile className="w-4 h-4 text-[var(--text-muted)]" />
+                                  <span>React</span>
                                 </button>
-                              )}
 
-                              <div className="h-px bg-[var(--bg-active-nav)] my-1" />
+                                <button
+                                  onClick={() => {
+                                    setForwardModalData({ isOpen: true, messageText: msg.content });
+                                    setActiveContextMenuMsgId(null);
+                                  }}
+                                  className="w-full px-3 py-2 text-left hover:bg-[var(--bg-secondary)] flex items-center gap-3 cursor-pointer transition-colors"
+                                >
+                                  <Share2 className="w-4 h-4 text-[var(--text-muted)]" />
+                                  <span>Forward</span>
+                                </button>
 
-                              <button
-                                onClick={() => {
-                                  setDeleteConfirmMsgId(msg.id);
-                                  setDeleteConfirmIsMe(isMe);
-                                  setActiveContextMenuMsgId(null);
-                                }}
-                                className="w-full px-3 py-2 text-left hover:bg-rose-500/10 flex items-center gap-3 cursor-pointer text-rose-400 hover:text-rose-300 transition-colors"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                                <span>Delete</span>
-                              </button>
-                            </div>
-                          )}
+                                <button
+                                  onClick={() => {
+                                    handleCopyMessage(msg.content);
+                                    setActiveContextMenuMsgId(null);
+                                  }}
+                                  className="w-full px-3 py-2 text-left hover:bg-[var(--bg-secondary)] flex items-center gap-3 cursor-pointer transition-colors"
+                                >
+                                  <Copy className="w-4 h-4 text-[var(--text-muted)]" />
+                                  <span>Copy</span>
+                                </button>
 
-                          {/* Deleted message state (Requirement 12) */}
-                          {msg.isDeleted ? (
-                            <div className="italic text-[var(--text-muted)] flex items-center gap-1.5 text-xs py-0.5">
-                              <Trash2 className="w-3.5 h-3.5 opacity-60" />
-                              <span>This message was deleted</span>
-                            </div>
-                          ) : (
-                            <>
-                              {/* Message Text Content */}
-                              {msg.content && <div className="leading-relaxed">{renderMessageBody(msg.content)}</div>}
+                                <button
+                                  onClick={() => {
+                                    handleToggleStarMessage(msg.id);
+                                    setActiveContextMenuMsgId(null);
+                                  }}
+                                  className="w-full px-3 py-2 text-left hover:bg-[var(--bg-secondary)] flex items-center gap-3 cursor-pointer transition-colors"
+                                >
+                                  <Star className={`w-4 h-4 ${(msg as any).isStarred ? 'text-amber-400 fill-amber-400' : 'text-[var(--text-muted)]'}`} />
+                                  <span>{(msg as any).isStarred ? 'Unstar' : 'Star'}</span>
+                                </button>
 
-                              {/* Image Preview (Requirement 17) */}
-                              {isImage && msg.fileUrl && (
-                                <div className="mt-2 rounded-lg overflow-hidden border border-[var(--border-color)] max-w-xs">
-                                  <img
-                                    src={resolveMediaUrl(msg.fileUrl)}
-                                    alt={msg.fileName || 'Attachment'}
-                                    onClick={() => setActiveImageLightbox({ isOpen: true, url: resolveMediaUrl(msg.fileUrl), title: msg.fileName || 'Image Attachment' })}
-                                    className="w-full max-h-60 object-cover cursor-pointer hover:scale-102 transition-transform"
-                                  />
-                                </div>
-                              )}
+                                <button
+                                  onClick={() => {
+                                    handleTogglePinMessage(msg);
+                                    setActiveContextMenuMsgId(null);
+                                  }}
+                                  className="w-full px-3 py-2 text-left hover:bg-[var(--bg-secondary)] flex items-center gap-3 cursor-pointer transition-colors"
+                                >
+                                  <Pin className={`w-4 h-4 ${msg.isPinned ? 'text-blue-400' : 'text-[var(--text-muted)]'}`} />
+                                  <span>{msg.isPinned ? 'Unpin' : 'Pin'}</span>
+                                </button>
 
-                              {/* Voice Message Player (Requirement 22) */}
-                              {isVoice && msg.fileUrl && (
-                                <div className="mt-2 p-2 bg-[var(--bg-card)] rounded-xl flex items-center gap-3 border border-[var(--border-color)] min-w-[220px]">
-                                  <audio
-                                    ref={(el) => {
-                                      if (el) audioElementsRef.current[String(msg.id)] = el;
-                                    }}
-                                    src={resolveMediaUrl(msg.fileUrl)}
-                                    onEnded={() => setPlayingAudioId(null)}
-                                    className="hidden"
-                                  />
+                                {isMe && (
                                   <button
                                     onClick={() => {
-                                      const audioEl = audioElementsRef.current[String(msg.id)];
-                                      if (!audioEl) return;
-                                      if (playingAudioId === msg.id) {
-                                        audioEl.pause();
-                                        setPlayingAudioId(null);
-                                      } else {
-                                        // Pause any other playing audio
-                                        Object.values(audioElementsRef.current).forEach(a => a.pause());
-                                        audioEl.play();
-                                        setPlayingAudioId(msg.id);
-                                      }
+                                      setMessageInfoTarget(msg);
+                                      setActiveContextMenuMsgId(null);
                                     }}
-                                    className="w-8 h-8 rounded-full bg-[var(--accent-primary)] text-white flex items-center justify-center shrink-0 cursor-pointer shadow-sm hover:opacity-90 transition-all"
-                                    aria-label={playingAudioId === msg.id ? 'Pause voice note' : 'Play voice note'}
+                                    className="w-full px-3 py-2 text-left hover:bg-[var(--bg-secondary)] flex items-center gap-3 cursor-pointer transition-colors"
                                   >
-                                    {playingAudioId === msg.id ? (
-                                      <Pause className="w-4 h-4 fill-current" />
-                                    ) : (
-                                      <Play className="w-4 h-4 fill-current ml-0.5" />
-                                    )}
+                                    <Info className="w-4 h-4 text-[var(--text-muted)]" />
+                                    <span>Message Info</span>
                                   </button>
-                                  <div className="flex-1">
-                                    <div className="h-1.5 bg-[var(--bg-elevated)] rounded-full overflow-hidden">
-                                      <div className={`h-full bg-blue-500 ${playingAudioId === msg.id ? 'w-full animate-pulse' : 'w-1/3'}`} />
-                                    </div>
-                                    <span className="text-[10px] text-[var(--text-muted)] font-mono mt-1 block">Voice Note</span>
-                                  </div>
-                                </div>
-                              )}
+                                )}
 
-                              {/* File Attachment Card with Enterprise PDF Viewer (Requirements 16, 18, 19) */}
-                              {!isImage && !isVoice && msg.fileName && (
-                                <div className="mt-2.5 p-2.5 bg-[var(--bg-card)] rounded-xl flex items-center justify-between gap-3 border border-[var(--border-color)] shadow-inner">
-                                  <div className="flex items-center gap-2.5 truncate">
-                                    <div className="w-8 h-8 rounded-lg bg-red-500/20 text-red-400 flex items-center justify-center shrink-0 border border-red-500/30">
-                                      <FileText className="w-4 h-4" />
-                                    </div>
-                                    <div className="truncate">
-                                      <span className="text-xs font-bold text-[var(--text-primary)] truncate block">{msg.fileName}</span>
-                                      <span className="text-[10px] text-[var(--text-muted)] block">
-                                        {msg.fileSize
-                                          ? typeof msg.fileSize === 'number'
-                                            ? `${(msg.fileSize / (1024 * 1024)).toFixed(1)} MB`
-                                            : msg.fileSize
-                                          : 'Workspace Document'}
-                                      </span>
-                                    </div>
+                                {isMe && (
+                                  <button
+                                    onClick={() => {
+                                      setEditingMessage(msg);
+                                      setActiveContextMenuMsgId(null);
+                                    }}
+                                    className="w-full px-3 py-2 text-left hover:bg-[var(--bg-secondary)] flex items-center gap-3 cursor-pointer text-blue-400 hover:text-blue-300 transition-colors"
+                                  >
+                                    <Edit2 className="w-4 h-4" />
+                                    <span>Edit</span>
+                                  </button>
+                                )}
+
+                                <div className="h-px bg-[var(--bg-active-nav)] my-1" />
+
+                                <button
+                                  onClick={() => {
+                                    setDeleteConfirmMsgId(msg.id);
+                                    setDeleteConfirmIsMe(isMe);
+                                    setActiveContextMenuMsgId(null);
+                                  }}
+                                  className="w-full px-3 py-2 text-left hover:bg-rose-500/10 flex items-center gap-3 cursor-pointer text-rose-400 hover:text-rose-300 transition-colors"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                  <span>Delete</span>
+                                </button>
+                              </div>
+                            )}
+
+                            {/* Deleted message state (Requirement 12) */}
+                            {msg.isDeleted ? (
+                              <div className="italic text-[var(--text-muted)] flex items-center gap-1.5 text-xs py-0.5">
+                                <Trash2 className="w-3.5 h-3.5 opacity-60" />
+                                <span>This message was deleted</span>
+                              </div>
+                            ) : (
+                              <>
+                                {/* Message Text Content */}
+                                {msg.content && <div className="leading-relaxed">{renderMessageBody(msg.content)}</div>}
+
+                                {/* Image Preview (Requirement 17) */}
+                                {isImage && msg.fileUrl && (
+                                  <div className="mt-2 rounded-lg overflow-hidden border border-[var(--border-color)] max-w-xs">
+                                    <img
+                                      src={resolveMediaUrl(msg.fileUrl)}
+                                      alt={msg.fileName || 'Attachment'}
+                                      onClick={() => setActiveImageLightbox({ isOpen: true, url: resolveMediaUrl(msg.fileUrl), title: msg.fileName || 'Image Attachment' })}
+                                      className="w-full max-h-60 object-cover cursor-pointer hover:scale-102 transition-transform"
+                                    />
                                   </div>
-                                  <div className="flex items-center gap-1.5 shrink-0">
+                                )}
+
+                                {/* Voice Message Player (Requirement 22) */}
+                                {isVoice && msg.fileUrl && (
+                                  <div className="mt-2 p-2 bg-[var(--bg-card)] rounded-xl flex items-center gap-3 border border-[var(--border-color)] min-w-[220px]">
+                                    <audio
+                                      ref={(el) => {
+                                        if (el) audioElementsRef.current[String(msg.id)] = el;
+                                      }}
+                                      src={resolveMediaUrl(msg.fileUrl)}
+                                      onEnded={() => setPlayingAudioId(null)}
+                                      className="hidden"
+                                    />
                                     <button
                                       onClick={() => {
-                                        setSelectedPdfToView({
-                                          isOpen: true,
-                                          url: resolveMediaUrl(msg.fileUrl) || '#',
-                                          fileName: msg.fileName || 'Document.pdf',
-                                          fileSize: typeof msg.fileSize === 'number' ? `${(msg.fileSize / (1024 * 1024)).toFixed(1)} MB` : (msg.fileSize || '1.8 MB'),
-                                          uploadedBy: msg.sender.name || 'Workspace Member',
-                                          uploadedAt: msg.createdAt,
-                                          project: activeChannelObj?.name || activeTeamObj?.name || 'Workspace Project',
-                                          organization: activeOrganization?.organizationName || 'TaskFlow Organization',
-                                          accessLevel: 'Restricted Workspace Access'
-                                        });
+                                        const audioEl = audioElementsRef.current[String(msg.id)];
+                                        if (!audioEl) return;
+                                        if (playingAudioId === msg.id) {
+                                          audioEl.pause();
+                                          setPlayingAudioId(null);
+                                        } else {
+                                          // Pause any other playing audio
+                                          Object.values(audioElementsRef.current).forEach(a => a.pause());
+                                          audioEl.play();
+                                          setPlayingAudioId(msg.id);
+                                        }
                                       }}
-                                      className="px-2.5 py-1.5 rounded-lg bg-[var(--accent-primary)] hover:opacity-90 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-sm transition-all"
-                                      title="Open Document in PDF Viewer"
+                                      className="w-8 h-8 rounded-full bg-[var(--accent-primary)] text-white flex items-center justify-center shrink-0 cursor-pointer shadow-sm hover:opacity-90 transition-all"
+                                      aria-label={playingAudioId === msg.id ? 'Pause voice note' : 'Play voice note'}
                                     >
-                                      <Eye className="w-3.5 h-3.5" />
-                                      <span>Open PDF</span>
+                                      {playingAudioId === msg.id ? (
+                                        <Pause className="w-4 h-4 fill-current" />
+                                      ) : (
+                                        <Play className="w-4 h-4 fill-current ml-0.5" />
+                                      )}
                                     </button>
-                                    {msg.fileUrl && msg.fileUrl !== '#' && (
-                                      <a
-                                        href={resolveMediaUrl(msg.fileUrl)}
-                                        download={msg.fileName}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="p-1.5 rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-active-nav)] text-[var(--text-secondary)] text-xs font-bold flex items-center justify-center transition-colors"
-                                        title="Download Document"
-                                      >
-                                        <Download className="w-3.5 h-3.5" />
-                                      </a>
-                                    )}
+                                    <div className="flex-1">
+                                      <div className="h-1.5 bg-[var(--bg-elevated)] rounded-full overflow-hidden">
+                                        <div className={`h-full bg-blue-500 ${playingAudioId === msg.id ? 'w-full animate-pulse' : 'w-1/3'}`} />
+                                      </div>
+                                      <span className="text-[10px] text-[var(--text-muted)] font-mono mt-1 block">Voice Note</span>
+                                    </div>
                                   </div>
-                                </div>
-                              )}
-                            </>
-                          )}
+                                )}
 
-                          {/* Message Footer: Timestamp, Edited Badge & Read Checkmarks (Requirements 5, 8, 11) */}
-                          <div className="flex items-center justify-end gap-1.5 mt-1 text-[10px] text-[var(--text-muted)]">
-                            {msg.isEdited && <span className="italic text-[9px] text-[var(--text-muted)]">(edited)</span>}
-                            <span>{formattedTime}</span>
-                            {isMe && (
-                              <MessageStatus
-                                status={msg.status}
-                                isRead={msg.isRead}
-                                isMe={true}
-                                onRetry={() => handleRetryMessage(msg)}
-                              />
+                                {/* File Attachment Card with Enterprise PDF Viewer (Requirements 16, 18, 19) */}
+                                {!isImage && !isVoice && msg.fileName && (
+                                  <div className="mt-2.5 p-2.5 bg-[var(--bg-card)] rounded-xl flex items-center justify-between gap-3 border border-[var(--border-color)] shadow-inner">
+                                    <div className="flex items-center gap-2.5 truncate">
+                                      <div className="w-8 h-8 rounded-lg bg-red-500/20 text-red-400 flex items-center justify-center shrink-0 border border-red-500/30">
+                                        <FileText className="w-4 h-4" />
+                                      </div>
+                                      <div className="truncate">
+                                        <span className="text-xs font-bold text-[var(--text-primary)] truncate block">{msg.fileName}</span>
+                                        <span className="text-[10px] text-[var(--text-muted)] block">
+                                          {msg.fileSize
+                                            ? typeof msg.fileSize === 'number'
+                                              ? `${(msg.fileSize / (1024 * 1024)).toFixed(1)} MB`
+                                              : msg.fileSize
+                                            : 'Workspace Document'}
+                                        </span>
+                                      </div>
+                                    </div>
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                      <button
+                                        onClick={() => {
+                                          setSelectedPdfToView({
+                                            isOpen: true,
+                                            url: resolveMediaUrl(msg.fileUrl) || '#',
+                                            fileName: msg.fileName || 'Document.pdf',
+                                            fileSize: typeof msg.fileSize === 'number' ? `${(msg.fileSize / (1024 * 1024)).toFixed(1)} MB` : (msg.fileSize || '1.8 MB'),
+                                            uploadedBy: msg.sender.name || 'Workspace Member',
+                                            uploadedAt: msg.createdAt,
+                                            project: activeChannelObj?.name || activeTeamObj?.name || 'Workspace Project',
+                                            organization: activeOrganization?.organizationName || 'TaskFlow Organization',
+                                            accessLevel: 'Restricted Workspace Access'
+                                          });
+                                        }}
+                                        className="px-2.5 py-1.5 rounded-lg bg-[var(--accent-primary)] hover:opacity-90 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-sm transition-all"
+                                        title="Open Document in PDF Viewer"
+                                      >
+                                        <Eye className="w-3.5 h-3.5" />
+                                        <span>Open PDF</span>
+                                      </button>
+                                      {msg.fileUrl && msg.fileUrl !== '#' && (
+                                        <a
+                                          href={resolveMediaUrl(msg.fileUrl)}
+                                          download={msg.fileName}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="p-1.5 rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-active-nav)] text-[var(--text-secondary)] text-xs font-bold flex items-center justify-center transition-colors"
+                                          title="Download Document"
+                                        >
+                                          <Download className="w-3.5 h-3.5" />
+                                        </a>
+                                      )}
+                                    </div>
+                                  </div>
+                                )}
+                              </>
                             )}
+
+                            {/* Message Footer: Timestamp, Edited Badge & Read Checkmarks (Requirements 5, 8, 11) */}
+                            <div className="flex items-center justify-end gap-1.5 mt-1 text-[10px] text-[var(--text-muted)]">
+                              {msg.isEdited && <span className="italic text-[9px] text-[var(--text-muted)]">(edited)</span>}
+                              <span>{formattedTime}</span>
+                              {isMe && (
+                                <MessageStatus
+                                  status={msg.status}
+                                  isRead={msg.isRead}
+                                  isMe={true}
+                                  onRetry={() => handleRetryMessage(msg)}
+                                />
+                              )}
+                            </div>
                           </div>
+
+                          {/* Emoji Reactions List (Requirement 10) */}
+                          {msg.reactions && Object.keys(msg.reactions).length > 0 && (
+                            <div className="flex flex-wrap gap-1 mt-1 px-1">
+                              {Object.entries(msg.reactions).map(([emoji, userIds]) => (
+                                <button
+                                  key={emoji}
+                                  onClick={() => handleToggleReaction(msg.id, emoji)}
+                                  className="px-2 py-0.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-color)] text-[11px] font-bold flex items-center gap-1 hover:scale-105 transition-all cursor-pointer"
+                                >
+                                  <span>{emoji}</span>
+                                  <span className="text-[9px] text-[var(--text-muted)]">{userIds.length}</span>
+                                </button>
+                              ))}
+                            </div>
+                          )}
                         </div>
 
-                        {/* Emoji Reactions List (Requirement 10) */}
-                        {msg.reactions && Object.keys(msg.reactions).length > 0 && (
-                          <div className="flex flex-wrap gap-1 mt-1 px-1">
-                            {Object.entries(msg.reactions).map(([emoji, userIds]) => (
+                        {/* WhatsApp Hover Quick Action Triggers (Image 2) */}
+                        {!msg.isDeleted && (
+                          <div className="relative shrink-0 self-center">
+                            {/* When hovered over the message, show the single round emoji smile button and quick reply button */}
+                            <div
+                              className={`items-center gap-1.5 transition-all duration-150 ${String(activeReactionTrayMsgId) === String(msg.id)
+                                ? 'flex opacity-100 scale-100'
+                                : 'hidden group-hover:flex group-hover:opacity-100 group-hover:scale-100'
+                                }`}
+                            >
+                              {/* Single Emoji Smile Button (WhatsApp Image 2) */}
                               <button
-                                key={emoji}
-                                onClick={() => handleToggleReaction(msg.id, emoji)}
-                                className="px-2 py-0.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-color)] text-[11px] font-bold flex items-center gap-1 hover:scale-105 transition-all cursor-pointer"
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setActiveReactionTrayMsgId(
+                                    String(activeReactionTrayMsgId) === String(msg.id) ? null : msg.id
+                                  );
+                                  setActiveContextMenuMsgId(null);
+                                }}
+                                className={`w-7 h-7 rounded-full bg-[var(--bg-secondary)] hover:bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text-secondary)] flex items-center justify-center cursor-pointer shadow-sm transition-all active:scale-95 ${String(activeReactionTrayMsgId) === String(msg.id)
+                                  ? 'bg-[var(--bg-elevated)] text-[var(--accent-primary)] ring-1 ring-[var(--accent-primary)]'
+                                  : ''
+                                  }`}
+                                title="Add reaction"
                               >
-                                <span>{emoji}</span>
-                                <span className="text-[9px] text-[var(--text-muted)]">{userIds.length}</span>
+                                <Smile className="w-4 h-4" />
                               </button>
-                            ))}
+
+                              {/* Quick Reply / Forward Button (WhatsApp Image 2) */}
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setReplyToMessage(msg);
+                                }}
+                                className="w-7 h-7 rounded-full bg-[var(--bg-secondary)] hover:bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text-secondary)] flex items-center justify-center cursor-pointer shadow-sm transition-all active:scale-95"
+                                title="Reply"
+                              >
+                                <Reply className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+
+                            {/* Floating Emoji Reactions Bar (Appears when single Smile button is clicked!) */}
+                            <AnimatePresence>
+                              {String(activeReactionTrayMsgId) === String(msg.id) && (
+                                <motion.div
+                                  initial={{ opacity: 0, scale: 0.85, y: 6 }}
+                                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                                  exit={{ opacity: 0, scale: 0.85, y: 6 }}
+                                  transition={{ duration: 0.15 }}
+                                  className={`absolute z-30 bottom-full mb-2 ${isMe ? 'left-0' : 'right-0'
+                                    } flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-color)] shadow-[0_8px_24px_rgba(0,0,0,0.55)] backdrop-blur-md`}
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  {(['👍', '❤️', '😂', '😮', '😢', '🙏'] as const).map((emoji) => (
+                                    <button
+                                      key={emoji}
+                                      type="button"
+                                      onClick={() => {
+                                        handleToggleReaction(msg.id, emoji);
+                                        setActiveReactionTrayMsgId(null);
+                                      }}
+                                      className="w-7 h-7 rounded-full hover:bg-[var(--bg-active-nav)] flex items-center justify-center text-sm transition-transform hover:scale-125 cursor-pointer active:scale-90"
+                                      title={`React ${emoji}`}
+                                    >
+                                      {emoji}
+                                    </button>
+                                  ))}
+                                </motion.div>
+                              )}
+                            </AnimatePresence>
                           </div>
                         )}
                       </div>
-
-                      {/* WhatsApp Hover Quick Action Triggers (Image 2) */}
-                      {!msg.isDeleted && (
-                        <div className="relative shrink-0 self-center">
-                          {/* When hovered over the message, show the single round emoji smile button and quick reply button */}
-                          <div
-                            className={`items-center gap-1.5 transition-all duration-150 ${
-                              String(activeReactionTrayMsgId) === String(msg.id)
-                                ? 'flex opacity-100 scale-100'
-                                : 'hidden group-hover:flex group-hover:opacity-100 group-hover:scale-100'
-                            }`}
-                          >
-                            {/* Single Emoji Smile Button (WhatsApp Image 2) */}
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setActiveReactionTrayMsgId(
-                                  String(activeReactionTrayMsgId) === String(msg.id) ? null : msg.id
-                                );
-                                setActiveContextMenuMsgId(null);
-                              }}
-                              className={`w-7 h-7 rounded-full bg-[var(--bg-secondary)] hover:bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text-secondary)] flex items-center justify-center cursor-pointer shadow-sm transition-all active:scale-95 ${
-                                String(activeReactionTrayMsgId) === String(msg.id)
-                                  ? 'bg-[var(--bg-elevated)] text-[var(--accent-primary)] ring-1 ring-[var(--accent-primary)]'
-                                  : ''
-                              }`}
-                              title="Add reaction"
-                            >
-                              <Smile className="w-4 h-4" />
-                            </button>
-
-                            {/* Quick Reply / Forward Button (WhatsApp Image 2) */}
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setReplyToMessage(msg);
-                              }}
-                              className="w-7 h-7 rounded-full bg-[var(--bg-secondary)] hover:bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text-secondary)] flex items-center justify-center cursor-pointer shadow-sm transition-all active:scale-95"
-                              title="Reply"
-                            >
-                              <Reply className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-
-                          {/* Floating Emoji Reactions Bar (Appears when single Smile button is clicked!) */}
-                          <AnimatePresence>
-                            {String(activeReactionTrayMsgId) === String(msg.id) && (
-                              <motion.div
-                                initial={{ opacity: 0, scale: 0.85, y: 6 }}
-                                animate={{ opacity: 1, scale: 1, y: 0 }}
-                                exit={{ opacity: 0, scale: 0.85, y: 6 }}
-                                transition={{ duration: 0.15 }}
-                                className={`absolute z-30 bottom-full mb-2 ${
-                                  isMe ? 'left-0' : 'right-0'
-                                } flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-color)] shadow-[0_8px_24px_rgba(0,0,0,0.55)] backdrop-blur-md`}
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                {(['👍', '❤️', '😂', '😮', '😢', '🙏'] as const).map((emoji) => (
-                                  <button
-                                    key={emoji}
-                                    type="button"
-                                    onClick={() => {
-                                      handleToggleReaction(msg.id, emoji);
-                                      setActiveReactionTrayMsgId(null);
-                                    }}
-                                    className="w-7 h-7 rounded-full hover:bg-[var(--bg-active-nav)] flex items-center justify-center text-sm transition-transform hover:scale-125 cursor-pointer active:scale-90"
-                                    title={`React ${emoji}`}
-                                  >
-                                    {emoji}
-                                  </button>
-                                ))}
-                              </motion.div>
-                            )}
-                          </AnimatePresence>
-                        </div>
-                      )}
-                    </div>
                     </React.Fragment>
                   );
                 })
@@ -4567,11 +4911,10 @@ export default function Messages() {
                         <button
                           key={docItem.id}
                           onClick={() => setSelectedDocToSend(docItem)}
-                          className={`w-full p-2.5 rounded-xl border flex items-center justify-between text-left transition-all cursor-pointer ${
-                            isSelected
-                              ? 'border-blue-500 bg-blue-500/15 text-[var(--text-primary)]'
-                              : 'border-[var(--border-color)] hover:bg-[var(--bg-active-nav)] text-[var(--text-secondary)]'
-                          }`}
+                          className={`w-full p-2.5 rounded-xl border flex items-center justify-between text-left transition-all cursor-pointer ${isSelected
+                            ? 'border-blue-500 bg-blue-500/15 text-[var(--text-primary)]'
+                            : 'border-[var(--border-color)] hover:bg-[var(--bg-active-nav)] text-[var(--text-secondary)]'
+                            }`}
                         >
                           <div className="flex items-center gap-3 truncate">
                             <FileText className={`w-5 h-5 ${isSelected ? 'text-blue-400' : 'text-[var(--text-muted)]'}`} />
@@ -4597,11 +4940,10 @@ export default function Messages() {
                         setDocRecipientType('channel');
                         setDocRecipientId(channels[0]?.id || 'general-workspace');
                       }}
-                      className={`py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                        docRecipientType === 'channel'
-                          ? 'bg-blue-600 text-white font-bold shadow-md shadow-blue-500/25'
-                          : 'bg-[var(--bg-card)] text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
-                      }`}
+                      className={`py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${docRecipientType === 'channel'
+                        ? 'bg-blue-600 text-white font-bold shadow-md shadow-blue-500/25'
+                        : 'bg-[var(--bg-card)] text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
+                        }`}
                     >
                       Project Channel
                     </button>
@@ -4610,11 +4952,10 @@ export default function Messages() {
                         setDocRecipientType('dm');
                         setDocRecipientId(contacts[1]?.id || 'emp-101');
                       }}
-                      className={`py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                        docRecipientType === 'dm'
-                          ? 'bg-blue-600 text-white font-bold shadow-md shadow-blue-500/25'
-                          : 'bg-[var(--bg-card)] text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
-                      }`}
+                      className={`py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${docRecipientType === 'dm'
+                        ? 'bg-blue-600 text-white font-bold shadow-md shadow-blue-500/25'
+                        : 'bg-[var(--bg-card)] text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
+                        }`}
                     >
                       Teammate DM
                     </button>
@@ -4626,18 +4967,18 @@ export default function Messages() {
                     options={
                       docRecipientType === 'channel'
                         ? channels.map((c) => ({
-                            value: c.id,
-                            label: `#${c.name}`,
-                            subLabel: c.description || 'Channel',
-                            icon: <Hash className="w-3.5 h-3.5 text-blue-400" />
-                          }))
+                          value: c.id,
+                          label: `#${c.name}`,
+                          subLabel: c.description || 'Channel',
+                          icon: <Hash className="w-3.5 h-3.5 text-blue-400" />
+                        }))
                         : contacts.filter(c => c.id !== AI_ASSISTANT_ID).map((u) => ({
-                            value: u.id,
-                            label: u.name,
-                            subLabel: formatRoleName(u.role, 'title'),
-                            badge: u.isOnline ? 'Online' : undefined,
-                            badgeColor: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
-                          }))
+                          value: u.id,
+                          label: u.name,
+                          subLabel: formatRoleName(u.role, 'title'),
+                          badge: u.isOnline ? 'Online' : undefined,
+                          badgeColor: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
+                        }))
                     }
                     buttonClassName="w-full px-3 py-2 bg-[var(--bg-card)] border-[var(--border-color)] rounded-xl text-xs font-medium text-[var(--text-secondary)]"
                   />
@@ -4654,11 +4995,10 @@ export default function Messages() {
                 <button
                   onClick={handleConfirmSendDoc}
                   disabled={!selectedDocToSend}
-                  className={`px-5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all ${
-                    selectedDocToSend
-                      ? 'bg-[var(--accent-primary)] hover:opacity-90 text-white shadow-sm cursor-pointer'
-                      : 'bg-[var(--bg-active-nav)] text-[var(--text-muted)] cursor-not-allowed'
-                  }`}
+                  className={`px-5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all ${selectedDocToSend
+                    ? 'bg-[var(--accent-primary)] hover:opacity-90 text-white shadow-sm cursor-pointer'
+                    : 'bg-[var(--bg-active-nav)] text-[var(--text-muted)] cursor-not-allowed'
+                    }`}
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>Send Document</span>
@@ -4725,15 +5065,14 @@ export default function Messages() {
                           className="w-10 h-10 rounded-full object-cover ring-1 ring-[var(--border-color)]"
                         />
                         <span
-                          className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-[var(--border-color)] ${
-                            contact.status === 'busy'
-                              ? 'bg-rose-500'
-                              : contact.status === 'away'
+                          className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-[var(--border-color)] ${contact.status === 'busy'
+                            ? 'bg-rose-500'
+                            : contact.status === 'away'
                               ? 'bg-amber-400'
                               : contact.isOnline
-                              ? 'bg-emerald-500'
-                              : 'bg-[var(--text-muted)]'
-                          }`}
+                                ? 'bg-emerald-500'
+                                : 'bg-[var(--text-muted)]'
+                            }`}
                         />
                       </div>
                       <div className="truncate">
@@ -4743,15 +5082,14 @@ export default function Messages() {
                         <p className="text-[10px] text-[var(--text-muted)] truncate">
                           {contact.id === AI_ASSISTANT_ID
                             ? 'AI Copilot'
-                            : `${formatRoleName(contact.role, 'title')} • ${
-                                contact.status === 'busy'
-                                  ? 'Busy'
-                                  : contact.status === 'away'
-                                  ? 'Away'
-                                  : contact.isOnline
+                            : `${formatRoleName(contact.role, 'title')} • ${contact.status === 'busy'
+                              ? 'Busy'
+                              : contact.status === 'away'
+                                ? 'Away'
+                                : contact.isOnline
                                   ? 'Online'
                                   : 'Offline'
-                              }`}
+                            }`}
                         </p>
                       </div>
                     </div>
@@ -4918,15 +5256,14 @@ export default function Messages() {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-[var(--text-muted)]">Status:</span>
-                  <span className={`font-bold capitalize ${
-                    userStatus === 'busy'
-                      ? 'text-rose-400'
-                      : userStatus === 'away'
+                  <span className={`font-bold capitalize ${userStatus === 'busy'
+                    ? 'text-rose-400'
+                    : userStatus === 'away'
                       ? 'text-amber-400'
                       : userStatus === 'online'
-                      ? 'text-emerald-400'
-                      : 'text-[var(--text-muted)]'
-                  }`}>{userStatus}</span>
+                        ? 'text-emerald-400'
+                        : 'text-[var(--text-muted)]'
+                    }`}>{userStatus}</span>
                 </div>
               </div>
 

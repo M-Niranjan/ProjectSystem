@@ -463,10 +463,17 @@ aside.glass-panel {
 }
 
 .press-elastic {
-  transition: transform 130ms cubic-bezier(0.2, 0, 0, 1), background-color 150ms ease, border-color 150ms ease;
+  transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1), background-color 140ms ease, border-color 140ms ease;
 }
 .press-elastic:active {
-  transform: scale(0.99);
+  transform: scale(0.98);
+}
+
+@media (max-width: 768px) {
+  :root {
+    --blur-glass: 8px;
+    --blur-glass-sm: 6px;
+  }
 }
 
 /* Mobile lightweight glassmorphism for smooth 60 FPS on Android devices */

@@ -107,6 +107,15 @@ export class FirebaseAdminService {
     }
   }
 
+  public static async getAuthUserByEmail(email: string) {
+    if (!firebaseAdminAuth) return null;
+    try {
+      return await firebaseAdminAuth.getUserByEmail(email.trim().toLowerCase());
+    } catch {
+      return null;
+    }
+  }
+
   public static async updateAuthUserPassword(uid: string, password: string) {
     if (!firebaseAdminAuth) throw new Error('Firebase Admin Auth instance is unavailable');
     return firebaseAdminAuth.updateUser(uid, { password });

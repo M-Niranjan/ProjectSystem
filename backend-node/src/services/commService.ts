@@ -215,31 +215,8 @@ export async function createAndPersistMessage(input: CreateMessageInput) {
 
   const nonSenderRecipients = uniqueParticipants.filter((id) => !input.senderIds.includes(id));
   const deliveredEntries: CommReceiptEntry[] = [];
-
-  for (const rid of nonSenderRecipients) {
-    if (input.isUserOnline(rid)) {
-      deliveredEntries.push({
-        userId: rid,
-        name: input.resolveUserName ? input.resolveUserName(rid) : undefined,
-        at: nowIso,
-      });
-    }
-  }
-
-  let initialStatus: 'sent' | 'delivered' = 'sent';
-  let deliveredAt: Date | null = null;
-
-  if (input.conversationType === 'dm') {
-    if (deliveredEntries.length > 0) {
-      initialStatus = 'delivered';
-      deliveredAt = now;
-    }
-  } else if (nonSenderRecipients.length > 0 && deliveredEntries.length >= nonSenderRecipients.length) {
-    initialStatus = 'delivered';
-    deliveredAt = now;
-  } else if (deliveredEntries.length > 0) {
-    deliveredAt = now;
-  }
+  const initialStatus: 'sent' | 'delivered' = 'sent';
+  const deliveredAt: Date | null = null;
 
   const msgId = `msg_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
 
@@ -428,6 +405,85 @@ export async function markUndeliveredMessagesForUser(
 }
 
 /**
+ * Idempotently records device delivery acknowledgement for a specific message.
+ * Never marks sender's own message as delivered; never downgrades 'read' -> 'delivered'.
+ */
+export async function markMessageDelivered(
+  messageId: string,
+  userIds: string[],
+  userName: string
+) {
+  const msg = await CommMessage.findByPk(messageId);
+  if (!msg || userIds.includes(msg.senderId)) {
+    return null;
+  }
+
+  const participants = safeJsonParse<string[]>(msg.participantIds, []);
+  const isAuthorizedRecipient =
+    (msg.recipientId && userIds.includes(String(msg.recipientId))) ||
+    participants.some((pid) => userIds.includes(String(pid))) ||
+    msg.conversationType !== 'dm';
+  if (!isAuthorizedRecipient) {
+    return null;
+  }
+
+  const primaryId = userIds[0];
+  const now = new Date();
+  const deliveredTo = safeJsonParse<CommReceiptEntry[]>(msg.deliveredTo, []);
+  const alreadyAcked = deliveredTo.some((d) => userIds.includes(String(d.userId)));
+
+  let nextStatus = msg.status;
+  let nextDeliveredAt = msg.deliveredAt;
+  let changed = false;
+
+  if (!alreadyAcked) {
+    deliveredTo.push({ userId: primaryId, name: userName, at: now.toISOString() });
+    nextDeliveredAt = msg.deliveredAt || now;
+    changed = true;
+  }
+
+  const nonSender = participants.filter((p) => p !== msg.senderId);
+  if (msg.status === 'sent') {
+    if (
+      msg.conversationType === 'dm' ||
+      (nonSender.length > 0 &&
+        nonSender.every((pid) => deliveredTo.some((d) => String(d.userId) === pid)))
+    ) {
+      nextStatus = 'delivered';
+      nextDeliveredAt = msg.deliveredAt || now;
+      changed = true;
+    }
+  }
+
+  if (changed) {
+    await msg.update({
+      deliveredTo: JSON.stringify(deliveredTo),
+      deliveredAt: nextDeliveredAt,
+      status: nextStatus,
+    });
+  }
+
+  let updatedConv: CommConversationMeta | null = null;
+  if (nextStatus === 'delivered') {
+    const meta = await CommConversationMeta.findByPk(msg.conversationId);
+    if (meta && meta.lastMessageId === msg.id && meta.lastMessageStatus === 'sent') {
+      await meta.update({ lastMessageStatus: 'delivered' });
+      updatedConv = meta;
+    }
+  }
+
+  return {
+    messageId: msg.id,
+    conversationId: msg.conversationId,
+    senderId: msg.senderId,
+    status: nextStatus,
+    deliveredAt: (nextDeliveredAt || now).toISOString(),
+    deliveredTo,
+    conversation: updatedConv ? serializeConversationMeta(updatedConv) : null,
+  };
+}
+
+/**
  * Marks messages in an active, visible conversation as read by the current user.
  * Never marks own messages read; monotonically advances status from sent/delivered -> read.
  */
@@ -441,6 +497,17 @@ export async function markConversationMessagesRead(
   const primaryId = readerIds[0];
   const now = new Date();
   const nowIso = now.toISOString();
+
+  const meta = await CommConversationMeta.findByPk(conversationId);
+  if (meta && meta.type === 'dm') {
+    const metaParticipants = safeJsonParse<string[]>(meta.participantIds, []);
+    if (
+      metaParticipants.length > 0 &&
+      !metaParticipants.some((pid) => readerIds.includes(String(pid)))
+    ) {
+      return { updated: [], conversation: null };
+    }
+  }
 
   const messages = await CommMessage.findAll({
     where: {
@@ -533,21 +600,24 @@ export async function markConversationMessagesRead(
   }
 
   // Always clear unread count for readerIds in conversation metadata
-  const meta = await CommConversationMeta.findByPk(conversationId);
   if (meta) {
     const unreadMap = safeJsonParse<Record<string, number>>(meta.unreadCounts, {});
     readerIds.forEach((id) => {
       unreadMap[id] = 0;
     });
 
-    const lastUpdatedMsg = updated.find((u) => u.messageId === meta.lastMessageId);
+    const latestMsg = await CommMessage.findOne({
+      where: { conversationId },
+      order: [['sentAt', 'DESC']],
+    });
+    const lastUpdatedMsg = updated.find((u) => u.messageId === (latestMsg?.id || meta.lastMessageId));
+    const resolvedLastStatus =
+      lastUpdatedMsg?.status || latestMsg?.status || meta.lastMessageStatus || 'sent';
+
     await meta.update({
       unreadCounts: JSON.stringify(unreadMap),
-      ...(lastUpdatedMsg && lastUpdatedMsg.status === 'read'
-        ? { lastMessageStatus: 'read' }
-        : lastUpdatedMsg && lastUpdatedMsg.status === 'delivered' && meta.lastMessageStatus === 'sent'
-          ? { lastMessageStatus: 'delivered' }
-          : {}),
+      ...(latestMsg ? { lastMessageId: latestMsg.id } : {}),
+      lastMessageStatus: resolvedLastStatus,
     });
   }
 

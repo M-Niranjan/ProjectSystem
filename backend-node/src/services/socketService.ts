@@ -2,6 +2,8 @@ import { Server as HttpServer } from 'http';
 import { Server as SocketIOServer, Socket } from 'socket.io';
 import { Op } from 'sequelize';
 import { verifyAuthToken } from '../middleware/auth';
+import { isOriginAllowed } from '../config/cors';
+import { FirebaseAdminService } from '../config/firebaseAdmin';
 import {
   CommMessage,
   CommConversationMeta,
@@ -12,6 +14,7 @@ import {
   createAndPersistMessage,
   getUserPrivacyPreferences,
   markConversationMessagesRead,
+  markMessageDelivered,
   markUndeliveredMessagesForUser,
   safeJsonParse,
   sanitizeMessageText,
@@ -126,7 +129,10 @@ async function broadcastFilteredPresence(
 export function initSocketServer(httpServer: HttpServer): SocketIOServer {
   const io = new SocketIOServer(httpServer, {
     cors: {
-      origin: (_origin, cb) => cb(null, true),
+      origin: (origin, cb) => {
+        if (isOriginAllowed(origin)) return cb(null, true);
+        return cb(new Error('Origin not allowed by CORS'));
+      },
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'DELETE'],
     },
@@ -149,11 +155,11 @@ export function initSocketServer(httpServer: HttpServer): SocketIOServer {
         return next(new Error('Unauthorized socket connection'));
       }
 
-      const orgId = String(
+      const requestedOrgId = String(
         socket.handshake.auth?.organizationId ||
           socket.handshake.query?.organizationId ||
           'org_default'
-      ).trim();
+      ).trim() || 'org_default';
 
       const allIds = buildUserIdSet({
         id: verified.user.id,
@@ -162,13 +168,33 @@ export function initSocketServer(httpServer: HttpServer): SocketIOServer {
         email: verified.user.email,
       });
 
+      // Verify organization membership when Firestore memberships are available (bounded timeout)
+      if (requestedOrgId !== 'org_default') {
+        try {
+          const memberships = await Promise.race([
+            FirebaseAdminService.getUserOrgMemberships(
+              verified.firebaseUid || verified.user.uid || String(verified.user.id),
+              verified.user.email
+            ).catch(() => [] as any[]),
+            new Promise<any[]>((resolve) => setTimeout(() => resolve([]), 2500)),
+          ]);
+          if (
+            Array.isArray(memberships) &&
+            memberships.length > 0 &&
+            !memberships.some((m: any) => String(m.organizationId) === requestedOrgId)
+          ) {
+            return next(new Error('Unauthorized organization access'));
+          }
+        } catch {}
+      }
+
       socket.userCtx = {
         userId: verified.firebaseUid || verified.user.uid || String(verified.user.id),
         sqlUserId: verified.user.id,
         name: verified.user.name || 'User',
         email: verified.user.email,
         role: verified.user.role,
-        organizationId: orgId || 'org_default',
+        organizationId: requestedOrgId,
         allIds,
       };
       next();
@@ -186,41 +212,68 @@ export function initSocketServer(httpServer: HttpServer): SocketIOServer {
 
     registerSocketForUser(ctx, socket.id);
 
-    // Mark user online and broadcast presence
-    const presence = await upsertPresence(
-      ctx.userId,
-      ctx.sqlUserId,
-      ctx.organizationId,
-      true,
-      'online'
-    );
-    await broadcastFilteredPresence(ctx, true, 'online', presence.lastSeen);
+    // Run presence + queued delivery sweep asynchronously so socket.on(...) handlers attach synchronously on connect
+    void (async () => {
+      try {
+        const presence = await upsertPresence(
+          ctx.userId,
+          ctx.sqlUserId,
+          ctx.organizationId,
+          true,
+          'online'
+        );
+        await broadcastFilteredPresence(ctx, true, 'online', presence.lastSeen);
 
-    // Deliver any queued 'sent' messages waiting for this user immediately -> ✓✓ grey!
-    try {
-      const deliveredUpdates = await markUndeliveredMessagesForUser(
-        ctx.allIds,
-        ctx.name,
-        ctx.organizationId
-      );
-      for (const upd of deliveredUpdates) {
-        emitToUser(upd.senderId, 'message:status', upd);
-        emitToConversation(upd.conversationId, 'message:status', upd);
-        const meta = await CommConversationMeta.findByPk(upd.conversationId);
-        if (meta) {
-          io.to(`org:${ctx.organizationId}`).emit(
-            'conversation:update',
-            serializeConversationMeta(meta)
-          );
+        const deliveredUpdates = await markUndeliveredMessagesForUser(
+          ctx.allIds,
+          ctx.name,
+          ctx.organizationId
+        );
+        for (const upd of deliveredUpdates) {
+          emitToUser(upd.senderId, 'message:status', upd);
+          emitToConversation(upd.conversationId, 'message:status', upd);
+          const meta = await CommConversationMeta.findByPk(upd.conversationId);
+          if (meta) {
+            const serializedConv = serializeConversationMeta(meta);
+            io.to(`org:${ctx.organizationId}`).emit('conversation:update', serializedConv);
+            if (serializedConv.participantIds?.length) {
+              emitToUser(serializedConv.participantIds, 'conversation:update', serializedConv);
+            }
+            emitToConversation(upd.conversationId, 'conversation:update', serializedConv);
+          }
         }
+      } catch (err) {
+        console.warn('Socket connect presence/delivery sweep warning:', err);
       }
-    } catch (err) {
-      console.warn('Queued delivery sweep warning:', err);
-    }
+    })();
 
-    // Room subscriptions
-    socket.on('conversation:join', (conversationId: string) => {
-      if (typeof conversationId === 'string' && conversationId.trim()) {
+    const canAccessConversation = async (conversationId: string): Promise<boolean> => {
+      const cid = conversationId.trim();
+      if (!cid) return false;
+      const meta = await CommConversationMeta.findByPk(cid);
+      if (meta) {
+        if (meta.organizationId && meta.organizationId !== ctx.organizationId) return false;
+        if (meta.type === 'dm') {
+          const participants = safeJsonParse<string[]>(meta.participantIds, []);
+          return participants.length === 0 || participants.some((p) => ctx.allIds.includes(String(p)));
+        }
+        return true;
+      }
+      if (cid.startsWith('ch_') || cid.startsWith('team_')) {
+        return cid.includes(`_${ctx.organizationId}_`);
+      }
+      if (cid.startsWith('ai_')) {
+        return cid.includes(`_${ctx.organizationId}_`) && ctx.allIds.some((id) => cid.endsWith(`_${id}`));
+      }
+      const parts = cid.split('_');
+      return parts.some((p) => ctx.allIds.includes(p));
+    };
+
+    // Room subscriptions (strictly authorized by org & DM participation)
+    socket.on('conversation:join', async (conversationId: string) => {
+      if (typeof conversationId !== 'string' || !conversationId.trim()) return;
+      const allowed = await canAccessConversation(conversationId);
+      if (allowed) {
         socket.join(`conv:${conversationId.trim()}`);
       }
     });
@@ -335,64 +388,43 @@ export function initSocketServer(httpServer: HttpServer): SocketIOServer {
     });
 
     // Explicit delivery acknowledgment when a recipient socket receives a message
-    socket.on('message:delivered', async (payload: { messageId?: string }) => {
-      try {
-        const messageId = String(payload?.messageId || '');
-        if (!messageId) return;
-        const msg = await CommMessage.findByPk(messageId);
-        if (!msg || ctx.allIds.includes(msg.senderId)) return;
+    socket.on(
+      'message:delivered',
+      async (payload: { messageId?: string }, ack?: (resp: any) => void) => {
+        try {
+          const messageId = String(payload?.messageId || '');
+          if (!messageId) return ack?.({ ok: false, error: 'messageId required' });
 
-        const deliveredTo = safeJsonParse<any[]>(msg.deliveredTo, []);
-        if (!deliveredTo.some((d) => ctx.allIds.includes(String(d.userId)))) {
-          const now = new Date();
-          deliveredTo.push({ userId: ctx.userId, name: ctx.name, at: now.toISOString() });
-
-          const participants = safeJsonParse<string[]>(msg.participantIds, []);
-          const nonSender = participants.filter((p) => p !== msg.senderId);
-          let nextStatus = msg.status;
-          if (msg.status === 'sent') {
-            if (
-              msg.conversationType === 'dm' ||
-              (nonSender.length > 0 &&
-                nonSender.every((pid) => deliveredTo.some((d) => String(d.userId) === pid)))
-            ) {
-              nextStatus = 'delivered';
-            }
+          const res = await markMessageDelivered(messageId, ctx.allIds, ctx.name);
+          if (!res) {
+            return ack?.({ ok: true, skipped: true });
           }
 
-          const nextDeliveredAt = msg.deliveredAt || now;
-          await msg.update({
-            deliveredTo: JSON.stringify(deliveredTo),
-            deliveredAt: nextDeliveredAt,
-            status: nextStatus,
-          });
-
-          if (nextStatus === 'delivered') {
-            const meta = await CommConversationMeta.findByPk(msg.conversationId);
-            if (meta && meta.lastMessageId === msg.id && meta.lastMessageStatus === 'sent') {
-              await meta.update({ lastMessageStatus: 'delivered' });
-              io.to(`org:${ctx.organizationId}`).emit(
-                'conversation:update',
-                serializeConversationMeta(meta)
-              );
+          if (res.conversation) {
+            io.to(`org:${ctx.organizationId}`).emit('conversation:update', res.conversation);
+            if (res.conversation.participantIds?.length) {
+              emitToUser(res.conversation.participantIds, 'conversation:update', res.conversation);
             }
+            emitToConversation(res.conversationId, 'conversation:update', res.conversation);
           }
 
           const statusPayload = {
-            messageId: msg.id,
-            conversationId: msg.conversationId,
-            senderId: msg.senderId,
-            status: nextStatus,
-            deliveredAt: nextDeliveredAt.toISOString(),
-            deliveredTo,
+            messageId: res.messageId,
+            conversationId: res.conversationId,
+            senderId: res.senderId,
+            status: res.status,
+            deliveredAt: res.deliveredAt,
+            deliveredTo: res.deliveredTo,
           };
-          emitToUser(msg.senderId, 'message:status', statusPayload);
-          emitToConversation(msg.conversationId, 'message:status', statusPayload);
+          emitToUser(res.senderId, 'message:status', statusPayload);
+          emitToConversation(res.conversationId, 'message:status', statusPayload);
+          ack?.({ ok: true, status: res.status });
+        } catch (err: any) {
+          console.warn('message:delivered ack warning:', err);
+          ack?.({ ok: false, error: err?.message || 'Delivery ack failed' });
         }
-      } catch (err) {
-        console.warn('message:delivered ack warning:', err);
       }
-    });
+    );
 
     // Strict active-conversation read tracking
     socket.on('conversation:read', async (payload: { conversationId?: string }) => {
@@ -413,7 +445,10 @@ export function initSocketServer(httpServer: HttpServer): SocketIOServer {
           emitToConversation(conversationId, 'message:status', upd);
         }
         if (conversation) {
-          emitToUser(ctx.allIds, 'conversation:update', conversation);
+          const notifyIds = Array.from(
+            new Set([...(conversation.participantIds || []), ...ctx.allIds].filter(Boolean))
+          );
+          emitToUser(notifyIds, 'conversation:update', conversation);
           emitToConversation(conversationId, 'conversation:update', conversation);
         }
       } catch (err) {
@@ -421,16 +456,18 @@ export function initSocketServer(httpServer: HttpServer): SocketIOServer {
       }
     });
 
-    // Typing / Recording audio / Sending attachment indicators
+    // Typing / Recording audio / Sending attachment indicators (validated conversation membership)
     socket.on(
       'activity:update',
-      (payload: {
+      async (payload: {
         conversationId?: string;
         activity?: 'typing' | 'recording' | 'uploading' | null;
         recipientId?: string;
       }) => {
         const conversationId = String(payload?.conversationId || '').trim();
         if (!conversationId) return;
+        const allowed = await canAccessConversation(conversationId);
+        if (!allowed) return;
 
         const timerKey = `${conversationId}:${ctx.userId}`;
         const existingTimer = activityExpiryTimers.get(timerKey);

@@ -19,27 +19,27 @@ export class EmailService {
   }
 
   public static async sendEmailAlert(recipientEmail: string, subject: string, message: string): Promise<void> {
+    const cleanRecipient = (recipientEmail || '').trim().toLowerCase();
+    if (!cleanRecipient || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanRecipient)) {
+      throw new Error('A valid recipient email address is required.');
+    }
+
     const transporter = this.getTransporter();
 
     if (!transporter) {
-      console.log(`\n======================================================================`);
-      console.log(` 📧 EMAIL DISPATCH NOTIFICATION`);
-      console.log(` RECIPIENT : ${recipientEmail}`);
-      console.log(` SUBJECT   : ${subject}`);
-      console.log(` MESSAGE   :\n ${message}`);
-      console.log(`----------------------------------------------------------------------`);
-      console.log(` ⚠️ TO RECEIVE REAL GMAIL EMAILS IN YOUR INBOX:`);
-      console.log(` Open backend-node/.env and set your Gmail address & 16-digit App Password:`);
-      console.log(` EMAIL_USER=your_actual_email@gmail.com`);
-      console.log(` EMAIL_PASS=your_16_digit_app_password`);
-      console.log(`======================================================================\n`);
-      return;
+      if (process.env.ALLOW_CONSOLE_OTP_IN_TEST === 'true') {
+        console.log(`[TEST EMAIL DISPATCH] To: ${cleanRecipient} | Subject: ${subject}`);
+        return;
+      }
+      throw new Error(
+        'SMTP email service is not configured. Please set valid EMAIL_USER and EMAIL_PASS in backend-node/.env.'
+      );
     }
 
     try {
       const mailOptions = {
-        from: `"Project Workspace Alert" <${process.env.EMAIL_USER}>`,
-        to: recipientEmail,
+        from: `"Project Management System" <${process.env.EMAIL_USER!.trim()}>`,
+        to: cleanRecipient,
         subject,
         text: message,
         html: `
@@ -58,9 +58,10 @@ export class EmailService {
       };
 
       const info = await transporter.sendMail(mailOptions);
-      console.log(`\n[GMAIL DISPATCH SUCCESS] Sent email to ${recipientEmail} | Message ID: ${info.messageId}\n`);
+      console.log(`\n[GMAIL DISPATCH SUCCESS] Sent email to ${cleanRecipient} | Message ID: ${info.messageId}\n`);
     } catch (error: any) {
-      console.error(`\n[GMAIL DISPATCH ERROR] Could not send email to ${recipientEmail}:`, error.message || error, '\n');
+      console.error(`\n[GMAIL DISPATCH ERROR] Could not send email to ${cleanRecipient}:`, error.message || error, '\n');
+      throw new Error(`Failed to send email via SMTP: ${error?.message || 'SMTP transport error'}`);
     }
   }
 

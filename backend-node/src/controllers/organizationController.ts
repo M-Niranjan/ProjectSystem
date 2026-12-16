@@ -7,7 +7,9 @@ import { FirebaseAdminService, firebaseFirestore, FieldValue, firebaseAdminAuth 
 import { EmailService } from '../services/emailService';
 import jwt from 'jsonwebtoken';
 
-const JWT_SECRET = process.env.JWT_SECRET || '404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970';
+import { getJwtSecret } from '../config/secrets';
+
+const JWT_SECRET = getJwtSecret();
 const JWT_EXPIRATION = process.env.JWT_EXPIRATION || '604800000'; // 7 days
 
 export class OrganizationController {

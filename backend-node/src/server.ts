@@ -23,18 +23,24 @@ import organizationRoutes from './routes/organizationRoutes';
 import { errorHandler } from './middleware/errorHandler';
 import { FirebaseAdminService } from './config/firebaseAdmin';
 import { initSocketServer } from './services/socketService';
+import { isOriginAllowed } from './config/cors';
+import { securityHeaders, createRateLimiter } from './middleware/security';
+import { verifyAuthToken } from './middleware/auth';
 
 import { seedInitialAdmin } from './scripts/seedAdmin';
 
 const app = express();
 const PORT = process.env.PORT || 8080;
 
-// CORS setup supporting credentials and local dev origins
+// Security headers & CORS restricted to approved origins
+app.use(securityHeaders);
 app.use(
   cors({
     origin: (origin, callback) => {
-      // Allow requests with no origin (like mobile apps, curl) or any origin in dev mode
-      callback(null, true);
+      if (isOriginAllowed(origin)) {
+        return callback(null, true);
+      }
+      return callback(new Error('Origin not allowed by CORS'));
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
@@ -42,17 +48,37 @@ app.use(
   })
 );
 
+const apiRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 240,
+  keyPrefix: 'api',
+  message: 'API rate limit exceeded. Please slow down.',
+});
+app.use('/api', apiRateLimiter);
+
 app.use(express.json({ limit: '20mb' }));
 app.use(express.urlencoded({ extended: true, limit: '20mb' }));
 
-// Serve uploaded files statically with smart resolver for timestamped filenames
+// Serve uploaded files strictly to authenticated users (supports Authorization header or ?token= for media tags)
 const uploadsDir = path.resolve(__dirname, '../uploads');
 if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }
 
-app.get('/uploads/:filename', (req, res, next) => {
+app.get('/uploads/:filename', async (req, res) => {
   try {
+    const authHeader = req.headers.authorization;
+    const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const queryToken = typeof req.query.token === 'string' ? req.query.token.trim() : '';
+    const token = bearerToken || queryToken;
+    if (!token) {
+      return res.status(401).json({ message: 'Authentication required to access uploaded files.' });
+    }
+    const verified = await verifyAuthToken(token);
+    if (!verified) {
+      return res.status(401).json({ message: 'Invalid or expired authentication token.' });
+    }
+
     const rawParam = decodeURIComponent(req.params.filename || '');
     const safeName = path.basename(rawParam);
     if (!safeName || safeName === '.' || safeName === '..' || rawParam !== safeName) {
@@ -66,46 +92,21 @@ app.get('/uploads/:filename', (req, res, next) => {
     }
 
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, max-age=300');
     const ext = path.extname(safeName).toLowerCase();
     if (['.html', '.htm', '.svg', '.js', '.mjs', '.xml'].includes(ext)) {
       res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
     }
 
-    // 1. Direct exact file match
     if (fs.existsSync(directPath) && fs.statSync(directPath).isFile()) {
       return res.sendFile(directPath);
     }
-
-    // 2. Fallback search strictly for timestamp-prefixed exact filename match
-    const files = fs.readdirSync(resolvedUploadsDir);
-    const cleanReq = safeName.toLowerCase();
-    const matches = files.filter((f) => {
-      const lower = f.toLowerCase();
-      return lower === cleanReq || lower.endsWith('_' + cleanReq);
-    });
-
-    if (matches.length > 0) {
-      matches.sort((a, b) => b.localeCompare(a));
-      const matchedPath = path.resolve(resolvedUploadsDir, path.basename(matches[0]));
-      if (matchedPath.startsWith(resolvedUploadsDir + path.sep) && fs.existsSync(matchedPath)) {
-        return res.sendFile(matchedPath);
-      }
-    }
+    return res.status(404).json({ message: 'File not found' });
   } catch (err) {
     console.error('Error resolving upload file:', err);
+    return res.status(500).json({ message: 'Failed to serve file' });
   }
-
-  next();
 });
-
-app.use(
-  '/uploads',
-  (_req, res, next) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    next();
-  },
-  express.static(uploadsDir)
-);
 
 // Register API routes matching exact Java Spring Boot path mappings
 app.use('/api/auth', authRoutes);
@@ -123,9 +124,12 @@ app.use('/api/logs', adminRoutes);
 app.use('/api/attachments', attachmentRoutes);
 app.use('/api/organizations', organizationRoutes);
 
-// Health check endpoint
+// Health check endpoints
 app.get('/', (_req, res) => {
   res.json({ message: 'Project Management Node.js API Backend is active and running', status: 'OK' });
+});
+app.get('/api/health', (_req, res) => {
+  res.json({ status: 'OK', timestamp: new Date().toISOString() });
 });
 
 // Centralized error handler
@@ -159,11 +163,6 @@ const initializeServer = async () => {
     } catch (_syncErr) {}
 
     await seedInitialAdmin();
-    try {
-      await FirebaseAdminService.ensureDefaultOrganization();
-    } catch (orgErr) {
-      console.warn('Notice: Default organization Firestore check skipped:', (orgErr as any)?.message || orgErr);
-    }
     console.log('Database synced cleanly and initial Admin provisioned.');
 
     const httpServer = http.createServer(app);
@@ -171,6 +170,11 @@ const initializeServer = async () => {
 
     httpServer.listen(Number(PORT), '0.0.0.0', () => {
       console.log(`Node.js Express + Socket.IO Server running on http://0.0.0.0:${PORT}`);
+    });
+
+    // Run default organization Firestore check asynchronously so slow/offline Firestore never blocks server startup
+    FirebaseAdminService.ensureDefaultOrganization().catch((orgErr) => {
+      console.warn('Notice: Default organization Firestore check skipped:', (orgErr as any)?.message || orgErr);
     });
   } catch (error) {
     console.error('Failed to initialize server:', error);

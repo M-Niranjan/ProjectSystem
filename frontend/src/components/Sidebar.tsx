@@ -34,6 +34,8 @@ import { useAuthStore } from '../store/useAuthStore';
 import { useCommunicationStore } from '../store/useCommunicationStore';
 import { ChatNotificationBadge } from './communication/ChatNotificationBadge';
 import { useScrollLock } from '../hooks/useScrollLock';
+import { MOTION_SPRINGS } from '../config/motion';
+import { prefetchRoute } from '../config/routePrefetch';
 
 interface SidebarItem {
   name: string;
@@ -76,12 +78,15 @@ const getDashboardPath = (role?: string | null) => {
   return getDashboardPathForRole(normalized) || '/dashboard';
 };
 
-export default function Sidebar() {
+function Sidebar() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user } = useAuthStore();
-  const { sidebarExpanded, toggleSidebar, activeView, setView } = useUIStore();
-  const { unreadCounts } = useCommunicationStore();
+  const user = useAuthStore((s) => s.user);
+  const sidebarExpanded = useUIStore((s) => s.sidebarExpanded);
+  const toggleSidebar = useUIStore((s) => s.toggleSidebar);
+  const activeView = useUIStore((s) => s.activeView);
+  const setView = useUIStore((s) => s.setView);
+  const unreadCounts = useCommunicationStore((s) => s.unreadCounts);
   const totalChatUnreads = React.useMemo(() => {
     return Object.values(unreadCounts || {}).reduce((sum, count) => sum + (count || 0), 0);
   }, [unreadCounts]);
@@ -284,13 +289,16 @@ export default function Sidebar() {
                   </div>
                 )}
                 <button
+                  onMouseEnter={() => prefetchRoute(item.view)}
+                  onFocus={() => prefetchRoute(item.view)}
+                  onTouchStart={() => prefetchRoute(item.view)}
                   onClick={() => {
                     if (location.pathname !== targetPath) {
                       navigate(targetPath);
                     }
                     if (isMobileOrTablet) toggleSidebar();
                   }}
-                  className={`w-full flex items-center ${
+                  className={`press-elastic w-full flex items-center ${
                     isExpandedOrDrawer ? 'gap-3 px-3 py-2 justify-start' : 'justify-center py-2'
                   } rounded-xl text-[13.5px] font-semibold border transition-colors duration-150 cursor-pointer group relative overflow-hidden ${
                     isActive
@@ -298,9 +306,13 @@ export default function Sidebar() {
                       : 'border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  {/* Clean active left pill indicator */}
+                  {/* Clean elastic active left pill indicator */}
                   {isActive && (
-                    <span className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-[var(--accent-primary)]" />
+                    <motion.span
+                      layoutId="activeSidebarPill"
+                      transition={MOTION_SPRINGS.elastic}
+                      className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-[var(--accent-primary)]"
+                    />
                   )}
 
                   <div className="relative flex-shrink-0 flex items-center justify-center transition-transform duration-150 group-hover:scale-105">
@@ -377,4 +389,6 @@ export default function Sidebar() {
     </>
   );
 }
+
+export default React.memo(Sidebar);
 

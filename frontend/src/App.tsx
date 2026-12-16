@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useEffect, useRef } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { motion } from 'framer-motion';
+import { motion, MotionConfig } from 'framer-motion';
+import { MOTION_DURATIONS, MOTION_EASE } from './config/motion';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from './store/useAuthStore';
 import { useUIStore } from './store/useUIStore';
@@ -20,47 +21,72 @@ import { useCallStore } from './store/useCallStore';
 import MobileBottomNav from './components/MobileBottomNav';
 import Login from './pages/Login';
 
+// Retry wrapper for lazy-loaded chunks to prevent blank screens on flaky connections
+function lazyWithRetry<T extends React.ComponentType<any>>(
+  factory: () => Promise<{ default: T }>
+): React.LazyExoticComponent<T> {
+  return lazy(() =>
+    factory().catch(
+      () =>
+        new Promise<{ default: T }>((resolve, reject) => {
+          setTimeout(() => {
+            factory().then(resolve).catch(reject);
+          }, 400);
+        })
+    )
+  );
+}
+
 // Lazy-loaded global overlays
-const CommandPalette = lazy(() => import('./components/CommandPalette'));
-const VoiceController = lazy(() => import('./components/VoiceController'));
-const PomodoroTimer = lazy(() => import('./components/PomodoroTimer'));
-const TaskDetailModal = lazy(() => import('./components/TaskDetailModal'));
-const CreateProjectModal = lazy(() => import('./components/CreateProjectModal'));
-const CreateTaskModal = lazy(() => import('./components/CreateTaskModal'));
-const ActiveVideoCallModal = lazy(() => import('./components/communication/ActiveVideoCallModal'));
+const CommandPalette = lazyWithRetry(() => import('./components/CommandPalette'));
+const VoiceController = lazyWithRetry(() => import('./components/VoiceController'));
+const PomodoroTimer = lazyWithRetry(() => import('./components/PomodoroTimer'));
+const TaskDetailModal = lazyWithRetry(() => import('./components/TaskDetailModal'));
+const CreateProjectModal = lazyWithRetry(() => import('./components/CreateProjectModal'));
+const CreateTaskModal = lazyWithRetry(() => import('./components/CreateTaskModal'));
+const ActiveVideoCallModal = lazyWithRetry(() => import('./components/communication/ActiveVideoCallModal'));
 
 // Route-split Pages & Modules
-const RegisterOrganization = lazy(() => import('./pages/RegisterOrganization'));
-const OrgSelector = lazy(() => import('./pages/OrgSelector'));
-const ResetPassword = lazy(() => import('./pages/ResetPassword'));
-const AcceptInvitation = lazy(() => import('./pages/AcceptInvitation'));
+const RegisterOrganization = lazyWithRetry(() => import('./pages/RegisterOrganization'));
+const OrgSelector = lazyWithRetry(() => import('./pages/OrgSelector'));
+const ResetPassword = lazyWithRetry(() => import('./pages/ResetPassword'));
+const AcceptInvitation = lazyWithRetry(() => import('./pages/AcceptInvitation'));
 
-const AdminDashboard = lazy(() => import('./pages/Dashboard').then((m) => ({ default: m.AdminDashboard })));
-const TeamLeaderDashboard = lazy(() => import('./pages/Dashboard').then((m) => ({ default: m.TeamLeaderDashboard })));
-const EmployeeDashboard = lazy(() => import('./pages/Dashboard').then((m) => ({ default: m.EmployeeDashboard })));
+const AdminDashboard = lazyWithRetry(() => import('./pages/Dashboard').then((m) => ({ default: m.AdminDashboard })));
+const TeamLeaderDashboard = lazyWithRetry(() => import('./pages/Dashboard').then((m) => ({ default: m.TeamLeaderDashboard })));
+const EmployeeDashboard = lazyWithRetry(() => import('./pages/Dashboard').then((m) => ({ default: m.EmployeeDashboard })));
 
-const Projects = lazy(() => import('./pages/Projects'));
-const Tasks = lazy(() => import('./pages/Tasks'));
-const Boards = lazy(() => import('./pages/Boards'));
-const Calendar = lazy(() => import('./pages/Calendar'));
-const Timeline = lazy(() => import('./pages/Timeline'));
-const Teams = lazy(() => import('./pages/Teams'));
-const Messages = lazy(() => import('./pages/Messages'));
-const Reports = lazy(() => import('./pages/Reports'));
-const Settings = lazy(() => import('./pages/Settings'));
-const Profile = lazy(() => import('./pages/Profile'));
-const Documents = lazy(() => import('./pages/Documents'));
-const TeamWorkTracking = lazy(() => import('./pages/TeamWorkTracking'));
-const StepVerificationDashboard = lazy(() => import('./pages/StepVerificationDashboard'));
-const EmployeeWorkProfilePage = lazy(() => import('./pages/EmployeeWorkProfilePage'));
-const WorkspaceActivity = lazy(() => import('./pages/WorkspaceActivity'));
-const TaskReviews = lazy(() => import('./pages/TaskReviews'));
-const MyPerformance = lazy(() => import('./pages/MyPerformance'));
+const Projects = lazyWithRetry(() => import('./pages/Projects'));
+const Tasks = lazyWithRetry(() => import('./pages/Tasks'));
+const Boards = lazyWithRetry(() => import('./pages/Boards'));
+const Calendar = lazyWithRetry(() => import('./pages/Calendar'));
+const Timeline = lazyWithRetry(() => import('./pages/Timeline'));
+const Teams = lazyWithRetry(() => import('./pages/Teams'));
+const Messages = lazyWithRetry(() => import('./pages/Messages'));
+const Reports = lazyWithRetry(() => import('./pages/Reports'));
+const Settings = lazyWithRetry(() => import('./pages/Settings'));
+const Profile = lazyWithRetry(() => import('./pages/Profile'));
+const Documents = lazyWithRetry(() => import('./pages/Documents'));
+const TeamWorkTracking = lazyWithRetry(() => import('./pages/TeamWorkTracking'));
+const StepVerificationDashboard = lazyWithRetry(() => import('./pages/StepVerificationDashboard'));
+const EmployeeWorkProfilePage = lazyWithRetry(() => import('./pages/EmployeeWorkProfilePage'));
+const WorkspaceActivity = lazyWithRetry(() => import('./pages/WorkspaceActivity'));
+const TaskReviews = lazyWithRetry(() => import('./pages/TaskReviews'));
+const MyPerformance = lazyWithRetry(() => import('./pages/MyPerformance'));
 
-const UserManagementView = lazy(() => import('./pages/AdminViews').then((m) => ({ default: m.UserManagementView })));
-const RolesPermissionsView = lazy(() => import('./pages/AdminViews').then((m) => ({ default: m.RolesPermissionsView })));
-const OrganizationSettingsView = lazy(() => import('./pages/AdminViews').then((m) => ({ default: m.OrganizationSettingsView })));
-const AuditLogsView = lazy(() => import('./pages/AdminViews').then((m) => ({ default: m.AuditLogsView })));
+const UserManagementView = lazyWithRetry(() => import('./pages/AdminViews').then((m) => ({ default: m.UserManagementView })));
+const RolesPermissionsView = lazyWithRetry(() => import('./pages/AdminViews').then((m) => ({ default: m.RolesPermissionsView })));
+const OrganizationSettingsView = lazyWithRetry(() => import('./pages/AdminViews').then((m) => ({ default: m.OrganizationSettingsView })));
+const AuditLogsView = lazyWithRetry(() => import('./pages/AdminViews').then((m) => ({ default: m.AuditLogsView })));
+
+const AuthPageFallback = () => (
+  <div className="min-h-screen bg-[var(--bg-main)] flex items-center justify-center p-6">
+    <div className="flex flex-col items-center gap-3 text-[var(--text-secondary)]">
+      <div className="w-8 h-8 rounded-full border-2 border-[var(--accent-primary)] border-t-transparent animate-spin" />
+      <p className="text-xs font-semibold">Loading workspace...</p>
+    </div>
+  </div>
+);
 
 const PageLoadingSkeleton = () => (
   <div className="space-y-5 py-2 animate-pulse" aria-busy="true" aria-label="Loading module">
@@ -83,7 +109,8 @@ const PageLoadingSkeleton = () => (
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 30_000,
+      staleTime: 45_000,
+      gcTime: 5 * 60 * 1000,
       refetchOnWindowFocus: false,
       retry: 1,
     },
@@ -176,11 +203,30 @@ function getPathFromView(view: string, role?: string | null) {
   return VIEW_TO_PATH[view] ?? getDashboardPathForRole(role);
 }
 
+function UnverifiedRoleNotice() {
+  const { logout } = useAuthStore();
+  return (
+    <div className="p-8 max-w-md mx-auto my-12 bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl text-center space-y-4 shadow-[var(--shadow-card)]">
+      <h2 className="text-lg font-bold text-[var(--text-primary)]">Account Role Unverified</h2>
+      <p className="text-xs text-[var(--text-secondary)]">
+        Your account role could not be verified for this workspace. Please sign out and sign in again, or contact your administrator.
+      </p>
+      <button
+        type="button"
+        onClick={() => logout()}
+        className="px-4 py-2 bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white font-semibold text-xs rounded-xl cursor-pointer transition-colors"
+      >
+        Sign Out
+      </button>
+    </div>
+  );
+}
+
 function RoleDashboardRedirect() {
   const { user } = useAuthStore();
   if (!user) return <Navigate to="/" replace />;
   const path = getDashboardPathForRole(user.role);
-  return path ? <Navigate to={path} replace /> : <Navigate to="/" replace />;
+  return path ? <Navigate to={path} replace /> : <UnverifiedRoleNotice />;
 }
 
 class ErrorBoundary extends React.Component<
@@ -240,14 +286,22 @@ function RoleGuard({ allowedRoles, children }: { allowedRoles: string[]; childre
 
   if (!isAllowed) {
     const path = getDashboardPathForRole(user.role);
-    return path ? <Navigate to={path} replace /> : <Navigate to="/" replace />;
+    return path ? <Navigate to={path} replace /> : <UnverifiedRoleNotice />;
   }
   return children;
 }
 
 function AppContent() {
-  const { user, token, initAuth, loading, activeOrganizationId } = useAuthStore();
-  const { activeView, initTheme, sidebarExpanded, setView, loginSplashActive, loginSplashExiting } = useUIStore();
+  const user = useAuthStore((s) => s.user);
+  const token = useAuthStore((s) => s.token);
+  const initAuth = useAuthStore((s) => s.initAuth);
+  const activeOrganizationId = useAuthStore((s) => s.activeOrganizationId);
+  const activeView = useUIStore((s) => s.activeView);
+  const initTheme = useUIStore((s) => s.initTheme);
+  const sidebarExpanded = useUIStore((s) => s.sidebarExpanded);
+  const setView = useUIStore((s) => s.setView);
+  const loginSplashActive = useUIStore((s) => s.loginSplashActive);
+  const loginSplashExiting = useUIStore((s) => s.loginSplashExiting);
   const location = useLocation();
   const navigate = useNavigate();
   const isNavigatingFromUI = useRef(false);
@@ -308,7 +362,7 @@ function AppContent() {
         <div className="pms-splash-inner">
           {/* ── ICON: large, centered, on top ── */}
           <div className="pms-splash-icon-wrap">
-            <img src="/logo.png" alt="PMS" className="pms-splash-icon" />
+            <img src="./logo.png" alt="PMS" className="pms-splash-icon" />
           </div>
 
           {/* ── TEXT: stacked center-aligned below icon ── */}
@@ -339,19 +393,19 @@ function AppContent() {
 
   if (location.pathname === '/reset-password' || location.search.includes('oobCode')) {
     mainContent = (
-      <Suspense fallback={<div className="min-h-screen bg-[var(--bg-main)]" />}>
+      <Suspense fallback={<AuthPageFallback />}>
         <ResetPassword />
       </Suspense>
     );
   } else if (location.pathname === '/accept-invitation') {
     mainContent = (
-      <Suspense fallback={<div className="min-h-screen bg-[var(--bg-main)]" />}>
+      <Suspense fallback={<AuthPageFallback />}>
         <AcceptInvitation />
       </Suspense>
     );
   } else if (location.pathname === '/register-organization') {
     mainContent = (
-      <Suspense fallback={<div className="min-h-screen bg-[var(--bg-main)]" />}>
+      <Suspense fallback={<AuthPageFallback />}>
         <RegisterOrganization />
       </Suspense>
     );
@@ -359,7 +413,7 @@ function AppContent() {
     mainContent = <Login />;
   } else if (!activeOrganizationId || location.pathname === '/select-organization') {
     mainContent = (
-      <Suspense fallback={<div className="min-h-screen bg-[var(--bg-main)]" />}>
+      <Suspense fallback={<AuthPageFallback />}>
         <OrgSelector />
       </Suspense>
     );
@@ -377,7 +431,7 @@ function AppContent() {
 
           {/* Content Wrapper */}
           <div 
-            className={`flex-1 flex flex-col ${isMessagesPage ? 'h-[100dvh] max-h-[100dvh] overflow-hidden overscroll-none' : 'min-h-screen overflow-x-hidden'} max-w-full transition-all duration-300 ease-in-out ${sidebarExpanded ? 'lg:pl-[286px]' : 'lg:pl-[88px]'} pl-0 print:p-0 print:m-0 print:pl-0`}
+            className={`flex-1 flex flex-col ${isMessagesPage ? 'h-[100dvh] max-h-[100dvh] overflow-hidden overscroll-none' : 'min-h-screen overflow-x-hidden'} max-w-full transition-[padding] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${sidebarExpanded ? 'lg:pl-[286px]' : 'lg:pl-[88px]'} pl-0 print:p-0 print:m-0 print:pl-0`}
           >
             {/* Header Frosted Navbar */}
             <Navbar />
@@ -393,9 +447,9 @@ function AppContent() {
               <ErrorBoundary>
                 <motion.div
                   key={location.pathname}
-                  initial={{ opacity: 0, y: isMessagesPage ? 0 : 4 }}
+                  initial={{ opacity: 0, y: isMessagesPage ? 0 : 6 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.15, ease: 'easeOut' }}
+                  transition={{ duration: MOTION_DURATIONS.page, ease: MOTION_EASE }}
                   className={`w-full ${isMessagesPage ? 'h-full' : ''}`}
                 >
                   <Suspense fallback={<PageLoadingSkeleton />}>
@@ -481,12 +535,16 @@ function AppContent() {
 
 export default function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <LiveRefreshProvider>
-        <GlobalCommunicationSyncProvider>
-          <AppContent />
-        </GlobalCommunicationSyncProvider>
-      </LiveRefreshProvider>
-    </QueryClientProvider>
+    <MotionConfig reducedMotion="user">
+      <ErrorBoundary>
+        <QueryClientProvider client={queryClient}>
+          <LiveRefreshProvider>
+            <GlobalCommunicationSyncProvider>
+              <AppContent />
+            </GlobalCommunicationSyncProvider>
+          </LiveRefreshProvider>
+        </QueryClientProvider>
+      </ErrorBoundary>
+    </MotionConfig>
   );
 }

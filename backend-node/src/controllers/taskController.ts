@@ -702,25 +702,38 @@ export class TaskController {
         return res.status(400).json({ message: 'Please upload a valid PDF file. Only PDF documents are accepted.' });
       }
 
-      // 2. Validate user assignment / role permissions
-      const task = await Task.findByPk(taskId, {
-        include: [{ model: User, as: 'assignee', attributes: { exclude: ['password'] } }],
+      // 2. Validate task existence, organization isolation, and user assignment / role permissions
+      const task: any = await Task.findByPk(taskId, {
+        include: [
+          { model: User, as: 'assignee', attributes: { exclude: ['password'] } },
+          { model: Project, as: 'project' },
+        ],
       });
+      if (!task) {
+        return res.status(404).json({ message: 'Task not found.' });
+      }
+      const taskOrgId = task.project?.organizationId;
+      if (taskOrgId && req.organizationId && taskOrgId !== req.organizationId) {
+        return res.status(403).json({ message: 'Access denied: task belongs to another organization.' });
+      }
 
       const userRole = req.user.role;
       const isPrivileged = userRole === Role.ROLE_ADMIN || userRole === Role.ROLE_MANAGER;
 
-      if (!isPrivileged && task && task.assigneeId) {
-        const isAssigned = task.assigneeId === req.user.id || (req.user.email && (task as any).assignee?.email?.toLowerCase() === req.user.email.toLowerCase());
+      if (!isPrivileged) {
+        const isAssigned =
+          Boolean(task.assigneeId) &&
+          (task.assigneeId === req.user.id ||
+            (req.user.email && task.assignee?.email?.toLowerCase() === req.user.email.toLowerCase()));
         if (!isAssigned) {
           return res.status(403).json({ message: 'You are not authorized to submit evidence for this task.' });
         }
       }
 
       // 3. Compute download URL
-      const host = req.get('host') || '192.168.29.230:8080';
+      const host = req.get('host');
       const protocol = req.protocol || 'http';
-      const downloadUrl = `${protocol}://${host}/uploads/${file.filename}`;
+      const downloadUrl = host ? `${protocol}://${host}/uploads/${file.filename}` : `/uploads/${file.filename}`;
 
       // 4. Determine Versioning from Firestore or SQLite
       let currentVersionNumber = 1;
@@ -842,8 +855,31 @@ export class TaskController {
 
   public static async getStepSubmissions(req: AuthRequest, res: Response) {
     try {
+      if (!req.user) {
+        return res.status(401).json({ message: 'Unauthorized' });
+      }
       const taskId = req.params.id;
       const stepId = req.params.stepId;
+
+      const task: any = await Task.findByPk(taskId, {
+        include: [
+          { model: User, as: 'assignee', attributes: { exclude: ['password'] } },
+          { model: Project, as: 'project' },
+        ],
+      });
+      if (!task) {
+        return res.status(404).json({ message: 'Task not found.' });
+      }
+      if (task.project?.organizationId && req.organizationId && task.project.organizationId !== req.organizationId) {
+        return res.status(403).json({ message: 'Access denied: task belongs to another organization.' });
+      }
+      const isPrivileged = req.user.role === Role.ROLE_ADMIN || req.user.role === Role.ROLE_MANAGER;
+      const isAssigned =
+        task.assigneeId === req.user.id ||
+        (req.user.email && task.assignee?.email?.toLowerCase() === req.user.email.toLowerCase());
+      if (!isPrivileged && !isAssigned) {
+        return res.status(403).json({ message: 'Access denied: not assigned to this task.' });
+      }
 
       let submissions: any[] = [];
       if (firebaseFirestore) {
@@ -883,11 +919,37 @@ export class TaskController {
       const stepId = req.params.stepId;
       const { action, notes, submissionId } = req.body;
 
+      const taskRecord: any = await Task.findByPk(taskId, {
+        include: [{ model: Project, as: 'project' }],
+      });
+      if (!taskRecord) {
+        return res.status(404).json({ message: 'Task not found.' });
+      }
+      if (
+        taskRecord.project?.organizationId &&
+        req.organizationId &&
+        taskRecord.project.organizationId !== req.organizationId
+      ) {
+        return res.status(403).json({ message: 'Access denied: task belongs to another organization.' });
+      }
+
       const newStatus = action === 'APPROVE' ? 'approved' : action === 'REQUEST_CHANGES' ? 'changes_requested' : 'rejected';
 
       if (firebaseFirestore && submissionId) {
         try {
-          await firebaseFirestore.collection('taskSubmissions').doc(submissionId).update({
+          const subDocRef = firebaseFirestore.collection('taskSubmissions').doc(submissionId);
+          const subSnap = await subDocRef.get();
+          if (!subSnap.exists) {
+            return res.status(404).json({ message: 'Submission not found.' });
+          }
+          const subData = subSnap.data();
+          if (
+            (subData?.taskId && String(subData.taskId) !== String(taskId)) ||
+            (subData?.stepId && String(subData.stepId) !== String(stepId))
+          ) {
+            return res.status(403).json({ message: 'Submission does not belong to this task step.' });
+          }
+          await subDocRef.update({
             status: newStatus,
             reviewerNotes: notes || '',
             reviewedBy: { id: req.user.id, name: req.user.name || 'Team Leader' },

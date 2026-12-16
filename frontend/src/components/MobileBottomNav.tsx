@@ -17,12 +17,14 @@ import { useCommunicationStore } from '../store/useCommunicationStore';
 import { ChatNotificationBadge } from './communication/ChatNotificationBadge';
 import { getDashboardPathForRole } from '../services/authRoles';
 
-export default function MobileBottomNav() {
+function MobileBottomNav() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { user } = useAuthStore();
-  const { setProjectModalOpen, setTaskModalOpen, setPomodoroTimer } = useUIStore();
-  const { unreadCounts } = useCommunicationStore();
+  const user = useAuthStore((s) => s.user);
+  const setProjectModalOpen = useUIStore((s) => s.setProjectModalOpen);
+  const setTaskModalOpen = useUIStore((s) => s.setTaskModalOpen);
+  const setPomodoroTimer = useUIStore((s) => s.setPomodoroTimer);
+  const unreadCounts = useCommunicationStore((s) => s.unreadCounts);
   const [showCreateSheet, setShowCreateSheet] = useState(false);
   const sheetRef = useRef<HTMLDivElement>(null);
 
@@ -332,3 +334,5 @@ export default function MobileBottomNav() {
     </>
   );
 }
+
+export default React.memo(MobileBottomNav);

@@ -64,6 +64,14 @@ export default function Teams() {
   // Status update confirmation state (Deactivate / Reactivate)
   const [memberToStatusChange, setMemberToStatusChange] = useState<{ member: TeamMember; nextStatus: 'deactivated' | 'active' } | null>(null);
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
+  const [isSubmittingMember, setIsSubmittingMember] = useState(false);
+  const [pendingRoleConfirm, setPendingRoleConfirm] = useState<{
+    docId: string;
+    memberName: string;
+    currentRole: string;
+    nextRole: string;
+    detailsPayload: any;
+  } | null>(null);
   const [isResending, setIsResending] = useState<string | null>(null);
 
   // Form states
@@ -86,10 +94,11 @@ export default function Teams() {
   const [isViewOpen, setIsViewOpen] = useState(false);
 
   // Lock background scroll when any team modal is open
-  const anyTeamModalOpen = isInviteOpen || isViewOpen || isInviteTeammateModalOpen || memberToDelete !== null || memberToStatusChange !== null;
+  const anyTeamModalOpen = isInviteOpen || isViewOpen || isInviteTeammateModalOpen || memberToDelete !== null || memberToStatusChange !== null || pendingRoleConfirm !== null;
   useScrollLock(anyTeamModalOpen);
   useEscapeKey(anyTeamModalOpen, () => {
-    if (memberToDelete !== null) setMemberToDelete(null);
+    if (pendingRoleConfirm !== null && !isSubmittingMember) setPendingRoleConfirm(null);
+    else if (memberToDelete !== null) setMemberToDelete(null);
     else if (memberToStatusChange !== null) setMemberToStatusChange(null);
     else if (isViewOpen) setIsViewOpen(false);
     else if (isInviteOpen) setIsInviteOpen(false);
@@ -255,7 +264,7 @@ export default function Teams() {
     setSpecifyPassword(false);
     setInvitePassword('');
     setShowInvitePassword(false);
-    setInviteRole(member.role);
+    setInviteRole(normalizeRole(member.roleCode || member.role) || 'ROLE_EMPLOYEE');
     setInviteDesignation(member.designation || '');
     setInviteDept(member.department || 'Technology');
     setInviteExp(member.experience || 2);
@@ -377,8 +386,63 @@ export default function Teams() {
     setIsInviteOpen(false);
   };
 
+  const executeMemberUpdate = async (docId: string, detailsPayload: any, nextRoleIfChanged?: string) => {
+    if (isSubmittingMember) return;
+    setIsSubmittingMember(true);
+    setModalError(null);
+    try {
+      await api.put(`/api/teams/${docId}`, detailsPayload);
+
+      let updatedRoleCode = normalizeRole(editingMember?.roleCode || editingMember?.role) || 'ROLE_EMPLOYEE';
+      if (nextRoleIfChanged) {
+        const roleRes = await api.put(`/api/teams/${docId}/role`, { role: nextRoleIfChanged });
+        updatedRoleCode = normalizeRole(roleRes.data?.roleCode || nextRoleIfChanged) || updatedRoleCode;
+      }
+
+      setMembers((prev) =>
+        prev.map((m) => {
+          const mId = String((m as any).uid || m.id);
+          if (mId !== docId && String(m.id) !== docId) return m;
+          return {
+            ...m,
+            name: detailsPayload.name ?? m.name,
+            email: detailsPayload.email ?? m.email,
+            phone: detailsPayload.phone ?? m.phone,
+            designation: detailsPayload.designation ?? m.designation,
+            department: detailsPayload.department ?? m.department,
+            experience: detailsPayload.experience ?? m.experience,
+            skills: detailsPayload.skills ?? m.skills,
+            gender: detailsPayload.gender ?? m.gender,
+            profilePhoto: detailsPayload.profilePhoto ?? m.profilePhoto,
+            role: updatedRoleCode,
+            roleCode: updatedRoleCode,
+          };
+        })
+      );
+
+      setPendingRoleConfirm(null);
+      closeInviteModal();
+      showToast(
+        nextRoleIfChanged
+          ? `Teammate "${detailsPayload.name}" updated and promoted/assigned to ${formatRoleName(updatedRoleCode, 'title')}.`
+          : `Teammate "${detailsPayload.name}" details updated successfully.`
+      );
+    } catch (err: any) {
+      const errorMsg =
+        err.response?.data?.message ||
+        (typeof err.response?.data === 'string' ? err.response.data : null) ||
+        err.message ||
+        'Failed to update teammate details.';
+      setPendingRoleConfirm(null);
+      setModalError(errorMsg);
+    } finally {
+      setIsSubmittingMember(false);
+    }
+  };
+
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmittingMember) return;
     setModalError(null);
 
     const cleanEmail = inviteEmail.trim().toLowerCase();
@@ -401,7 +465,6 @@ export default function Teams() {
       name: cleanName,
       email: cleanEmail,
       gender: inviteGender,
-      role: inviteRole,
       phone: invitePhone.trim() || undefined,
       contactNumber: invitePhone.trim() || undefined,
       designation: inviteDesignation.trim() || 'Software Engineer',
@@ -414,45 +477,61 @@ export default function Teams() {
       if (invitePassword.trim()) {
         payload.password = invitePassword.trim();
       }
-    } else if (specifyPassword && invitePassword.trim()) {
-      payload.password = invitePassword.trim();
+    } else {
+      payload.role = inviteRole;
+      if (specifyPassword && invitePassword.trim()) {
+        payload.password = invitePassword.trim();
+      }
     }
 
     if (isEditMode && editingMember) {
       const docId = String((editingMember as any).uid || editingMember.id);
-      try {
-        await api.put(`/api/teams/${docId}`, payload);
-      } catch (err) {}
-      await upsertFirestoreUserDoc(docId, payload);
-      showToast(`Teammate "${cleanName}" details updated successfully.`);
-    } else {
-      try {
-        const canonicalRole = inviteRole === 'ROLE_ADMIN' ? 'admin' : (inviteRole === 'ROLE_MANAGER' ? 'teamLeader' : 'employee');
-        const endpoint = (inviteRole === 'ROLE_MANAGER' || inviteRole === 'teamLeader')
-          ? '/api/users/team-leaders'
-          : '/api/teams/create-employee';
-        const res = await api.post(endpoint, payload);
-        const createdUid = res.data?.uid || res.data?.id;
-        if (createdUid) {
-          await upsertFirestoreUserDoc(createdUid, {
-            ...payload,
-            uid: createdUid,
-            role: canonicalRole,
-            roleCode: inviteRole,
-            status: payload.password ? 'active' : 'invited',
-            invitationExpiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000,
-            createdAt: new Date().toISOString(),
-          });
-        }
-        showToast(res.data?.message || `Employee account created! Activation email dispatched to ${cleanEmail}`);
-      } catch (err: any) {
-        const errorMsg = err.response?.data?.message || err.message || 'Account provisioning failed.';
-        setModalError(errorMsg);
+      const currentRoleNorm = normalizeRole(editingMember.roleCode || editingMember.role) || 'ROLE_EMPLOYEE';
+      const nextRoleNorm = normalizeRole(inviteRole) || currentRoleNorm;
+
+      if (isAdmin && nextRoleNorm !== currentRoleNorm) {
+        setPendingRoleConfirm({
+          docId,
+          memberName: cleanName,
+          currentRole: currentRoleNorm,
+          nextRole: nextRoleNorm,
+          detailsPayload: payload,
+        });
         return;
       }
+
+      await executeMemberUpdate(docId, payload);
+      return;
     }
-    closeInviteModal();
-    await fetchMembers();
+
+    setIsSubmittingMember(true);
+    try {
+      const canonicalRole = inviteRole === 'ROLE_ADMIN' ? 'admin' : (inviteRole === 'ROLE_MANAGER' ? 'teamLeader' : 'employee');
+      const endpoint = (inviteRole === 'ROLE_MANAGER' || inviteRole === 'teamLeader')
+        ? '/api/users/team-leaders'
+        : '/api/teams/create-employee';
+      const res = await api.post(endpoint, payload);
+      const createdUid = res.data?.uid || res.data?.id;
+      if (createdUid) {
+        await upsertFirestoreUserDoc(createdUid, {
+          ...payload,
+          uid: createdUid,
+          role: canonicalRole,
+          roleCode: inviteRole,
+          status: payload.password ? 'active' : 'invited',
+          invitationExpiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000,
+          createdAt: new Date().toISOString(),
+        }).catch(() => {});
+      }
+      showToast(res.data?.message || `Employee account created! Activation email dispatched to ${cleanEmail}`);
+      closeInviteModal();
+      await fetchMembers();
+    } catch (err: any) {
+      const errorMsg = err.response?.data?.message || err.message || 'Account provisioning failed.';
+      setModalError(errorMsg);
+    } finally {
+      setIsSubmittingMember(false);
+    }
   };
 
   // Status counters
@@ -1545,6 +1624,92 @@ export default function Teams() {
                       <span>Confirm Delete</span>
                     </>
                   )}
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Role Change Confirmation Modal */}
+      <AnimatePresence>
+        {pendingRoleConfirm && (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => !isSubmittingMember && setPendingRoleConfirm(null)}
+              className="fixed inset-0 bg-slate-950/75 backdrop-blur-sm"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 8 }}
+              className="glass-modal bg-white dark:bg-[#18181B] w-full max-w-md relative z-10 shadow-2xl border border-slate-200/90 dark:border-[#29292D] rounded-3xl p-6 space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-11 h-11 rounded-2xl bg-blue-500/10 border border-blue-500/20 text-blue-500 flex items-center justify-center shrink-0">
+                    <Shield className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-black text-slate-800 dark:text-white">
+                      Confirm Role Change
+                    </h3>
+                    <p className="text-xs text-slate-400 font-medium">
+                      Updates workspace permissions & dashboard access
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={isSubmittingMember}
+                  onClick={() => setPendingRoleConfirm(null)}
+                  className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200/70 dark:border-white/10 space-y-3">
+                <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  Changing role for <span className="font-bold text-slate-900 dark:text-white">{pendingRoleConfirm.memberName}</span>:
+                </p>
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="px-2.5 py-1 rounded-lg bg-slate-200/70 dark:bg-white/10 text-slate-700 dark:text-slate-300 font-bold">
+                    {formatRoleName(pendingRoleConfirm.currentRole, 'title')}
+                  </span>
+                  <span className="text-slate-400 font-bold">→</span>
+                  <span className="px-2.5 py-1 rounded-lg bg-blue-500/15 border border-blue-500/30 text-blue-600 dark:text-blue-400 font-bold">
+                    {formatRoleName(pendingRoleConfirm.nextRole, 'title')}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  disabled={isSubmittingMember}
+                  onClick={() => setPendingRoleConfirm(null)}
+                  className="press-elastic px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={isSubmittingMember}
+                  onClick={() =>
+                    executeMemberUpdate(
+                      pendingRoleConfirm.docId,
+                      pendingRoleConfirm.detailsPayload,
+                      pendingRoleConfirm.nextRole
+                    )
+                  }
+                  className="press-elastic px-4 py-2 rounded-xl text-xs font-bold bg-[#3458CE] dark:bg-[#7895F5] text-white hover:opacity-95 disabled:opacity-50 cursor-pointer flex items-center gap-2"
+                >
+                  {isSubmittingMember ? 'Updating...' : 'Confirm Role Change'}
                 </button>
               </div>
             </motion.div>

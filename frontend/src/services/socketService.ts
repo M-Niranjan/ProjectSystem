@@ -7,14 +7,26 @@ let currentAuthKey = '';
 export function resolveSocketServerUrl(): string {
   if (typeof window !== 'undefined') {
     const custom = localStorage.getItem('custom_api_base_url');
-    if (custom && custom.trim()) return custom.trim().replace(/\/+$/, '');
+    if (custom && custom.trim()) {
+      const trimmed = custom.trim().replace(/\/+$/, '');
+      const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(trimmed);
+      if ((import.meta as any).env?.DEV || isLocal || trimmed.startsWith('https://')) {
+        return trimmed;
+      }
+    }
   }
   const envBase = (import.meta as any).env?.VITE_API_URL || (import.meta as any).env?.VITE_API_BASE_URL;
   if (envBase && String(envBase).trim()) {
     return String(envBase).trim().replace(/\/api\/?$/, '').replace(/\/+$/, '');
   }
-  if (typeof window !== 'undefined' && window.location.hostname === '127.0.0.1') {
-    return 'http://127.0.0.1:8080';
+  if (typeof window !== 'undefined') {
+    if (window.location.hostname === '127.0.0.1') {
+      return (import.meta as any).env?.DEV ? 'http://127.0.0.1:8080' : window.location.origin;
+    }
+    if (window.location.hostname === 'localhost') {
+      return (import.meta as any).env?.DEV ? 'http://localhost:8080' : window.location.origin;
+    }
+    return window.location.origin;
   }
   return 'http://localhost:8080';
 }
@@ -99,6 +111,56 @@ export async function markConversationReadRealtime(conversationId: string): Prom
       await api.post(`/api/messages/conversations/${encodeURIComponent(conversationId)}/read`);
     } catch {}
   }
+}
+
+const deliveredAckedIds = new Set<string>();
+
+/**
+ * Confirms to the backend that the recipient's device actually received the message(s).
+ * Uses Socket.IO with ack callback and automatically falls back to REST POST /api/messages/delivered.
+ */
+export async function acknowledgeMessageDelivered(messageIds: string | string[]): Promise<void> {
+  const ids = (Array.isArray(messageIds) ? messageIds : [messageIds])
+    .map((id) => String(id || '').trim())
+    .filter((id) => id && !id.startsWith('temp_') && !deliveredAckedIds.has(id));
+
+  if (ids.length === 0) return;
+  ids.forEach((id) => deliveredAckedIds.add(id));
+
+  const fallbackHttp = async (pendingIds: string[]) => {
+    try {
+      await api.post('/api/messages/delivered', { messageIds: pendingIds });
+    } catch {
+      // Allow future retry if both socket and HTTP fail
+      pendingIds.forEach((id) => deliveredAckedIds.delete(id));
+    }
+  };
+
+  if (socketInstance?.connected) {
+    const failedIds: string[] = [];
+    await Promise.all(
+      ids.map(
+        (messageId) =>
+          new Promise<void>((resolve) => {
+            const timer = setTimeout(() => {
+              failedIds.push(messageId);
+              resolve();
+            }, 2500);
+            socketInstance!.emit('message:delivered', { messageId }, (resp: any) => {
+              clearTimeout(timer);
+              if (!resp?.ok) failedIds.push(messageId);
+              resolve();
+            });
+          })
+      )
+    );
+    if (failedIds.length > 0) {
+      await fallbackHttp(failedIds);
+    }
+    return;
+  }
+
+  await fallbackHttp(ids);
 }
 
 export interface SendRealtimePayload {

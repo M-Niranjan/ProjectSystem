@@ -1,6 +1,7 @@
 import dotenv from 'dotenv';
 dotenv.config();
 
+import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { sequelize } from '../config/database';
 import { User, Role } from '../models/User';
@@ -10,21 +11,29 @@ export async function seedInitialAdmin() {
   try {
     await sequelize.sync();
 
+    const envAdminPassword = (process.env.ADMIN_PASSWORD || '').trim();
+    const resolveBootstrapPassword = () => {
+      if (envAdminPassword) return envAdminPassword;
+      const generated = crypto.randomBytes(16).toString('base64url');
+      console.warn('⚠️ Security notice: ADMIN_PASSWORD is not set; generated an ephemeral bootstrap admin password for new seed accounts.');
+      return generated;
+    };
+
     const adminAccounts = [
       {
         email: 'niranjanmathapati007@gmail.com',
         name: 'Niranjan Mathapati',
-        password: process.env.ADMIN_PASSWORD || 'Admin@123456',
+        password: resolveBootstrapPassword(),
       },
       {
         email: 'nirumathapati23@gmai.com',
         name: 'Nirumathapati',
-        password: process.env.ADMIN_PASSWORD || 'Admin@123456',
+        password: resolveBootstrapPassword(),
       },
       {
         email: (process.env.ADMIN_EMAIL || 'admin@pm.com').trim().toLowerCase(),
         name: process.env.ADMIN_NAME || 'System Admin',
-        password: process.env.ADMIN_PASSWORD || 'Admin@123456',
+        password: resolveBootstrapPassword(),
       }
     ];
 

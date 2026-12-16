@@ -13,6 +13,7 @@ router.post('/conversations/:conversationId/mute', authenticateToken, MessageCon
 router.post('/conversations/:conversationId/archive', authenticateToken, MessageController.toggleArchiveConversation);
 
 router.post('/send', authenticateToken, MessageController.sendCommMessage);
+router.post('/delivered', authenticateToken, MessageController.markMessagesDelivered);
 router.get('/:id/info', authenticateToken, MessageController.getMessageInfo);
 router.put('/:id/edit', authenticateToken, MessageController.editCommMessage);
 router.delete('/:id', authenticateToken, MessageController.deleteCommMessage);

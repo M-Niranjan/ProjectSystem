@@ -71,6 +71,13 @@ export class AttachmentController {
   public static async getTaskAttachments(req: AuthRequest, res: Response) {
     try {
       const taskId = parseInt(req.params.taskId);
+      const task: any = await Task.findByPk(taskId, {
+        include: [{ model: Project, as: 'project' }],
+      });
+      if (!task) return res.status(404).json({ message: 'Task not found' });
+      if (task.project?.organizationId && req.organizationId && task.project.organizationId !== req.organizationId) {
+        return res.status(403).json({ message: 'Access denied' });
+      }
       const attachments = await Attachment.findAll({
         where: { taskId },
         include: [
@@ -87,6 +94,11 @@ export class AttachmentController {
   public static async getProjectAttachments(req: AuthRequest, res: Response) {
     try {
       const projectId = parseInt(req.params.projectId);
+      const project: any = await Project.findByPk(projectId);
+      if (!project) return res.status(404).json({ message: 'Project not found' });
+      if (project.organizationId && req.organizationId && project.organizationId !== req.organizationId) {
+        return res.status(403).json({ message: 'Access denied' });
+      }
       const attachments = await Attachment.findAll({
         where: { projectId },
         include: [

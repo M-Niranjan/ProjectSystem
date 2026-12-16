@@ -92,6 +92,7 @@ interface AuthState {
   verifyOtp: (email: string, otp: string) => Promise<{ success: boolean; message: string }>;
   resetPasswordWithOtp: (email: string, otp: string, newPassword: string) => Promise<{ success: boolean; message: string }>;
   initAuth: () => Promise<void>;
+  refreshSessionRole: () => Promise<string | null>;
   clearError: () => void;
 }
 
@@ -612,6 +613,49 @@ export const useAuthStore = create<AuthState>((set, get) => {
       return get().orgMemberships;
     },
 
+    refreshSessionRole: async () => {
+      try {
+        const res = await api.get('/api/auth/me');
+        const me = res.data;
+        if (!me) return null;
+
+        const currentUser = get().user;
+        const currentOrgId = get().activeOrganizationId || me.activeOrganizationId || 'org_default';
+        const memberships: OrgMembership[] = Array.isArray(me.orgMemberships)
+          ? me.orgMemberships
+          : get().orgMemberships;
+        const matchedOrg = memberships.find((m) => m.organizationId === currentOrgId) || get().activeOrganization;
+        const nextRole = (normalizeRole(matchedOrg?.roleCode || matchedOrg?.role || me.role) || 'ROLE_EMPLOYEE') as
+          | 'ROLE_ADMIN'
+          | 'ROLE_MANAGER'
+          | 'ROLE_EMPLOYEE';
+
+        const updatedUser = currentUser
+          ? { ...currentUser, role: nextRole, uid: currentUser.uid || String(me.id || '') }
+          : ({ ...me, role: nextRole } as User);
+
+        try {
+          localStorage.setItem('auth_user', JSON.stringify(updatedUser));
+          if (memberships.length > 0) {
+            localStorage.setItem('org_memberships', JSON.stringify(memberships));
+          }
+          if (matchedOrg) {
+            localStorage.setItem('active_org', JSON.stringify(matchedOrg));
+          }
+        } catch {}
+
+        set({
+          user: updatedUser,
+          orgMemberships: memberships,
+          activeOrganization: matchedOrg || null,
+          activeOrgRole: nextRole,
+        });
+        return nextRole;
+      } catch {
+        return null;
+      }
+    },
+
     login: async (credentials, rememberMe = true) => {
       set({ loading: true, error: null });
       try {
@@ -662,7 +706,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
 
         set({
           token: accessToken,
-          user,
+          user: userWithUid,
           orgMemberships: memberships,
           activeOrganizationId: activeOrg ? activeOrg.organizationId : null,
           activeOrganization: activeOrg,

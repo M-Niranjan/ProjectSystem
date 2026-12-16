@@ -360,10 +360,26 @@ export function UserManagementView() {
 
     if (editingUser) {
       const docId = String(editingUser.uid || editingUser.id);
+      const currentRoleNorm = normalizeRole(editingUser.roleCode || editingUser.role) || 'ROLE_EMPLOYEE';
+      const nextRoleNorm = normalizeRole(role) || currentRoleNorm;
+      const detailsPayload = { ...payload };
+      delete detailsPayload.role;
+      delete detailsPayload.roleCode;
+
       try {
-        await api.put(`/api/teams/${docId}`, payload);
-      } catch (err) {}
-      await upsertFirestoreUserDoc(docId, payload);
+        await api.put(`/api/teams/${docId}`, detailsPayload);
+        if (isAdmin && nextRoleNorm !== currentRoleNorm) {
+          await api.put(`/api/teams/${docId}/role`, { role: nextRoleNorm });
+        }
+      } catch (err: any) {
+        const errorMsg =
+          err.response?.data?.message ||
+          (typeof err.response?.data === 'string' ? err.response.data : null) ||
+          err.message ||
+          'Failed to update user details.';
+        setModalError(errorMsg);
+        return;
+      }
     } else {
       try {
         const canonicalRole = role === 'ROLE_ADMIN' ? 'admin' : (role === 'ROLE_MANAGER' ? 'teamLeader' : 'employee');
