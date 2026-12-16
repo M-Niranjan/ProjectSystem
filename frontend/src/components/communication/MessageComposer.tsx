@@ -24,6 +24,7 @@ interface MessageComposerProps {
   contacts: ContactItem[];
   placeholder?: string;
   onTyping?: () => void;
+  onActivityChange?: (activity: 'typing' | 'recording' | 'uploading' | null) => void;
   orgId?: string;
   convId?: string;
   enterToSend?: boolean;
@@ -38,6 +39,7 @@ export default function MessageComposer({
   contacts,
   placeholder = 'Type a message... (Press Enter to send)',
   onTyping,
+  onActivityChange,
   orgId = 'default-org',
   convId = 'general',
   enterToSend = true,
@@ -147,6 +149,7 @@ export default function MessageComposer({
 
     setIsUploading(true);
     setUploadProgress(10);
+    onActivityChange?.('uploading');
     try {
       const uploaded = await uploadChatAttachment(file, orgId, convId, (pct) => {
         setUploadProgress(pct);
@@ -186,6 +189,7 @@ export default function MessageComposer({
       }
     } finally {
       setIsUploading(false);
+      onActivityChange?.(null);
       setTimeout(() => setUploadProgress(null), 500);
     }
   };
@@ -271,6 +275,7 @@ export default function MessageComposer({
       mediaRecorder.start(200);
       setIsRecording(true);
       setRecordingSeconds(0);
+      onActivityChange?.('recording');
 
       recordingTimerRef.current = setInterval(() => {
         setRecordingSeconds((prev) => prev + 1);
@@ -285,6 +290,7 @@ export default function MessageComposer({
     if (mediaRecorderRef.current && isRecording) {
       mediaRecorderRef.current.stop();
       setIsRecording(false);
+      onActivityChange?.(null);
       if (recordingTimerRef.current) {
         clearInterval(recordingTimerRef.current);
         recordingTimerRef.current = null;

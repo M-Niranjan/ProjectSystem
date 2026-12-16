@@ -67,6 +67,7 @@ import { formatDisplayId } from '../../services/authRoles';
 import PasswordStrengthMeter from '../common/PasswordStrengthMeter';
 import LuxurySelect from '../common/LuxurySelect';
 import AppearanceThemeSection from './AppearanceThemeSection';
+import SoundFeedbackSection from './SoundFeedbackSection';
 
 export type TeamLeaderSettingsTab =
   | 'account'
@@ -78,6 +79,7 @@ export type TeamLeaderSettingsTab =
   | 'communication'
   | 'notifications'
   | 'appearance'
+  | 'sound'
   | 'regional'
   | 'integrations'
   | 'support';
@@ -208,6 +210,16 @@ const TEAM_LEADER_MODULE_GROUPS: ModuleGroup[] = [
         iconBgDark: 'dark:bg-pink-500/10',
         iconColorLight: 'text-pink-600',
         iconColorDark: 'dark:text-pink-400',
+      },
+      {
+        id: 'sound',
+        title: 'Sound & Feedback',
+        subtitle: 'Tap sounds, preview, volume and haptics',
+        icon: Volume2,
+        iconBgLight: 'bg-sky-50',
+        iconBgDark: 'dark:bg-sky-500/10',
+        iconColorLight: 'text-sky-600',
+        iconColorDark: 'dark:text-sky-400',
       },
       {
         id: 'regional',
@@ -852,6 +864,10 @@ export default function TeamLeaderSettingsView({
         typingIndicator,
         chatSound,
         density,
+        themeMode: useUIStore.getState().themeMode,
+        tapSound: useUIStore.getState().tapSound,
+        soundVolume: useUIStore.getState().soundVolume,
+        hapticFeedback: useUIStore.getState().hapticFeedback,
         workStartTime,
         workEndTime,
         workingDays,
@@ -956,7 +972,7 @@ export default function TeamLeaderSettingsView({
   const activeModule = allModules.find((m) => m.id === activeTab);
 
   return (
-    <div className="min-h-[calc(100vh-5rem)] pb-16">
+    <div className="min-h-[calc(100vh-5rem)] pb-16 lg:pb-4">
       {/* Top Header */}
       <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -1001,9 +1017,9 @@ export default function TeamLeaderSettingsView({
 
       {/* Main Grid: Master / Detail */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* LEFT PANEL: Module Navigation List (Sticky on desktop, hidden on mobile if a tab is open) */}
+        {/* LEFT PANEL: Module Navigation List (Independent scroll container on desktop) */}
         <div
-          className={`lg:col-span-4 space-y-4 lg:sticky lg:top-20 lg:self-start lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto custom-scroll-area pr-1 ${
+          className={`lg:col-span-4 space-y-4 lg:self-start lg:max-h-[calc(100vh-11.5rem)] lg:overflow-y-auto custom-scroll-area pr-1.5 ${
             activeTab ? 'hidden lg:block' : 'block'
           }`}
         >
@@ -1109,8 +1125,8 @@ export default function TeamLeaderSettingsView({
           </div>
         </div>
 
-        {/* RIGHT PANEL: Selected Module Content */}
-        <div className={`lg:col-span-8 ${!activeTab ? 'hidden lg:block' : 'block'}`}>
+        {/* RIGHT PANEL: Selected Module Content (Independent scroll container on desktop) */}
+        <div className={`lg:col-span-8 lg:self-start lg:max-h-[calc(100vh-11.5rem)] lg:overflow-y-auto custom-scroll-area pr-1.5 lg:pb-12 ${!activeTab ? 'hidden lg:block' : 'block'}`}>
           {!activeTab ? (
             /* Desktop Empty State placeholder when no module selected */
             <div className="h-full min-h-[420px] flex flex-col items-center justify-center p-8 bg-white dark:bg-[#18181B] border border-slate-200 dark:border-white/10 rounded-2xl text-center shadow-xs">
@@ -2302,6 +2318,11 @@ export default function TeamLeaderSettingsView({
             {/* Module 9: APPEARANCE & THEME */}
             {activeTab === 'appearance' && (
               <AppearanceThemeSection onDirtyChange={setIsDirty} />
+            )}
+
+            {/* Module 9B: SOUND & FEEDBACK */}
+            {activeTab === 'sound' && (
+              <SoundFeedbackSection onDirtyChange={setIsDirty} />
             )}
 
             {/* Module 10: LANGUAGE & REGION */}

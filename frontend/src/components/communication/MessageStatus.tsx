@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { AlertCircle, RotateCcw } from 'lucide-react';
+import { AlertCircle, Clock, RotateCcw } from 'lucide-react';
 
 export type MessageDeliveryStatus =
   | 'sending'
@@ -20,14 +20,12 @@ interface MessageStatusProps {
 }
 
 /**
- * Premium, custom-built WhatsApp-style message delivery status indicator.
- * Displays:
- *  - Sending: Animated subtle rotating ring ○
- *  - Sent: Single gray checkmark ✓
- *  - Delivered: Double gray checkmark ✓✓
- *  - Read: Double blue checkmark ✓✓ (#53bdeb)
- *  - Failed: Red alert with optional retry button
- * Fully accessible with title tooltips and aria-labels.
+ * WhatsApp-style message delivery & read receipt indicator:
+ *  - Pending / Waiting for network: Clock icon
+ *  - Sent to server: Single grey tick (✓)
+ *  - Delivered to recipient device: Double grey ticks (✓✓)
+ *  - Read by recipient: Double blue ticks (✓✓ #53bdeb)
+ *  - Failed: Red warning icon with retry action
  */
 export const MessageStatus: React.FC<MessageStatusProps> = ({
   status,
@@ -39,29 +37,14 @@ export const MessageStatus: React.FC<MessageStatusProps> = ({
 }) => {
   if (!isMe) return null;
 
-  // Auto-resolve any prolonged 'sending' status to 'sent' after 3.5s so spinners never get stuck
-  const [currentStatus, setCurrentStatus] = React.useState(status);
-
-  React.useEffect(() => {
-    setCurrentStatus(status);
-    if (status === 'sending' || status === 'pending') {
-      const timer = setTimeout(() => {
-        setCurrentStatus('sent');
-      }, 3500);
-      return () => clearTimeout(timer);
-    }
-  }, [status]);
-
-  // Determine effective status
   let effectiveStatus: MessageDeliveryStatus = 'sent';
-
-  if (currentStatus === 'failed') {
+  if (status === 'failed') {
     effectiveStatus = 'failed';
-  } else if (currentStatus === 'sending' || currentStatus === 'pending') {
-    effectiveStatus = 'sending';
-  } else if (isRead || currentStatus === 'read') {
+  } else if (status === 'sending' || status === 'pending') {
+    effectiveStatus = 'pending';
+  } else if (isRead || status === 'read') {
     effectiveStatus = 'read';
-  } else if (currentStatus === 'delivered') {
+  } else if (status === 'delivered') {
     effectiveStatus = 'delivered';
   } else {
     effectiveStatus = 'sent';
@@ -74,59 +57,38 @@ export const MessageStatus: React.FC<MessageStatusProps> = ({
       aria-label={`Message status: ${effectiveStatus}`}
     >
       <AnimatePresence mode="wait" initial={false}>
-        {effectiveStatus === 'sending' && (
+        {effectiveStatus === 'pending' && (
           <motion.span
-            key="sending"
-            initial={{ opacity: 0, scale: 0.7 }}
+            key="pending"
+            initial={{ opacity: 0, scale: 0.75 }}
             animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.7 }}
-            transition={{ duration: 0.15 }}
-            className="flex items-center justify-center shrink-0"
-            title="Sending message..."
+            exit={{ opacity: 0, scale: 0.75 }}
+            transition={{ duration: 0.14 }}
+            className="flex items-center justify-center shrink-0 text-[var(--text-muted)]"
+            title="Pending (waiting for connection)"
           >
-            {/* Custom animated sending circle */}
-            <svg
-              className="w-3 h-3 text-[var(--text-muted)] animate-spin"
-              viewBox="0 0 16 16"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-            >
-              <circle
-                cx="8"
-                cy="8"
-                r="6"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeDasharray="28"
-                strokeDashoffset="12"
-                strokeLinecap="round"
-                className="opacity-75"
-              />
-            </svg>
+            <Clock className="w-3 h-3" />
           </motion.span>
         )}
 
         {effectiveStatus === 'sent' && (
           <motion.span
             key="sent"
-            initial={{ opacity: 0, scale: 0.7 }}
+            initial={{ opacity: 0, scale: 0.75 }}
             animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.7 }}
-            transition={{ duration: 0.15 }}
+            exit={{ opacity: 0, scale: 0.75 }}
+            transition={{ duration: 0.14 }}
             className="flex items-center shrink-0 text-[var(--text-muted)]"
-            title="Sent ✓"
+            title="Sent"
           >
-            {/* Single gray checkmark */}
-            <svg
-              className="w-3.5 h-3.5"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M3.2 8.2l3.2 3.4 6.8-7.2" />
+            <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none">
+              <path
+                d="M3.5 8.5L6.5 11.5L12.5 4.5"
+                stroke="currentColor"
+                strokeWidth="1.65"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
             </svg>
           </motion.span>
         )}
@@ -134,25 +96,28 @@ export const MessageStatus: React.FC<MessageStatusProps> = ({
         {effectiveStatus === 'delivered' && (
           <motion.span
             key="delivered"
-            initial={{ opacity: 0, scale: 0.7 }}
+            initial={{ opacity: 0, scale: 0.75 }}
             animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.7 }}
-            transition={{ duration: 0.15 }}
+            exit={{ opacity: 0, scale: 0.75 }}
+            transition={{ duration: 0.14 }}
             className="flex items-center shrink-0 text-[var(--text-muted)]"
-            title="Delivered ✓✓"
+            title="Delivered"
           >
-            {/* Double gray checkmark */}
-            <svg
-              className="w-4 h-3.5"
-              viewBox="0 0 19 16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M1.5 8.2l3.2 3.4 6.8-7.2" />
-              <path d="M6.2 8.2l3.2 3.4 6.8-7.2" />
+            <svg className="w-4 h-4" viewBox="0 0 20 16" fill="none">
+              <path
+                d="M2.5 8.5L5.5 11.5L11.5 4.5"
+                stroke="currentColor"
+                strokeWidth="1.65"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M7.5 8.5L10.5 11.5L16.5 4.5"
+                stroke="currentColor"
+                strokeWidth="1.65"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
             </svg>
           </motion.span>
         )}
@@ -160,25 +125,28 @@ export const MessageStatus: React.FC<MessageStatusProps> = ({
         {effectiveStatus === 'read' && (
           <motion.span
             key="read"
-            initial={{ opacity: 0, scale: 0.7 }}
+            initial={{ opacity: 0, scale: 0.75 }}
             animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.7 }}
-            transition={{ duration: 0.15 }}
-            className="flex items-center shrink-0 text-[var(--accent-primary)]"
-            title="Read ✓✓"
+            exit={{ opacity: 0, scale: 0.75 }}
+            transition={{ duration: 0.14 }}
+            className="flex items-center shrink-0 text-[#53bdeb]"
+            title="Read"
           >
-            {/* Double WhatsApp blue checkmark */}
-            <svg
-              className="w-4 h-3.5"
-              viewBox="0 0 19 16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M1.5 8.2l3.2 3.4 6.8-7.2" />
-              <path d="M6.2 8.2l3.2 3.4 6.8-7.2" />
+            <svg className="w-4 h-4" viewBox="0 0 20 16" fill="none">
+              <path
+                d="M2.5 8.5L5.5 11.5L11.5 4.5"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M7.5 8.5L10.5 11.5L16.5 4.5"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
             </svg>
           </motion.span>
         )}
@@ -186,17 +154,14 @@ export const MessageStatus: React.FC<MessageStatusProps> = ({
         {effectiveStatus === 'failed' && (
           <motion.span
             key="failed"
-            initial={{ opacity: 0, scale: 0.7 }}
+            initial={{ opacity: 0, scale: 0.75 }}
             animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.7 }}
-            transition={{ duration: 0.15 }}
-            className="flex items-center gap-1 shrink-0 text-rose-400"
+            exit={{ opacity: 0, scale: 0.75 }}
+            transition={{ duration: 0.14 }}
+            className="inline-flex items-center gap-1 shrink-0 text-rose-500"
             title="Failed to send"
           >
-            <AlertCircle className="w-3.5 h-3.5 text-rose-500" />
-            {showFailedAction && (
-              <span className="text-[10px] font-semibold text-rose-400">Failed</span>
-            )}
+            <AlertCircle className="w-3.5 h-3.5" />
             {showFailedAction && onRetry && (
               <button
                 type="button"
@@ -204,11 +169,11 @@ export const MessageStatus: React.FC<MessageStatusProps> = ({
                   e.stopPropagation();
                   onRetry();
                 }}
-                className="inline-flex items-center gap-0.5 text-[10px] font-bold text-rose-300 hover:text-white underline cursor-pointer ml-0.5"
+                className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-500 flex items-center gap-0.5 transition-colors cursor-pointer"
                 title="Retry sending message"
               >
                 <RotateCcw className="w-2.5 h-2.5" />
-                Retry
+                <span>Retry</span>
               </button>
             )}
           </motion.span>

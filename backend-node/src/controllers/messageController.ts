@@ -1,9 +1,26 @@
 import { Response } from 'express';
-import { DirectMessage, User, Task } from '../models';
+import { DirectMessage, User, Task, CommMessage, CommConversationMeta, UserPresence } from '../models';
 import { AuthRequest } from '../middleware/auth';
 import { Op } from 'sequelize';
 import { firebaseFirestore } from '../config/firebaseAdmin';
 import { NotificationService } from '../services/notificationService';
+import {
+  buildUserIdSet,
+  createAndPersistMessage,
+  getUserPrivacyPreferences,
+  markConversationMessagesRead,
+  safeJsonParse,
+  sanitizeMessageText,
+  serializeCommMessage,
+  serializeConversationMeta,
+} from '../services/commService';
+import {
+  emitToConversation,
+  emitToUser,
+  getSocketServer,
+  isUserConnected,
+  resolveConnectedUserName,
+} from '../services/socketService';
 
 export class MessageController {
   /**
@@ -21,15 +38,48 @@ export class MessageController {
 
       const orgId = req.organizationId || (req.user as any)?.organizationId || (req.headers['x-organization-id'] as string) || 'org_default';
       const callerUid = req.firebaseUid || String((req.user as any).uid || req.user.id);
+      const callerIds = buildUserIdSet({
+        id: req.user.id,
+        uid: (req.user as any).uid,
+        firebaseUid: req.firebaseUid,
+        email: req.user.email,
+      });
 
       // Validate conversation participation for direct chats
       if (!conversationId.startsWith('ch_') && !conversationId.startsWith('team_') && !conversationId.startsWith('ai_')) {
         const participants = conversationId.split('_');
-        const isParticipant = participants.some(p => p.toLowerCase() === callerUid.toLowerCase() || p === String(req.user?.id));
-        const isAdminOrManager = req.user.role === 'ROLE_ADMIN' || req.user.role === 'ROLE_MANAGER';
-        if (!isParticipant && !isAdminOrManager) {
+        const isParticipant = participants.some((p) => callerIds.some((c) => c.toLowerCase() === p.toLowerCase()));
+        if (!isParticipant) {
           return res.status(403).json({ message: 'Access denied: You are not a participant in this conversation.' });
         }
+      }
+
+      const limit = Math.min(150, Math.max(10, Number(req.query.limit) || 60));
+      const beforeIso = typeof req.query.before === 'string' ? req.query.before : null;
+
+      const whereClause: any = {
+        conversationId,
+        organizationId: orgId,
+      };
+      if (beforeIso) {
+        const beforeDate = new Date(beforeIso);
+        if (!isNaN(beforeDate.getTime())) {
+          whereClause.sentAt = { [Op.lt]: beforeDate };
+        }
+      }
+
+      const sqlRows = await CommMessage.findAll({
+        where: whereClause,
+        order: [['sentAt', 'DESC']],
+        limit,
+      });
+
+      if (sqlRows.length > 0) {
+        const ordered = sqlRows
+          .reverse()
+          .map((m) => serializeCommMessage(m, callerIds))
+          .filter((m) => !(m.deletedFor || []).some((id) => callerIds.includes(String(id))));
+        return res.json(ordered);
       }
 
       if (firebaseFirestore) {
@@ -37,7 +87,7 @@ export class MessageController {
           .where('conversationId', '==', conversationId)
           .where('organizationId', '==', orgId);
 
-        const snap = await q.limit(100).get();
+        const snap = await q.limit(limit).get();
         const messages = snap.docs.map(d => ({ id: d.id, messageId: d.id, ...d.data() }));
 
         messages.sort((a: any, b: any) => {
@@ -206,6 +256,434 @@ export class MessageController {
       return res.json(unread);
     } catch (err: any) {
       console.error('Error in getUnread:', err);
+      return res.status(500).json({ error: err.message });
+    }
+  }
+
+  public static async getPresenceList(req: AuthRequest, res: Response) {
+    try {
+      if (!req.user) return res.status(401).json({ message: 'Unauthorized' });
+      const orgId = req.organizationId || (req.headers['x-organization-id'] as string) || 'org_default';
+      const rows = await UserPresence.findAll({ where: { organizationId: orgId } });
+
+      const result = await Promise.all(
+        rows.map(async (r) => {
+          const privacy = await getUserPrivacyPreferences(r.sqlUserId);
+          const connected = isUserConnected(r.userId) || (r.sqlUserId ? isUserConnected(String(r.sqlUserId)) : false);
+          const effectiveOnline = privacy.onlineStatus ? (connected || r.isOnline) : false;
+          return {
+            userId: r.userId,
+            sqlUserId: r.sqlUserId,
+            isOnline: effectiveOnline,
+            status: effectiveOnline ? (r.status === 'offline' ? 'online' : r.status) : 'offline',
+            lastSeen: privacy.lastSeenPrivacy === 'nobody' ? null : r.lastSeen?.toISOString(),
+          };
+        })
+      );
+
+      return res.json(result);
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
+
+  public static async getConversations(req: AuthRequest, res: Response) {
+    try {
+      if (!req.user) return res.status(401).json({ message: 'Unauthorized' });
+      const orgId = req.organizationId || (req.headers['x-organization-id'] as string) || 'org_default';
+      const callerIds = buildUserIdSet({
+        id: req.user.id,
+        uid: (req.user as any).uid,
+        firebaseUid: req.firebaseUid,
+        email: req.user.email,
+      });
+
+      const rows = await CommConversationMeta.findAll({
+        where: { organizationId: orgId },
+        order: [['lastMessageAt', 'DESC']],
+      });
+
+      const filtered = rows
+        .map(serializeConversationMeta)
+        .filter((c) => {
+          if (c.type !== 'dm') return true;
+          if (!c.participantIds || c.participantIds.length === 0) return true;
+          return c.participantIds.some((pid) => callerIds.includes(String(pid)));
+        });
+
+      return res.json(filtered);
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
+
+  public static async sendCommMessage(req: AuthRequest, res: Response) {
+    try {
+      if (!req.user) return res.status(401).json({ message: 'Unauthorized' });
+      const orgId = req.organizationId || (req.headers['x-organization-id'] as string) || 'org_default';
+      const callerUid = req.firebaseUid || String((req.user as any).uid || req.user.id);
+      const callerIds = buildUserIdSet({
+        id: req.user.id,
+        uid: (req.user as any).uid,
+        firebaseUid: req.firebaseUid,
+        email: req.user.email,
+      });
+
+      const {
+        clientTempId,
+        conversationId,
+        conversationType = 'dm',
+        recipientId,
+        participantIds = [],
+        content = '',
+        messageType = 'text',
+        fileUrl,
+        fileName,
+        fileType,
+        fileSize,
+        replyTo,
+        forwardedFrom,
+        title,
+      } = req.body || {};
+
+      if (!conversationId) {
+        return res.status(400).json({ message: 'conversationId is required.' });
+      }
+      if (!String(content).trim() && !fileUrl) {
+        return res.status(400).json({ message: 'Message content or attachment is required.' });
+      }
+
+      const result = await createAndPersistMessage({
+        clientTempId,
+        conversationId: String(conversationId),
+        organizationId: orgId,
+        conversationType,
+        senderId: callerUid,
+        senderName: req.user.name || 'User',
+        senderRole: req.user.role,
+        senderIds: callerIds,
+        recipientId: recipientId ? String(recipientId) : null,
+        participantIds: Array.isArray(participantIds) ? participantIds.map(String) : [],
+        content: String(content || ''),
+        messageType,
+        fileUrl: fileUrl || null,
+        fileName: fileName || null,
+        fileType: fileType || null,
+        fileSize: fileSize ? Number(fileSize) : null,
+        replyTo: replyTo || null,
+        forwardedFrom: forwardedFrom || null,
+        title,
+        isUserOnline: isUserConnected,
+        resolveUserName: resolveConnectedUserName,
+      });
+
+      const serializedMsg = serializeCommMessage(result.message, callerIds);
+      const serializedConv = result.conversation ? serializeConversationMeta(result.conversation) : null;
+
+      if (!result.deduped) {
+        emitToConversation(String(conversationId), 'message:new', serializedMsg);
+        const notifyIds = Array.from(
+          new Set([
+            ...(Array.isArray(participantIds) ? participantIds.map(String) : []),
+            recipientId ? String(recipientId) : '',
+            ...callerIds,
+          ].filter(Boolean))
+        );
+        emitToUser(notifyIds, 'message:new', serializedMsg);
+        if (serializedConv) {
+          emitToUser(notifyIds, 'conversation:update', serializedConv);
+          if (conversationType !== 'dm') {
+            getSocketServer()?.to(`org:${orgId}`).emit('conversation:update', serializedConv);
+          }
+        }
+      }
+
+      return res.status(201).json({ message: serializedMsg, conversation: serializedConv });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
+
+  public static async markConversationRead(req: AuthRequest, res: Response) {
+    try {
+      if (!req.user) return res.status(401).json({ message: 'Unauthorized' });
+      const { conversationId } = req.params;
+      const callerIds = buildUserIdSet({
+        id: req.user.id,
+        uid: (req.user as any).uid,
+        firebaseUid: req.firebaseUid,
+        email: req.user.email,
+      });
+      const privacy = await getUserPrivacyPreferences(req.user.id, req.user.email);
+      const { updated, conversation } = await markConversationMessagesRead(
+        conversationId,
+        callerIds,
+        req.user.name || 'User',
+        privacy.readReceipts
+      );
+
+      for (const upd of updated) {
+        emitToUser(upd.senderId, 'message:status', upd);
+        emitToConversation(conversationId, 'message:status', upd);
+      }
+      if (conversation) {
+        emitToUser(callerIds, 'conversation:update', conversation);
+        emitToConversation(conversationId, 'conversation:update', conversation);
+      }
+
+      return res.json({ ok: true, updatedCount: updated.length, conversation });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
+
+  public static async getMessageInfo(req: AuthRequest, res: Response) {
+    try {
+      if (!req.user) return res.status(401).json({ message: 'Unauthorized' });
+      const msg = await CommMessage.findByPk(req.params.id);
+      if (!msg) return res.status(404).json({ message: 'Message not found' });
+
+      const callerIds = buildUserIdSet({
+        id: req.user.id,
+        uid: (req.user as any).uid,
+        firebaseUid: req.firebaseUid,
+        email: req.user.email,
+      });
+
+      const participants = safeJsonParse<string[]>(msg.participantIds, []);
+      const isAuthorized =
+        callerIds.includes(msg.senderId) ||
+        (msg.recipientId && callerIds.includes(msg.recipientId)) ||
+        participants.some((p) => callerIds.includes(p)) ||
+        msg.conversationType !== 'dm';
+
+      if (!isAuthorized) {
+        return res.status(403).json({ message: 'Access denied' });
+      }
+
+      return res.json({
+        messageId: msg.id,
+        conversationId: msg.conversationId,
+        conversationType: msg.conversationType,
+        status: msg.status,
+        sentAt: msg.sentAt?.toISOString() || msg.createdAt?.toISOString(),
+        deliveredAt: msg.deliveredAt?.toISOString() || null,
+        readAt: msg.readAt?.toISOString() || null,
+        deliveredTo: safeJsonParse(msg.deliveredTo, []),
+        readBy: safeJsonParse(msg.readBy, []),
+        participantIds: participants.filter((p) => p !== msg.senderId),
+      });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
+
+  public static async editCommMessage(req: AuthRequest, res: Response) {
+    try {
+      if (!req.user) return res.status(401).json({ message: 'Unauthorized' });
+      const msg = await CommMessage.findByPk(req.params.id);
+      if (!msg) return res.status(404).json({ message: 'Message not found' });
+
+      const callerIds = buildUserIdSet({
+        id: req.user.id,
+        uid: (req.user as any).uid,
+        firebaseUid: req.firebaseUid,
+        email: req.user.email,
+      });
+      if (!callerIds.includes(msg.senderId)) {
+        return res.status(403).json({ message: 'Only the sender can edit this message.' });
+      }
+
+      const cleanContent = sanitizeMessageText(req.body?.content || '');
+      if (!cleanContent) return res.status(400).json({ message: 'Content cannot be empty.' });
+
+      await msg.update({ content: cleanContent, isEdited: true, editedAt: new Date() });
+      const serialized = serializeCommMessage(msg, callerIds);
+      emitToConversation(msg.conversationId, 'message:updated', serialized);
+      emitToUser(safeJsonParse<string[]>(msg.participantIds, []), 'message:updated', serialized);
+      return res.json(serialized);
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
+
+  public static async deleteCommMessage(req: AuthRequest, res: Response) {
+    try {
+      if (!req.user) return res.status(401).json({ message: 'Unauthorized' });
+      const msg = await CommMessage.findByPk(req.params.id);
+      if (!msg) return res.status(404).json({ message: 'Message not found' });
+
+      const callerUid = req.firebaseUid || String((req.user as any).uid || req.user.id);
+      const callerIds = buildUserIdSet({
+        id: req.user.id,
+        uid: (req.user as any).uid,
+        firebaseUid: req.firebaseUid,
+        email: req.user.email,
+      });
+
+      const mode = req.query.mode === 'everyone' ? 'everyone' : 'me';
+      if (mode === 'everyone') {
+        if (!callerIds.includes(msg.senderId)) {
+          return res.status(403).json({ message: 'Only the sender can delete for everyone.' });
+        }
+        await msg.update({
+          isDeleted: true,
+          content: 'This message was deleted',
+          fileUrl: null,
+          fileName: null,
+        });
+        const serialized = serializeCommMessage(msg, callerIds);
+        emitToConversation(msg.conversationId, 'message:updated', serialized);
+        emitToUser(safeJsonParse<string[]>(msg.participantIds, []), 'message:updated', serialized);
+        return res.json(serialized);
+      }
+
+      const deletedFor = safeJsonParse<string[]>(msg.deletedFor, []);
+      if (!deletedFor.includes(callerUid)) {
+        deletedFor.push(callerUid);
+        await msg.update({ deletedFor: JSON.stringify(deletedFor) });
+      }
+      emitToUser(callerIds, 'message:deleted_for_me', {
+        messageId: msg.id,
+        conversationId: msg.conversationId,
+      });
+      return res.json({ ok: true, id: msg.id, mode: 'me' });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
+
+  public static async toggleReaction(req: AuthRequest, res: Response) {
+    try {
+      if (!req.user) return res.status(401).json({ message: 'Unauthorized' });
+      const msg = await CommMessage.findByPk(req.params.id);
+      if (!msg) return res.status(404).json({ message: 'Message not found' });
+
+      const emoji = String(req.body?.emoji || '').trim();
+      if (!emoji) return res.status(400).json({ message: 'Emoji is required.' });
+
+      const callerUid = req.firebaseUid || String((req.user as any).uid || req.user.id);
+      const callerIds = buildUserIdSet({
+        id: req.user.id,
+        uid: (req.user as any).uid,
+        firebaseUid: req.firebaseUid,
+        email: req.user.email,
+      });
+
+      const reactions = safeJsonParse<Record<string, string[]>>(msg.reactions, {});
+      const list = Array.isArray(reactions[emoji]) ? reactions[emoji] : [];
+      const has = list.some((u) => callerIds.includes(String(u)));
+      const next = has ? list.filter((u) => !callerIds.includes(String(u))) : [...list, callerUid];
+      if (next.length === 0) delete reactions[emoji];
+      else reactions[emoji] = next;
+
+      await msg.update({ reactions: JSON.stringify(reactions) });
+      const serialized = serializeCommMessage(msg, callerIds);
+      emitToConversation(msg.conversationId, 'message:updated', serialized);
+      emitToUser(safeJsonParse<string[]>(msg.participantIds, []), 'message:updated', serialized);
+      return res.json(serialized);
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
+
+  public static async togglePinMessage(req: AuthRequest, res: Response) {
+    try {
+      if (!req.user) return res.status(401).json({ message: 'Unauthorized' });
+      const msg = await CommMessage.findByPk(req.params.id);
+      if (!msg) return res.status(404).json({ message: 'Message not found' });
+
+      const callerUid = req.firebaseUid || String((req.user as any).uid || req.user.id);
+      const nextPinned = !msg.isPinned;
+      await msg.update({ isPinned: nextPinned, pinnedBy: nextPinned ? callerUid : null });
+      const serialized = serializeCommMessage(msg, [callerUid]);
+      emitToConversation(msg.conversationId, 'message:updated', serialized);
+      return res.json(serialized);
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
+
+  public static async toggleStarMessage(req: AuthRequest, res: Response) {
+    try {
+      if (!req.user) return res.status(401).json({ message: 'Unauthorized' });
+      const msg = await CommMessage.findByPk(req.params.id);
+      if (!msg) return res.status(404).json({ message: 'Message not found' });
+
+      const callerUid = req.firebaseUid || String((req.user as any).uid || req.user.id);
+      const callerIds = buildUserIdSet({
+        id: req.user.id,
+        uid: (req.user as any).uid,
+        firebaseUid: req.firebaseUid,
+        email: req.user.email,
+      });
+
+      const starred = safeJsonParse<string[]>(msg.starredBy, []);
+      const has = starred.some((id) => callerIds.includes(id));
+      const next = has ? starred.filter((id) => !callerIds.includes(id)) : [...starred, callerUid];
+      await msg.update({ starredBy: JSON.stringify(next) });
+      return res.json(serializeCommMessage(msg, callerIds));
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
+
+  public static async toggleMuteConversation(req: AuthRequest, res: Response) {
+    try {
+      if (!req.user) return res.status(401).json({ message: 'Unauthorized' });
+      const { conversationId } = req.params;
+      const orgId = req.organizationId || (req.headers['x-organization-id'] as string) || 'org_default';
+      const callerUid = req.firebaseUid || String((req.user as any).uid || req.user.id);
+
+      let meta = await CommConversationMeta.findByPk(conversationId);
+      if (!meta) {
+        meta = await CommConversationMeta.create({
+          conversationId,
+          organizationId: orgId,
+          type: conversationId.startsWith('ch_') ? 'channel' : 'dm',
+          mutedBy: JSON.stringify([callerUid]),
+          archivedBy: JSON.stringify([]),
+        });
+        return res.json(serializeConversationMeta(meta));
+      }
+
+      const mutedBy = safeJsonParse<string[]>(meta.mutedBy, []);
+      const next = mutedBy.includes(callerUid)
+        ? mutedBy.filter((u) => u !== callerUid)
+        : [...mutedBy, callerUid];
+      await meta.update({ mutedBy: JSON.stringify(next) });
+      return res.json(serializeConversationMeta(meta));
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
+
+  public static async toggleArchiveConversation(req: AuthRequest, res: Response) {
+    try {
+      if (!req.user) return res.status(401).json({ message: 'Unauthorized' });
+      const { conversationId } = req.params;
+      const orgId = req.organizationId || (req.headers['x-organization-id'] as string) || 'org_default';
+      const callerUid = req.firebaseUid || String((req.user as any).uid || req.user.id);
+
+      let meta = await CommConversationMeta.findByPk(conversationId);
+      if (!meta) {
+        meta = await CommConversationMeta.create({
+          conversationId,
+          organizationId: orgId,
+          type: conversationId.startsWith('ch_') ? 'channel' : 'dm',
+          mutedBy: JSON.stringify([]),
+          archivedBy: JSON.stringify([callerUid]),
+        });
+        return res.json(serializeConversationMeta(meta));
+      }
+
+      const archivedBy = safeJsonParse<string[]>(meta.archivedBy, []);
+      const next = archivedBy.includes(callerUid)
+        ? archivedBy.filter((u) => u !== callerUid)
+        : [...archivedBy, callerUid];
+      await meta.update({ archivedBy: JSON.stringify(next) });
+      return res.json(serializeConversationMeta(meta));
+    } catch (err: any) {
       return res.status(500).json({ error: err.message });
     }
   }

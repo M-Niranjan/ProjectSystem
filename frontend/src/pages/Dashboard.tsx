@@ -980,14 +980,14 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                   {/* Center Number */}
                   <div className="my-auto py-2 text-center">
                     <div className="text-4xl sm:text-5xl font-black text-[var(--text-primary)] tracking-tight leading-none">
-                      {stats.pendingTasks > 0 ? stats.pendingTasks : 5}
+                      {stats.pendingTasks || 0}
                     </div>
                   </div>
                   
                   {/* Footer Pill */}
                   <div className="flex justify-center">
                     <div className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-[var(--status-warning-bg)] text-[var(--status-warning)] border border-[var(--status-warning)]/25 truncate">
-                      {stats.pendingTasks > 0 ? `${stats.pendingTasks} Needs Review` : '5 Needs Review'}
+                      {stats.pendingTasks > 0 ? `${stats.pendingTasks} Needs Review` : 'No pending reviews'}
                     </div>
                   </div>
                 </div>
@@ -1012,10 +1012,10 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                   {/* Center Number & Subtext Stacked */}
                   <div className="my-auto py-1 text-center flex flex-col items-center justify-center">
                     <div className="text-4xl sm:text-5xl font-black text-[var(--text-primary)] tracking-tight leading-none">
-                      {stats.totalTasks || 8}
+                      {stats.totalTasks || 0}
                     </div>
                     <span className="text-xs font-medium text-[var(--text-secondary)] mt-1">
-                      {stats.completedTasks || 3} done
+                      {stats.completedTasks || 0} done
                     </span>
                   </div>
                   
@@ -1024,7 +1024,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                     <div className="w-full h-1.5 bg-[var(--bg-main)] border border-[var(--border-color)] rounded-full overflow-hidden">
                       <div 
                         className="h-full rounded-full bg-[var(--accent-primary)] transition-all duration-500" 
-                        style={{ width: `${stats.totalTasks > 0 ? Math.min(100, Math.round(((stats.completedTasks || 0) / stats.totalTasks) * 100)) : 38}%` }}
+                        style={{ width: `${stats.totalTasks > 0 ? Math.min(100, Math.round(((stats.completedTasks || 0) / stats.totalTasks) * 100)) : 0}%` }}
                       />
                     </div>
                   </div>
@@ -1044,11 +1044,17 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                   {/* Center Number & Optimal Health Pill Stacked */}
                   <div className="my-auto py-1 text-center flex flex-col items-center justify-center">
                     <div className="text-4xl sm:text-5xl font-black text-[var(--text-primary)] tracking-tight leading-none">
-                      {stats.productivityScore || 98}%
+                      {stats.totalTasks > 0 ? (stats.productivityScore ?? 0) : 0}%
                     </div>
                     <div className="mt-1">
                       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[var(--status-success-bg)] text-[var(--status-success)] border border-[var(--status-success)]/25">
-                        Optimal Health
+                        {stats.totalTasks > 0
+                          ? ((stats.productivityScore ?? 0) >= 80
+                              ? 'Optimal Health'
+                              : (stats.productivityScore ?? 0) >= 50
+                                ? 'On Track'
+                                : 'Needs Attention')
+                          : 'No active sprint'}
                       </span>
                     </div>
                   </div>
@@ -1058,7 +1064,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                     <div className="w-full h-1.5 bg-[var(--bg-main)] border border-[var(--border-color)] rounded-full overflow-hidden">
                       <div 
                         className="h-full rounded-full bg-[var(--status-success)] transition-all duration-500" 
-                        style={{ width: `${Math.min(100, stats.productivityScore || 98)}%` }}
+                        style={{ width: `${stats.totalTasks > 0 ? Math.min(100, stats.productivityScore ?? 0) : 0}%` }}
                       />
                     </div>
                   </div>
@@ -1336,20 +1342,25 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                   {/* Center Number */}
                   <div className="my-auto py-2 text-center">
                     <div className="text-4xl sm:text-5xl font-black text-[var(--text-primary)] tracking-tight leading-none">
-                      {pendingTasks.length > 0 
-                        ? pendingTasks.length 
-                        : (myTasks.filter(t => t.status === 'CODE_REVIEW' || t.status === 'REVIEW').length || (stats.pendingTasks > 0 ? stats.pendingTasks : 5))}
+                      {pendingTasks.length > 0
+                        ? pendingTasks.length
+                        : (myTasks.length > 0
+                            ? myTasks.filter(t => t.status === 'CODE_REVIEW' || t.status === 'REVIEW').length
+                            : (stats.pendingTasks || 0))}
                     </div>
                   </div>
                   
                   {/* Footer Pill */}
                   <div className="flex justify-center">
                     <div className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-[var(--status-warning-bg)] text-[var(--status-warning)] border border-[var(--status-warning)]/25 truncate">
-                      {pendingTasks.length > 0 
-                        ? `${pendingTasks.length} Needs Review` 
-                        : (myTasks.filter(t => t.status === 'CODE_REVIEW' || t.status === 'REVIEW').length 
-                            ? `${myTasks.filter(t => t.status === 'CODE_REVIEW' || t.status === 'REVIEW').length} Needs Review` 
-                            : (stats.pendingTasks > 0 ? `${stats.pendingTasks} Needs Review` : '5 Needs Review'))}
+                      {(() => {
+                        const reviewCount = pendingTasks.length > 0
+                          ? pendingTasks.length
+                          : (myTasks.length > 0
+                              ? myTasks.filter(t => t.status === 'CODE_REVIEW' || t.status === 'REVIEW').length
+                              : (stats.pendingTasks || 0));
+                        return reviewCount > 0 ? `${reviewCount} Needs Review` : 'No pending reviews';
+                      })()}
                     </div>
                   </div>
                 </div>
@@ -1374,10 +1385,12 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                   {/* Center Number & Subtext Stacked */}
                   <div className="my-auto py-1 text-center flex flex-col items-center justify-center">
                     <div className="text-4xl sm:text-5xl font-black text-[var(--text-primary)] tracking-tight leading-none">
-                      {myTasks.length > 0 ? myTasks.length : (stats.totalTasks || 8)}
+                      {myTasks.length > 0 ? myTasks.length : (stats.totalTasks || 0)}
                     </div>
                     <span className="text-xs font-medium text-[var(--text-secondary)] mt-1">
-                      {myTasks.filter(t => t.status === 'COMPLETED').length || stats.completedTasks || 3} done
+                      {myTasks.length > 0
+                        ? myTasks.filter(t => t.status === 'COMPLETED').length
+                        : (stats.completedTasks || 0)} done
                     </span>
                   </div>
                   
@@ -1388,8 +1401,8 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                         className="h-full rounded-full bg-[var(--accent-primary)] transition-all duration-500" 
                         style={{ 
                           width: `${myTasks.length > 0 
-                            ? Math.min(100, Math.max(15, Math.round((myTasks.filter(t => t.status === 'COMPLETED').length / myTasks.length) * 100))) 
-                            : (stats.totalTasks > 0 ? Math.min(100, Math.round(((stats.completedTasks || 0) / stats.totalTasks) * 100)) : 38)}%` 
+                            ? Math.min(100, Math.round((myTasks.filter(t => t.status === 'COMPLETED').length / myTasks.length) * 100)) 
+                            : (stats.totalTasks > 0 ? Math.min(100, Math.round(((stats.completedTasks || 0) / stats.totalTasks) * 100)) : 0)}%` 
                         }}
                       />
                     </div>
@@ -1410,11 +1423,17 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                   {/* Center Number & Optimal Health Pill Stacked */}
                   <div className="my-auto py-1 text-center flex flex-col items-center justify-center">
                     <div className="text-4xl sm:text-5xl font-black text-[var(--text-primary)] tracking-tight leading-none">
-                      {stats.productivityScore || 98}%
+                      {(myTasks.length > 0 || stats.totalTasks > 0) ? (stats.productivityScore ?? 0) : 0}%
                     </div>
                     <div className="mt-1">
                       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[var(--status-success-bg)] text-[var(--status-success)] border border-[var(--status-success)]/25">
-                        Optimal Health
+                        {(myTasks.length > 0 || stats.totalTasks > 0)
+                          ? ((stats.productivityScore ?? 0) >= 80
+                              ? 'Optimal Health'
+                              : (stats.productivityScore ?? 0) >= 50
+                                ? 'On Track'
+                                : 'Needs Attention')
+                          : 'No active sprint'}
                       </span>
                     </div>
                   </div>
@@ -1424,7 +1443,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                     <div className="w-full h-1.5 bg-[var(--bg-main)] border border-[var(--border-color)] rounded-full overflow-hidden">
                       <div 
                         className="h-full rounded-full bg-[var(--status-success)] transition-all duration-500" 
-                        style={{ width: `${Math.min(100, stats.productivityScore || 98)}%` }}
+                        style={{ width: `${(myTasks.length > 0 || stats.totalTasks > 0) ? Math.min(100, stats.productivityScore ?? 0) : 0}%` }}
                       />
                     </div>
                   </div>

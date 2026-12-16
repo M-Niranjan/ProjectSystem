@@ -58,7 +58,8 @@ import {
   X,
   ArrowLeft,
   MoreVertical,
-  Camera
+  Camera,
+  Volume2
 } from 'lucide-react';
 import { useAuthStore } from '../store/useAuthStore';
 import { useUIStore, AccentColor, ThemeMode, ACCENT_PRESETS } from '../store/useUIStore';
@@ -70,6 +71,7 @@ import PasswordStrengthMeter from '../components/common/PasswordStrengthMeter';
 const EmployeeSettingsView = lazy(() => import('../components/settings/EmployeeSettingsView'));
 const TeamLeaderSettingsView = lazy(() => import('../components/settings/TeamLeaderSettingsView'));
 import AppearanceThemeSection from '../components/settings/AppearanceThemeSection';
+import SoundFeedbackSection from '../components/settings/SoundFeedbackSection';
 
 // Settings Category ID Type
 type SettingsCategoryId =
@@ -82,6 +84,7 @@ type SettingsCategoryId =
   | 'security'
   | 'integrations'
   | 'appearance'
+  | 'sound'
   | 'system-audit';
 
 interface SettingsCategoryCard {
@@ -185,6 +188,16 @@ const SETTINGS_CATEGORIES: SettingsCategoryCard[] = [
     iconBgDark: 'dark:bg-purple-500/15',
     iconColorLight: 'text-purple-600',
     iconColorDark: 'dark:text-purple-400',
+  },
+  {
+    id: 'sound',
+    title: 'Sound & Feedback',
+    subtitle: 'Tap sounds, preview, volume and haptics',
+    icon: Volume2,
+    iconBgLight: 'bg-sky-50',
+    iconBgDark: 'dark:bg-sky-500/15',
+    iconColorLight: 'text-sky-600',
+    iconColorDark: 'dark:text-sky-400',
   },
   {
     id: 'system-audit',
@@ -1104,8 +1117,8 @@ function AdminSettingsView() {
 
             <div className="flex items-center gap-2">
               {isDirty && (
-                <span className="text-[11px] font-semibold text-amber-500 flex items-center gap-1 animate-pulse mr-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                <span className="text-[11px] font-semibold text-[var(--status-warning)] flex items-center gap-1 mr-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--status-warning)]" />
                   Unsaved
                 </span>
               )}
@@ -2262,7 +2275,14 @@ function AdminSettingsView() {
           )}
 
           {/* ------------------------------------------------------------- */}
-          {/* 10. SYSTEM & AUDIT LOGS SUB-PAGE                             */}
+          {/* 10. SOUND & FEEDBACK SUB-PAGE                                */}
+          {/* ------------------------------------------------------------- */}
+          {activeCategory === 'sound' && (
+            <SoundFeedbackSection onDirtyChange={setIsDirty} />
+          )}
+
+          {/* ------------------------------------------------------------- */}
+          {/* 11. SYSTEM & AUDIT LOGS SUB-PAGE                             */}
           {/* ------------------------------------------------------------- */}
           {activeCategory === 'system-audit' && (
             <div className="space-y-4">

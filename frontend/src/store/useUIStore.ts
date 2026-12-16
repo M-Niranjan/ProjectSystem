@@ -1,4 +1,14 @@
 import { create } from 'zustand';
+import {
+  TapSoundId,
+  VALID_TAP_SOUNDS,
+  DEFAULT_TAP_SOUND,
+  DEFAULT_SOUND_VOLUME,
+  DEFAULT_HAPTIC_FEEDBACK,
+  stopAllInteractionSounds,
+} from '../services/soundManager';
+
+export type { TapSoundId };
 
 export type AccentColor = 'blue' | 'purple' | 'green' | 'orange' | 'red' | 'teal';
 export type ThemeMode = 'light' | 'dark' | 'system';
@@ -70,6 +80,9 @@ export interface AppearanceSnapshot {
   glassEffects: boolean;
   livePulse: boolean;
   compactMode: boolean;
+  tapSound: TapSoundId;
+  soundVolume: number;
+  hapticFeedback: boolean;
 }
 
 interface UIState {
@@ -108,10 +121,16 @@ interface UIState {
   glassEffects: boolean;
   livePulse: boolean;
   compactMode: boolean;
+  tapSound: TapSoundId;
+  soundVolume: number;
+  hapticFeedback: boolean;
   savedAppearance: AppearanceSnapshot;
   setGlassEffects: (enabled: boolean, persist?: boolean) => void;
   setLivePulse: (enabled: boolean, persist?: boolean) => void;
   setCompactMode: (enabled: boolean, persist?: boolean) => void;
+  setTapSound: (sound: TapSoundId, persist?: boolean, options?: { skipRemoteSync?: boolean }) => void;
+  setSoundVolume: (volume: number, persist?: boolean, options?: { skipRemoteSync?: boolean }) => void;
+  setHapticFeedback: (enabled: boolean, persist?: boolean, options?: { skipRemoteSync?: boolean }) => void;
   commitAppearance: (options?: { skipRemoteSync?: boolean }) => void;
   discardAppearance: () => void;
   signOutModalOpen: boolean;
@@ -266,6 +285,25 @@ const readStoredThemeMode = (): ThemeMode => {
   return 'light'; // Pearl Platinum default for new users
 };
 
+const readStoredTapSound = (): TapSoundId => {
+  if (typeof localStorage === 'undefined') return DEFAULT_TAP_SOUND;
+  const raw = localStorage.getItem('pms_tap_sound') as TapSoundId | null;
+  return raw && VALID_TAP_SOUNDS.has(raw) ? raw : DEFAULT_TAP_SOUND;
+};
+
+const readStoredSoundVolume = (): number => {
+  if (typeof localStorage === 'undefined') return DEFAULT_SOUND_VOLUME;
+  const raw = localStorage.getItem('pms_sound_volume');
+  if (raw === null) return DEFAULT_SOUND_VOLUME;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? Math.max(0, Math.min(100, Math.round(parsed))) : DEFAULT_SOUND_VOLUME;
+};
+
+const readStoredHapticFeedback = (): boolean => {
+  if (typeof localStorage === 'undefined') return DEFAULT_HAPTIC_FEEDBACK;
+  return localStorage.getItem('pms_haptic_feedback') === 'true';
+};
+
 const getInitialView = (): string => {
   if (typeof window !== 'undefined') {
     let path = window.location.pathname;
@@ -354,6 +392,9 @@ export const useUIStore = create<UIState>((set, get) => ({
   glassEffects: typeof localStorage !== 'undefined' ? localStorage.getItem('pms_glass_effects') !== 'false' : true,
   livePulse: typeof localStorage !== 'undefined' ? localStorage.getItem('pms_live_pulse') !== 'false' : true,
   compactMode: typeof localStorage !== 'undefined' ? localStorage.getItem('pms_compact_mode') === 'true' : false,
+  tapSound: readStoredTapSound(),
+  soundVolume: readStoredSoundVolume(),
+  hapticFeedback: readStoredHapticFeedback(),
 
   savedAppearance: {
     themeMode: readStoredThemeMode(),
@@ -361,6 +402,9 @@ export const useUIStore = create<UIState>((set, get) => ({
     glassEffects: typeof localStorage !== 'undefined' ? localStorage.getItem('pms_glass_effects') !== 'false' : true,
     livePulse: typeof localStorage !== 'undefined' ? localStorage.getItem('pms_live_pulse') !== 'false' : true,
     compactMode: typeof localStorage !== 'undefined' ? localStorage.getItem('pms_compact_mode') === 'true' : false,
+    tapSound: readStoredTapSound(),
+    soundVolume: readStoredSoundVolume(),
+    hapticFeedback: readStoredHapticFeedback(),
   },
 
   setGlassEffects: (enabled: boolean, persist = false) => {
@@ -395,8 +439,37 @@ export const useUIStore = create<UIState>((set, get) => ({
     }
   },
 
+  setTapSound: (sound: TapSoundId, persist = true, options?: { skipRemoteSync?: boolean }) => {
+    const safeSound = VALID_TAP_SOUNDS.has(sound) ? sound : DEFAULT_TAP_SOUND;
+    if (safeSound === 'none') {
+      stopAllInteractionSounds();
+    }
+    set({ tapSound: safeSound });
+    if (persist) {
+      get().commitAppearance(options);
+    }
+  },
+
+  setSoundVolume: (volume: number, persist = true, options?: { skipRemoteSync?: boolean }) => {
+    const clamped = Number.isFinite(volume) ? Math.max(0, Math.min(100, Math.round(volume))) : DEFAULT_SOUND_VOLUME;
+    if (clamped <= 0) {
+      stopAllInteractionSounds();
+    }
+    set({ soundVolume: clamped });
+    if (persist) {
+      get().commitAppearance(options);
+    }
+  },
+
+  setHapticFeedback: (enabled: boolean, persist = true, options?: { skipRemoteSync?: boolean }) => {
+    set({ hapticFeedback: Boolean(enabled) });
+    if (persist) {
+      get().commitAppearance(options);
+    }
+  },
+
   commitAppearance: (options?: { skipRemoteSync?: boolean }) => {
-    const { themeMode, darkMode, accentColor, glassEffects, livePulse, compactMode } = get();
+    const { themeMode, darkMode, accentColor, glassEffects, livePulse, compactMode, tapSound, soundVolume, hapticFeedback } = get();
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem('themeMode', themeMode);
       localStorage.setItem('theme', darkMode ? 'dark' : 'light');
@@ -404,6 +477,9 @@ export const useUIStore = create<UIState>((set, get) => ({
       localStorage.setItem('pms_glass_effects', String(glassEffects));
       localStorage.setItem('pms_live_pulse', String(livePulse));
       localStorage.setItem('pms_compact_mode', String(compactMode));
+      localStorage.setItem('pms_tap_sound', tapSound);
+      localStorage.setItem('pms_sound_volume', String(soundVolume));
+      localStorage.setItem('pms_haptic_feedback', String(hapticFeedback));
     }
     set({
       savedAppearance: {
@@ -412,16 +488,26 @@ export const useUIStore = create<UIState>((set, get) => ({
         glassEffects,
         livePulse,
         compactMode,
+        tapSound,
+        soundVolume,
+        hapticFeedback,
       },
     });
     if (!options?.skipRemoteSync && typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('pms-theme-persisted', { detail: { themeMode } }));
+      window.dispatchEvent(
+        new CustomEvent('pms-theme-persisted', {
+          detail: { themeMode, tapSound, soundVolume, hapticFeedback },
+        })
+      );
     }
   },
 
   discardAppearance: () => {
     const { savedAppearance } = get();
     const isDark = resolveIsDarkMode(savedAppearance.themeMode);
+    if (savedAppearance.tapSound === 'none' || savedAppearance.soundVolume <= 0) {
+      stopAllInteractionSounds();
+    }
 
     set({
       themeMode: savedAppearance.themeMode,
@@ -430,6 +516,9 @@ export const useUIStore = create<UIState>((set, get) => ({
       glassEffects: savedAppearance.glassEffects,
       livePulse: savedAppearance.livePulse,
       compactMode: savedAppearance.compactMode,
+      tapSound: savedAppearance.tapSound,
+      soundVolume: savedAppearance.soundVolume,
+      hapticFeedback: savedAppearance.hapticFeedback,
     });
 
     if (typeof localStorage !== 'undefined') {
@@ -439,6 +528,9 @@ export const useUIStore = create<UIState>((set, get) => ({
       localStorage.setItem('pms_glass_effects', String(savedAppearance.glassEffects));
       localStorage.setItem('pms_live_pulse', String(savedAppearance.livePulse));
       localStorage.setItem('pms_compact_mode', String(savedAppearance.compactMode));
+      localStorage.setItem('pms_tap_sound', savedAppearance.tapSound);
+      localStorage.setItem('pms_sound_volume', String(savedAppearance.soundVolume));
+      localStorage.setItem('pms_haptic_feedback', String(savedAppearance.hapticFeedback));
     }
 
     applyThemeToDocument(savedAppearance.themeMode, savedAppearance.accentColor);
@@ -457,6 +549,9 @@ export const useUIStore = create<UIState>((set, get) => ({
     const savedGlass = localStorage.getItem('pms_glass_effects') !== 'false';
     const savedPulse = localStorage.getItem('pms_live_pulse') !== 'false';
     const savedCompact = localStorage.getItem('pms_compact_mode') === 'true';
+    const savedSound = readStoredTapSound();
+    const savedVolume = readStoredSoundVolume();
+    const savedHaptic = readStoredHapticFeedback();
     const savedPrefs = localStorage.getItem('dashboardPrefs');
 
     const isDark = resolveIsDarkMode(savedMode);
@@ -467,6 +562,9 @@ export const useUIStore = create<UIState>((set, get) => ({
       glassEffects: savedGlass,
       livePulse: savedPulse,
       compactMode: savedCompact,
+      tapSound: savedSound,
+      soundVolume: savedVolume,
+      hapticFeedback: savedHaptic,
     };
 
     set({
@@ -477,6 +575,9 @@ export const useUIStore = create<UIState>((set, get) => ({
       glassEffects: savedGlass,
       livePulse: savedPulse,
       compactMode: savedCompact,
+      tapSound: savedSound,
+      soundVolume: savedVolume,
+      hapticFeedback: savedHaptic,
       dashboardPrefs: savedPrefs ? JSON.parse(savedPrefs) : get().dashboardPrefs,
     });
 

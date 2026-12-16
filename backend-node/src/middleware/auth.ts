@@ -24,6 +24,89 @@ const JWT_SECRET = process.env.JWT_SECRET || '404E635266556A586E3272357538782F41
 
 import jwt from 'jsonwebtoken';
 
+export interface VerifiedTokenResult {
+  user: AuthenticatedUser;
+  firebaseUid?: string;
+}
+
+export const verifyAuthToken = async (token: string): Promise<VerifiedTokenResult | null> => {
+  if (!token) return null;
+
+  try {
+    const decodedJwt = jwt.verify(token, JWT_SECRET) as any;
+    if (decodedJwt && (decodedJwt.id || decodedJwt.email)) {
+      let databaseUser = null;
+      try {
+        if (decodedJwt.id && typeof decodedJwt.id === 'number') {
+          databaseUser = await User.findByPk(decodedJwt.id);
+        } else if (decodedJwt.email) {
+          databaseUser = await User.findOne({ where: { email: decodedJwt.email.toLowerCase() } });
+        }
+      } catch (_dbErr) {}
+
+      const rawRole = decodedJwt.role || databaseUser?.role;
+      const role = normalizeRole(rawRole) as Role;
+      if (!role) return null;
+
+      let resolvedUid = String(decodedJwt.id || '');
+      if ((!resolvedUid || resolvedUid === '900000' || !isNaN(Number(resolvedUid))) && (decodedJwt.email || databaseUser?.email)) {
+        try {
+          const emailToLook = decodedJwt.email || databaseUser?.email;
+          const fsUser = await FirebaseAdminService.getUserByEmailFromFirestore(emailToLook);
+          if (fsUser?.uid) resolvedUid = fsUser.uid;
+        } catch (_fsLookupErr) {}
+      }
+
+      return {
+        firebaseUid: resolvedUid || undefined,
+        user: {
+          id: databaseUser ? databaseUser.id : (typeof decodedJwt.id === 'number' ? decodedJwt.id : 900000),
+          email: decodedJwt.email || databaseUser?.email || '',
+          role,
+          name: databaseUser?.name || decodedJwt.name || (decodedJwt.email ? decodedJwt.email.split('@')[0] : 'User'),
+          uid: resolvedUid || String(decodedJwt.id || ''),
+        },
+      };
+    }
+  } catch (_jwtErr) {}
+
+  try {
+    const decoded = await FirebaseAdminService.verifyIdToken(token);
+    let profile: any = null;
+    try {
+      profile = await FirebaseAdminService.getFirestoreUserDoc(decoded.uid);
+    } catch (_fsErr) {}
+
+    let databaseUser = null;
+    try {
+      const emailLookup = decoded.email || profile?.email;
+      if (emailLookup) {
+        databaseUser = await User.findOne({ where: { email: emailLookup.toLowerCase() } });
+      }
+    } catch (_dbErr) {}
+
+    if (!profile && !databaseUser) return null;
+    if (databaseUser && databaseUser.status && databaseUser.status.toLowerCase() !== 'active') return null;
+
+    const rawRole = profile?.role || profile?.roleCode || databaseUser?.role;
+    const role = normalizeRole(String(rawRole || '')) as Role;
+    if (!role) return null;
+
+    return {
+      firebaseUid: decoded.uid,
+      user: {
+        id: databaseUser ? databaseUser.id : 900000,
+        email: decoded.email || String(profile?.email || ''),
+        role,
+        name: String(profile?.name || decoded.name || databaseUser?.name || decoded.email?.split('@')[0] || 'User'),
+        uid: decoded.uid,
+      },
+    };
+  } catch (_err) {
+    return null;
+  }
+};
+
 export const authenticateToken = async (req: AuthRequest, res: Response, next: NextFunction) => {
   const authHeader = req.headers['authorization'];
   const token = authHeader && authHeader.split(' ')[1];

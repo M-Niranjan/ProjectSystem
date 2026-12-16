@@ -1,0 +1,578 @@
+import { Op } from 'sequelize';
+import {
+  CommMessage,
+  CommConversationMeta,
+  UserPresence,
+  User,
+  CommReceiptEntry,
+} from '../models';
+
+export function safeJsonParse<T>(raw: string | null | undefined, fallback: T): T {
+  if (!raw) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+export function sanitizeMessageText(input: unknown): string {
+  const str = typeof input === 'string' ? input : '';
+  return str
+    .replace(/<\s*script[^>]*>[\s\S]*?<\s*\/\s*script\s*>/gi, '')
+    .replace(/javascript\s*:/gi, '')
+    .replace(/on\w+\s*=/gi, '')
+    .trim();
+}
+
+export function buildUserIdSet(user: {
+  id?: number | string;
+  uid?: string;
+  firebaseUid?: string;
+  email?: string;
+}): string[] {
+  return Array.from(
+    new Set(
+      [
+        user.uid ? String(user.uid) : '',
+        user.firebaseUid ? String(user.firebaseUid) : '',
+        user.id !== undefined && user.id !== null ? String(user.id) : '',
+        user.email ? String(user.email).toLowerCase() : '',
+      ].filter(Boolean)
+    )
+  );
+}
+
+export interface PrivacyPreferences {
+  onlineStatus: boolean;
+  lastSeenPrivacy: 'everyone' | 'team' | 'contacts' | 'nobody' | string;
+  readReceipts: boolean;
+}
+
+export async function getUserPrivacyPreferences(
+  sqlUserId?: number | null,
+  email?: string
+): Promise<PrivacyPreferences> {
+  const defaults: PrivacyPreferences = {
+    onlineStatus: true,
+    lastSeenPrivacy: 'everyone',
+    readReceipts: true,
+  };
+  try {
+    let dbUser: User | null = null;
+    if (sqlUserId && Number.isFinite(Number(sqlUserId)) && Number(sqlUserId) !== 900000) {
+      dbUser = await User.findByPk(Number(sqlUserId));
+    }
+    if (!dbUser && email) {
+      dbUser = await User.findOne({ where: { email: email.toLowerCase() } });
+    }
+    if (!dbUser?.preferences) return defaults;
+    const prefs = safeJsonParse<Record<string, any>>(dbUser.preferences, {});
+    return {
+      onlineStatus: prefs.onlineStatus !== 'offline' && prefs.onlineStatusVisible !== false,
+      lastSeenPrivacy: String(prefs.lastSeenPrivacy || 'everyone'),
+      readReceipts: prefs.readReceipts !== false,
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+export function serializeCommMessage(msg: CommMessage, callerIds: string[] = []) {
+  const deliveredTo = safeJsonParse<CommReceiptEntry[]>(msg.deliveredTo, []);
+  const readBy = safeJsonParse<CommReceiptEntry[]>(msg.readBy, []);
+  const reactions = safeJsonParse<Record<string, string[]>>(msg.reactions, {});
+  const replyTo = safeJsonParse<{ id: string | number; senderName: string; content: string } | null>(
+    msg.replyTo,
+    null
+  );
+  const forwardedFrom = safeJsonParse<{ messageId: string; senderName: string } | null>(
+    msg.forwardedFrom,
+    null
+  );
+  const participantIds = safeJsonParse<string[]>(msg.participantIds, []);
+  const deletedFor = safeJsonParse<string[]>(msg.deletedFor, []);
+  const starredBy = safeJsonParse<string[]>(msg.starredBy, []);
+
+  const isRead = msg.status === 'read' || readBy.some((r) => !callerIds.includes(r.userId) && r.userId !== msg.senderId);
+  const isStarred = callerIds.some((id) => starredBy.includes(id));
+
+  return {
+    id: msg.id,
+    messageId: msg.id,
+    clientTempId: msg.clientTempId || undefined,
+    conversationId: msg.conversationId,
+    organizationId: msg.organizationId,
+    conversationType: msg.conversationType,
+    senderId: msg.senderId,
+    receiverId: msg.recipientId || undefined,
+    recipientId: msg.recipientId || undefined,
+    participantIds,
+    content: msg.isDeleted ? 'This message was deleted' : msg.content,
+    text: msg.isDeleted ? 'This message was deleted' : msg.content,
+    status: msg.status || 'sent',
+    sentAt: msg.sentAt ? msg.sentAt.toISOString() : msg.createdAt?.toISOString(),
+    deliveredAt: msg.deliveredAt ? msg.deliveredAt.toISOString() : null,
+    readAt: msg.readAt ? msg.readAt.toISOString() : null,
+    deliveredTo,
+    readBy,
+    type: msg.messageType || 'text',
+    messageType: msg.messageType || 'text',
+    sender: {
+      id: msg.senderId,
+      name: msg.senderName,
+      profilePhoto: msg.senderPhoto || undefined,
+      role: msg.senderRole || undefined,
+    },
+    createdAt: msg.sentAt ? msg.sentAt.toISOString() : msg.createdAt?.toISOString(),
+    fileUrl: msg.isDeleted ? undefined : msg.fileUrl || undefined,
+    fileName: msg.isDeleted ? undefined : msg.fileName || undefined,
+    fileType: msg.isDeleted ? undefined : msg.fileType || undefined,
+    fileSize: msg.isDeleted ? undefined : msg.fileSize || undefined,
+    replyTo,
+    forwardedFrom,
+    reactions,
+    isRead: msg.status === 'read' || isRead,
+    isEdited: Boolean(msg.isEdited),
+    editedAt: msg.editedAt ? msg.editedAt.toISOString() : null,
+    isDeleted: Boolean(msg.isDeleted),
+    deletedFor,
+    isPinned: Boolean(msg.isPinned),
+    pinnedBy: msg.pinnedBy || null,
+    starredBy,
+    isStarred,
+  };
+}
+
+export function serializeConversationMeta(meta: CommConversationMeta) {
+  return {
+    id: meta.conversationId,
+    conversationId: meta.conversationId,
+    organizationId: meta.organizationId,
+    type: meta.type,
+    title: meta.title || 'Conversation',
+    participantIds: safeJsonParse<string[]>(meta.participantIds, []),
+    lastMessageId: meta.lastMessageId || null,
+    lastMessageText: meta.lastMessageText || '',
+    lastMessageAt: meta.lastMessageAt ? meta.lastMessageAt.toISOString() : null,
+    lastSenderId: meta.lastSenderId || null,
+    lastSenderName: meta.lastSenderName || null,
+    lastMessageStatus: meta.lastMessageStatus || 'sent',
+    unreadCounts: safeJsonParse<Record<string, number>>(meta.unreadCounts, {}),
+    mutedBy: safeJsonParse<string[]>(meta.mutedBy, []),
+    archivedBy: safeJsonParse<string[]>(meta.archivedBy, []),
+  };
+}
+
+export interface CreateMessageInput {
+  clientTempId?: string;
+  conversationId: string;
+  organizationId: string;
+  conversationType: 'dm' | 'channel' | 'team' | string;
+  senderId: string;
+  senderName: string;
+  senderPhoto?: string | null;
+  senderRole?: string | null;
+  senderIds: string[];
+  recipientId?: string | null;
+  participantIds?: string[];
+  content: string;
+  messageType?: string;
+  fileUrl?: string | null;
+  fileName?: string | null;
+  fileType?: string | null;
+  fileSize?: number | null;
+  replyTo?: { id: string | number; senderName: string; content: string } | null;
+  forwardedFrom?: { messageId: string; senderName: string } | null;
+  title?: string;
+  isUserOnline: (userId: string) => boolean;
+  resolveUserName?: (userId: string) => string;
+}
+
+export async function createAndPersistMessage(input: CreateMessageInput) {
+  const cleanContent = sanitizeMessageText(input.content);
+  const now = new Date();
+  const nowIso = now.toISOString();
+
+  // Prevent duplicate sends on retries using clientTempId
+  if (input.clientTempId) {
+    const existing = await CommMessage.findOne({
+      where: { clientTempId: input.clientTempId, senderId: input.senderId },
+    });
+    if (existing) {
+      const meta = await CommConversationMeta.findByPk(existing.conversationId);
+      return {
+        message: existing,
+        conversation: meta,
+        deduped: true,
+      };
+    }
+  }
+
+  const uniqueParticipants = Array.from(
+    new Set([input.senderId, ...(input.participantIds || []), input.recipientId || ''].filter(Boolean))
+  );
+
+  const nonSenderRecipients = uniqueParticipants.filter((id) => !input.senderIds.includes(id));
+  const deliveredEntries: CommReceiptEntry[] = [];
+
+  for (const rid of nonSenderRecipients) {
+    if (input.isUserOnline(rid)) {
+      deliveredEntries.push({
+        userId: rid,
+        name: input.resolveUserName ? input.resolveUserName(rid) : undefined,
+        at: nowIso,
+      });
+    }
+  }
+
+  let initialStatus: 'sent' | 'delivered' = 'sent';
+  let deliveredAt: Date | null = null;
+
+  if (input.conversationType === 'dm') {
+    if (deliveredEntries.length > 0) {
+      initialStatus = 'delivered';
+      deliveredAt = now;
+    }
+  } else if (nonSenderRecipients.length > 0 && deliveredEntries.length >= nonSenderRecipients.length) {
+    initialStatus = 'delivered';
+    deliveredAt = now;
+  } else if (deliveredEntries.length > 0) {
+    deliveredAt = now;
+  }
+
+  const msgId = `msg_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+
+  const created = await CommMessage.create({
+    id: msgId,
+    clientTempId: input.clientTempId || null,
+    conversationId: input.conversationId,
+    organizationId: input.organizationId || 'org_default',
+    conversationType: input.conversationType || 'dm',
+    senderId: input.senderId,
+    senderName: input.senderName,
+    senderPhoto: input.senderPhoto || null,
+    senderRole: input.senderRole || null,
+    recipientId: input.recipientId || null,
+    participantIds: JSON.stringify(uniqueParticipants),
+    content: cleanContent,
+    messageType: input.messageType || 'text',
+    fileUrl: input.fileUrl || null,
+    fileName: input.fileName || null,
+    fileType: input.fileType || null,
+    fileSize: input.fileSize || null,
+    replyTo: input.replyTo ? JSON.stringify(input.replyTo) : null,
+    forwardedFrom: input.forwardedFrom ? JSON.stringify(input.forwardedFrom) : null,
+    status: initialStatus,
+    sentAt: now,
+    deliveredAt,
+    readAt: null,
+    deliveredTo: JSON.stringify(deliveredEntries),
+    readBy: JSON.stringify([]),
+    reactions: JSON.stringify({}),
+    isEdited: false,
+    isDeleted: false,
+    deletedFor: JSON.stringify([]),
+    isPinned: false,
+    starredBy: JSON.stringify([]),
+  });
+
+  // Update / create conversation metadata
+  let meta = await CommConversationMeta.findByPk(input.conversationId);
+  const existingUnreads = meta ? safeJsonParse<Record<string, number>>(meta.unreadCounts, {}) : {};
+  const nextUnreads: Record<string, number> = { ...existingUnreads };
+
+  nonSenderRecipients.forEach((rid) => {
+    nextUnreads[rid] = (nextUnreads[rid] || 0) + 1;
+  });
+  input.senderIds.forEach((sid) => {
+    nextUnreads[sid] = 0;
+  });
+
+  const previewText =
+    cleanContent ||
+    (input.messageType === 'audio'
+      ? 'Voice message'
+      : input.messageType === 'image'
+        ? 'Photo'
+        : input.fileName
+          ? `Attachment: ${input.fileName}`
+          : 'Message');
+
+  if (!meta) {
+    meta = await CommConversationMeta.create({
+      conversationId: input.conversationId,
+      organizationId: input.organizationId || 'org_default',
+      type: input.conversationType || 'dm',
+      title: input.title || 'Conversation',
+      participantIds: JSON.stringify(uniqueParticipants),
+      lastMessageId: created.id,
+      lastMessageText: previewText,
+      lastMessageAt: now,
+      lastSenderId: input.senderId,
+      lastSenderName: input.senderName,
+      lastMessageStatus: initialStatus,
+      unreadCounts: JSON.stringify(nextUnreads),
+      mutedBy: JSON.stringify([]),
+      archivedBy: JSON.stringify([]),
+    });
+  } else {
+    const mergedParticipants = Array.from(
+      new Set([...safeJsonParse<string[]>(meta.participantIds, []), ...uniqueParticipants])
+    );
+    await meta.update({
+      participantIds: JSON.stringify(mergedParticipants),
+      lastMessageId: created.id,
+      lastMessageText: previewText,
+      lastMessageAt: now,
+      lastSenderId: input.senderId,
+      lastSenderName: input.senderName,
+      lastMessageStatus: initialStatus,
+      unreadCounts: JSON.stringify(nextUnreads),
+    });
+  }
+
+  return {
+    message: created,
+    conversation: meta,
+    deduped: false,
+  };
+}
+
+/**
+ * Called whenever a user connects or reconnects: upgrades any pending 'sent' messages
+ * addressed to this user to 'delivered' (✓ -> ✓✓ grey) without marking them read.
+ */
+export async function markUndeliveredMessagesForUser(
+  userIds: string[],
+  userName: string,
+  organizationId: string
+) {
+  if (userIds.length === 0) return [];
+  const primaryId = userIds[0];
+  const now = new Date();
+  const nowIso = now.toISOString();
+
+  const candidates = await CommMessage.findAll({
+    where: {
+      organizationId,
+      status: { [Op.in]: ['sent', 'delivered'] },
+      senderId: { [Op.notIn]: userIds },
+    },
+    order: [['sentAt', 'ASC']],
+    limit: 200,
+  });
+
+  const updatedUpdates: Array<{
+    messageId: string;
+    conversationId: string;
+    senderId: string;
+    status: string;
+    deliveredAt: string | null;
+    deliveredTo: CommReceiptEntry[];
+  }> = [];
+
+  for (const msg of candidates) {
+    const participants = safeJsonParse<string[]>(msg.participantIds, []);
+    const isForUser =
+      (msg.recipientId && userIds.includes(msg.recipientId)) ||
+      participants.some((pid) => userIds.includes(pid));
+
+    if (!isForUser) continue;
+
+    const deliveredTo = safeJsonParse<CommReceiptEntry[]>(msg.deliveredTo, []);
+    const alreadyDelivered = deliveredTo.some((d) => userIds.includes(d.userId));
+    if (alreadyDelivered && msg.status === 'delivered') continue;
+
+    if (!alreadyDelivered) {
+      deliveredTo.push({ userId: primaryId, name: userName, at: nowIso });
+    }
+
+    const nonSenderParticipants = participants.filter((pid) => pid !== msg.senderId);
+    let nextStatus = msg.status;
+    if (msg.conversationType === 'dm') {
+      if (msg.status === 'sent') nextStatus = 'delivered';
+    } else if (
+      msg.status === 'sent' &&
+      nonSenderParticipants.length > 0 &&
+      nonSenderParticipants.every((pid) => deliveredTo.some((d) => d.userId === pid))
+    ) {
+      nextStatus = 'delivered';
+    }
+
+    const nextDeliveredAt = msg.deliveredAt || now;
+    await msg.update({
+      deliveredTo: JSON.stringify(deliveredTo),
+      deliveredAt: nextDeliveredAt,
+      status: nextStatus,
+    });
+
+    if (nextStatus === 'delivered') {
+      const meta = await CommConversationMeta.findByPk(msg.conversationId);
+      if (meta && meta.lastMessageId === msg.id && meta.lastMessageStatus === 'sent') {
+        await meta.update({ lastMessageStatus: 'delivered' });
+      }
+    }
+
+    updatedUpdates.push({
+      messageId: msg.id,
+      conversationId: msg.conversationId,
+      senderId: msg.senderId,
+      status: nextStatus,
+      deliveredAt: nextDeliveredAt.toISOString(),
+      deliveredTo,
+    });
+  }
+
+  return updatedUpdates;
+}
+
+/**
+ * Marks messages in an active, visible conversation as read by the current user.
+ * Never marks own messages read; monotonically advances status from sent/delivered -> read.
+ */
+export async function markConversationMessagesRead(
+  conversationId: string,
+  readerIds: string[],
+  readerName: string,
+  readReceiptsEnabled = true
+) {
+  if (!conversationId || readerIds.length === 0) return { updated: [], conversation: null };
+  const primaryId = readerIds[0];
+  const now = new Date();
+  const nowIso = now.toISOString();
+
+  const messages = await CommMessage.findAll({
+    where: {
+      conversationId,
+      senderId: { [Op.notIn]: readerIds },
+    },
+    order: [['sentAt', 'ASC']],
+  });
+
+  const updated: Array<{
+    messageId: string;
+    conversationId: string;
+    senderId: string;
+    status: string;
+    deliveredAt: string | null;
+    readAt: string | null;
+    deliveredTo: CommReceiptEntry[];
+    readBy: CommReceiptEntry[];
+  }> = [];
+
+  for (const msg of messages) {
+    if (readerIds.includes(msg.senderId)) continue;
+    const participants = safeJsonParse<string[]>(msg.participantIds, []);
+    const deliveredTo = safeJsonParse<CommReceiptEntry[]>(msg.deliveredTo, []);
+    const readBy = safeJsonParse<CommReceiptEntry[]>(msg.readBy, []);
+
+    const hadDelivered = deliveredTo.some((d) => readerIds.includes(d.userId));
+    const hadRead = readBy.some((r) => readerIds.includes(r.userId));
+
+    let changed = false;
+    if (!hadDelivered) {
+      deliveredTo.push({ userId: primaryId, name: readerName, at: nowIso });
+      changed = true;
+    }
+
+    // Group chats record readBy; DMs honor readReceipts privacy setting
+    const allowReadReceipt = msg.conversationType !== 'dm' || readReceiptsEnabled;
+    if (allowReadReceipt && !hadRead) {
+      readBy.push({ userId: primaryId, name: readerName, at: nowIso });
+      changed = true;
+    }
+
+    if (!changed && msg.status === 'read') continue;
+
+    let nextStatus = msg.status;
+    const nonSenderParticipants = participants.filter((pid) => pid !== msg.senderId);
+
+    if (msg.conversationType === 'dm') {
+      if (allowReadReceipt) {
+        nextStatus = 'read';
+      } else if (nextStatus === 'sent') {
+        nextStatus = 'delivered';
+      }
+    } else {
+      const allRead =
+        nonSenderParticipants.length > 0 &&
+        nonSenderParticipants.every((pid) => readBy.some((r) => r.userId === pid));
+      const allDelivered =
+        nonSenderParticipants.length > 0 &&
+        nonSenderParticipants.every((pid) => deliveredTo.some((d) => d.userId === pid));
+
+      if (allRead) {
+        nextStatus = 'read';
+      } else if (allDelivered && nextStatus === 'sent') {
+        nextStatus = 'delivered';
+      }
+    }
+
+    const nextDeliveredAt = msg.deliveredAt || now;
+    const nextReadAt = nextStatus === 'read' ? msg.readAt || now : msg.readAt;
+
+    await msg.update({
+      deliveredTo: JSON.stringify(deliveredTo),
+      readBy: JSON.stringify(readBy),
+      deliveredAt: nextDeliveredAt,
+      readAt: nextReadAt,
+      status: nextStatus,
+    });
+
+    updated.push({
+      messageId: msg.id,
+      conversationId,
+      senderId: msg.senderId,
+      status: nextStatus,
+      deliveredAt: nextDeliveredAt.toISOString(),
+      readAt: nextReadAt ? nextReadAt.toISOString() : null,
+      deliveredTo,
+      readBy,
+    });
+  }
+
+  // Always clear unread count for readerIds in conversation metadata
+  const meta = await CommConversationMeta.findByPk(conversationId);
+  if (meta) {
+    const unreadMap = safeJsonParse<Record<string, number>>(meta.unreadCounts, {});
+    readerIds.forEach((id) => {
+      unreadMap[id] = 0;
+    });
+
+    const lastUpdatedMsg = updated.find((u) => u.messageId === meta.lastMessageId);
+    await meta.update({
+      unreadCounts: JSON.stringify(unreadMap),
+      ...(lastUpdatedMsg && lastUpdatedMsg.status === 'read'
+        ? { lastMessageStatus: 'read' }
+        : lastUpdatedMsg && lastUpdatedMsg.status === 'delivered' && meta.lastMessageStatus === 'sent'
+          ? { lastMessageStatus: 'delivered' }
+          : {}),
+    });
+  }
+
+  return {
+    updated,
+    conversation: meta ? serializeConversationMeta(meta) : null,
+  };
+}
+
+export async function upsertPresence(
+  userId: string,
+  sqlUserId: number | null,
+  organizationId: string,
+  isOnline: boolean,
+  status: string
+) {
+  const now = new Date();
+  const [record] = await UserPresence.upsert({
+    userId,
+    sqlUserId,
+    organizationId: organizationId || 'org_default',
+    isOnline,
+    status: isOnline ? status || 'online' : 'offline',
+    lastSeen: now,
+    lastHeartbeatAt: now,
+  });
+  return record;
+}

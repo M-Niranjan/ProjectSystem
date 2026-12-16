@@ -1,0 +1,235 @@
+import { io, Socket } from 'socket.io-client';
+import api from './api';
+
+let socketInstance: Socket | null = null;
+let currentAuthKey = '';
+
+export function resolveSocketServerUrl(): string {
+  if (typeof window !== 'undefined') {
+    const custom = localStorage.getItem('custom_api_base_url');
+    if (custom && custom.trim()) return custom.trim().replace(/\/+$/, '');
+  }
+  const envBase = (import.meta as any).env?.VITE_API_URL || (import.meta as any).env?.VITE_API_BASE_URL;
+  if (envBase && String(envBase).trim()) {
+    return String(envBase).trim().replace(/\/api\/?$/, '').replace(/\/+$/, '');
+  }
+  if (typeof window !== 'undefined' && window.location.hostname === '127.0.0.1') {
+    return 'http://127.0.0.1:8080';
+  }
+  return 'http://localhost:8080';
+}
+
+export function getSocket(): Socket | null {
+  return socketInstance;
+}
+
+export function connectSocket(token: string, organizationId: string): Socket | null {
+  if (!token) return null;
+  const authKey = `${token.slice(-16)}:${organizationId}`;
+  if (socketInstance && currentAuthKey === authKey) {
+    if (!socketInstance.connected) {
+      socketInstance.connect();
+    }
+    return socketInstance;
+  }
+
+  if (socketInstance) {
+    socketInstance.removeAllListeners();
+    socketInstance.disconnect();
+    socketInstance = null;
+  }
+
+  currentAuthKey = authKey;
+  const url = resolveSocketServerUrl();
+  socketInstance = io(url, {
+    auth: { token, organizationId: organizationId || 'org_default' },
+    transports: ['websocket', 'polling'],
+    reconnection: true,
+    reconnectionAttempts: Infinity,
+    reconnectionDelay: 1000,
+    reconnectionDelayMax: 8000,
+    timeout: 10000,
+  });
+
+  return socketInstance;
+}
+
+export function disconnectSocket(): void {
+  if (socketInstance) {
+    socketInstance.removeAllListeners();
+    socketInstance.disconnect();
+    socketInstance = null;
+    currentAuthKey = '';
+  }
+}
+
+export function joinConversationRoom(conversationId: string | null | undefined): void {
+  if (socketInstance?.connected && conversationId) {
+    socketInstance.emit('conversation:join', conversationId);
+  }
+}
+
+export function leaveConversationRoom(conversationId: string | null | undefined): void {
+  if (socketInstance?.connected && conversationId) {
+    socketInstance.emit('conversation:leave', conversationId);
+  }
+}
+
+export function emitActivity(
+  conversationId: string | null | undefined,
+  activity: 'typing' | 'recording' | 'uploading' | null,
+  recipientId?: string
+): void {
+  if (socketInstance?.connected && conversationId) {
+    socketInstance.emit('activity:update', { conversationId, activity, recipientId });
+  }
+}
+
+export function isAppTabActive(): boolean {
+  if (typeof document === 'undefined') return true;
+  return document.visibilityState === 'visible';
+}
+
+export async function markConversationReadRealtime(conversationId: string): Promise<void> {
+  if (!conversationId || !isAppTabActive()) return;
+  if (socketInstance?.connected) {
+    socketInstance.emit('conversation:read', { conversationId });
+  } else {
+    try {
+      await api.post(`/api/messages/conversations/${encodeURIComponent(conversationId)}/read`);
+    } catch {}
+  }
+}
+
+export interface SendRealtimePayload {
+  clientTempId: string;
+  conversationId: string;
+  conversationType: 'dm' | 'channel' | 'team' | string;
+  recipientId?: string | null;
+  participantIds: string[];
+  content: string;
+  messageType?: string;
+  fileUrl?: string | null;
+  fileName?: string | null;
+  fileType?: string | null;
+  fileSize?: number | null;
+  replyTo?: { id: string | number; senderName: string; content: string } | null;
+  forwardedFrom?: { messageId: string; senderName: string } | null;
+  title?: string;
+  senderPhoto?: string | null;
+}
+
+export async function sendRealtimeMessage(
+  payload: SendRealtimePayload
+): Promise<{ ok: boolean; message?: any; conversation?: any; error?: string }> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return { ok: false, error: 'offline' };
+  }
+
+  if (socketInstance?.connected) {
+    try {
+      const ack = await new Promise<any>((resolve) => {
+        const timer = setTimeout(() => resolve(null), 4000);
+        socketInstance!.emit('message:send', payload, (resp: any) => {
+          clearTimeout(timer);
+          resolve(resp);
+        });
+      });
+      if (ack?.ok) return ack;
+    } catch {}
+  }
+
+  try {
+    const res = await api.post('/api/messages/send', payload);
+    return {
+      ok: true,
+      message: res.data?.message,
+      conversation: res.data?.conversation,
+    };
+  } catch (err: any) {
+    return {
+      ok: false,
+      error: err?.response?.data?.message || err?.message || 'network_error',
+    };
+  }
+}
+
+// Offline outbox queue helpers (persisted across refresh until reconnected)
+const getOutboxKey = (orgId: string) => `pms_comm_outbox_${orgId || 'org_default'}`;
+
+export function getOutboxQueue(orgId: string): SendRealtimePayload[] {
+  try {
+    const raw = localStorage.getItem(getOutboxKey(orgId));
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function enqueueOutboxMessage(orgId: string, payload: SendRealtimePayload): void {
+  try {
+    const queue = getOutboxQueue(orgId);
+    if (!queue.some((q) => q.clientTempId === payload.clientTempId)) {
+      queue.push(payload);
+      localStorage.setItem(getOutboxKey(orgId), JSON.stringify(queue));
+    }
+  } catch {}
+}
+
+export function removeOutboxMessage(orgId: string, clientTempId: string): void {
+  try {
+    const next = getOutboxQueue(orgId).filter((q) => q.clientTempId !== clientTempId);
+    localStorage.setItem(getOutboxKey(orgId), JSON.stringify(next));
+  } catch {}
+}
+
+export function formatLastSeen(lastSeen: any, isOnline?: boolean): string {
+  if (isOnline) return 'Online';
+  if (!lastSeen) return 'Offline';
+
+  let date: Date | null = null;
+  if (lastSeen instanceof Date) {
+    date = lastSeen;
+  } else if (typeof lastSeen?.toDate === 'function') {
+    date = lastSeen.toDate();
+  } else if (typeof lastSeen?.seconds === 'number') {
+    date = new Date(lastSeen.seconds * 1000);
+  } else {
+    const parsed = new Date(lastSeen);
+    if (!isNaN(parsed.getTime())) date = parsed;
+  }
+
+  if (!date) return 'Offline';
+
+  const now = new Date();
+  const diffMs = now.getTime() - date.getTime();
+  if (diffMs < 60000) return 'Last seen just now';
+
+  const diffMins = Math.floor(diffMs / 60000);
+  if (diffMins < 60) {
+    return `Last seen ${diffMins} minute${diffMins === 1 ? '' : 's'} ago`;
+  }
+
+  const timeStr = date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const isToday =
+    date.getDate() === now.getDate() &&
+    date.getMonth() === now.getMonth() &&
+    date.getFullYear() === now.getFullYear();
+  if (isToday) {
+    return `Last seen today at ${timeStr}`;
+  }
+
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  const isYesterday =
+    date.getDate() === yesterday.getDate() &&
+    date.getMonth() === yesterday.getMonth() &&
+    date.getFullYear() === yesterday.getFullYear();
+  if (isYesterday) {
+    return `Last seen yesterday at ${timeStr}`;
+  }
+
+  const dateStr = date.toLocaleDateString([], { day: 'numeric', month: 'short' });
+  return `Last seen ${dateStr} at ${timeStr}`;
+}

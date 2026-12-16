@@ -1,5 +1,5 @@
 import { getAvatarByName, resolveAvatar } from '../services/avatar';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   CheckSquare,
@@ -90,7 +90,26 @@ export default function Tasks() {
   const [groupByAssignee, setGroupByAssignee] = useState(false);
 
   const [isProjectDropdownOpen, setIsProjectDropdownOpen] = useState(false);
+  const projectDropdownRef = useRef<HTMLDivElement>(null);
   const [isGridView, setIsGridView] = useState(false);
+
+  // Close Project dropdown on click/touch anywhere outside, Escape key, or blur
+  useEscapeKey(isProjectDropdownOpen, () => setIsProjectDropdownOpen(false));
+  useEffect(() => {
+    if (!isProjectDropdownOpen) return;
+    const handleOutsidePointer = (e: Event) => {
+      const target = e.target as Node | null;
+      if (projectDropdownRef.current && target && !projectDropdownRef.current.contains(target)) {
+        setIsProjectDropdownOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', handleOutsidePointer, true);
+    document.addEventListener('touchstart', handleOutsidePointer, true);
+    return () => {
+      document.removeEventListener('pointerdown', handleOutsidePointer, true);
+      document.removeEventListener('touchstart', handleOutsidePointer, true);
+    };
+  }, [isProjectDropdownOpen]);
 
   // Assignee Reassignment Popover state
   const [assigningTaskId, setAssigningTaskId] = useState<number | null>(null);
@@ -101,13 +120,24 @@ export default function Tasks() {
 
   // Row actions menu state
   const [activeMenuTaskId, setActiveMenuTaskId] = useState<number | null>(null);
+  useEscapeKey(activeMenuTaskId !== null, () => setActiveMenuTaskId(null));
 
-  // Close active row menu on outside click
+  // Close active row menu on click or touch anywhere outside
   useEffect(() => {
-    const handleCloseMenu = () => setActiveMenuTaskId(null);
-    window.addEventListener('click', handleCloseMenu);
-    return () => window.removeEventListener('click', handleCloseMenu);
-  }, []);
+    if (activeMenuTaskId === null) return;
+    const handleCloseMenu = (e: Event) => {
+      const target = e.target as HTMLElement | null;
+      if (!target || !target.closest('[data-task-menu-root]')) {
+        setActiveMenuTaskId(null);
+      }
+    };
+    document.addEventListener('pointerdown', handleCloseMenu, true);
+    document.addEventListener('touchstart', handleCloseMenu, true);
+    return () => {
+      document.removeEventListener('pointerdown', handleCloseMenu, true);
+      document.removeEventListener('touchstart', handleCloseMenu, true);
+    };
+  }, [activeMenuTaskId]);
 
   // Global shortcut to focus task search with Ctrl+K / Cmd+K
   useEffect(() => {
@@ -440,25 +470,22 @@ export default function Tasks() {
 
   return (
     <div className="space-y-4 sm:space-y-5 pb-20 lg:pb-12 w-full min-w-0">
-      {/* ==================== OPTION 1: OBSIDIAN CYBER-GLASS & FLOATING COMMAND HUB ==================== */}
-      <div className="bg-white/95 dark:bg-[#18181B] backdrop-blur-2xl border border-slate-200/90 dark:border-blue-500/20 rounded-3xl p-5 sm:p-6 shadow-xl space-y-5 dark:shadow-[0_20px_40px_-15px_rgba(0,0,0,0.7),0_0_25px_-5px_rgba(59,130,246,0.12)]">
+      {/* Workspace Tasks Header & Command Hub (z-30 ensures dropdowns always paint above sibling glass cards) */}
+      <div className="relative z-30 glass-panel p-4 sm:p-5 space-y-4">
         
         {/* Tier 1: Title & Actions Hero Row */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <div className="flex items-center gap-3 flex-wrap">
-              <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h1 className="text-xl sm:text-2xl font-semibold text-[var(--text-primary)] tracking-tight">
                 Workspace Tasks
               </h1>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30">
-                <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
-                </span>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-xs font-semibold bg-[var(--nav-active-bg)] text-[var(--accent-primary)] border border-[var(--accent-primary)]/25">
+                <span className="inline-flex rounded-full h-1.5 w-1.5 bg-[var(--accent-primary)]" />
                 {inProgressCount} In Progress
               </span>
             </div>
-            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 font-medium mt-1">
+            <p className="text-xs text-[var(--text-secondary)] mt-1">
               Manage, prioritize, and track deliverables across active workspace sprints
             </p>
           </div>
@@ -505,7 +532,7 @@ export default function Tasks() {
             {isTeamLeader && (
               <button
                 onClick={() => setTaskModalOpen(true)}
-                className="px-4 py-2 rounded-xl text-white text-xs sm:text-sm font-bold flex items-center gap-2 cursor-pointer bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 shadow-lg shadow-blue-500/30 hover:scale-[1.02] active:scale-95 transition-all"
+                className="px-4 py-2 rounded-lg text-white text-xs sm:text-sm font-semibold flex items-center gap-2 cursor-pointer bg-[var(--accent-solid)] hover:bg-[var(--accent-solid-hover)] shadow-xs transition-colors"
               >
                 <Plus className="w-4 h-4 stroke-[2.5]" />
                 <span>Add Task</span>
@@ -514,60 +541,97 @@ export default function Tasks() {
           </div>
         </div>
 
-        {/* Tier 2: Unified Command Bar & Floating Filter Dock */}
-        <div className="bg-slate-100/90 dark:bg-[#111113] border border-slate-200/90 dark:border-white/[0.08] rounded-2xl p-2.5 sm:p-3 flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3 shadow-inner">
-          
-          {/* Left: Search Input with ⌘K / Ctrl+K badge */}
-          <div className="relative w-full xl:w-80 shrink-0">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
-            <input
-              id="tasks-search-input"
-              type="text"
-              placeholder="Search tasks by title, tag, or assignee..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-10 pr-12 py-2 bg-white dark:bg-[#18181B] border border-slate-200 dark:border-[#29292D] rounded-xl text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:border-blue-500/80 transition-all font-medium"
-            />
-            <span className="absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#202024] border border-slate-200 dark:border-[#29292D] text-[10px] font-mono text-slate-500 dark:text-slate-400 pointer-events-none hidden sm:inline-block">
-              ⌘K
-            </span>
+        {/* Tier 2: Unified Command Bar & Floating Filter Dock (strictly 2 compact lines on mobile) */}
+        <div className="glass-panel p-2 sm:p-2.5 flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-2 xl:gap-3">
+
+          {/* Line 1 (Mobile): Search + View Switcher | On xl+, unwrapped via xl:contents for 1-row desktop order */}
+          <div className="flex items-center gap-2 w-full xl:contents min-w-0">
+            {/* Left: Search Input with ⌘K / Ctrl+K badge */}
+            <div className="relative flex-1 min-w-0 xl:w-72 xl:flex-none xl:order-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--text-muted)] pointer-events-none" />
+              <input
+                id="tasks-search-input"
+                type="text"
+                placeholder="Search tasks by title, tag, or assignee..."
+                aria-label="Search tasks by title, tag, or assignee"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full h-9 pl-9 pr-3 sm:pr-11 bg-[var(--bg-input)] border border-[var(--border-color)] rounded-lg text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--border-focus)] transition-colors font-medium"
+              />
+              <span className="absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded bg-[var(--bg-secondary)] border border-[var(--border-color)] text-[10px] font-mono text-[var(--text-secondary)] pointer-events-none hidden sm:inline-block">
+                ⌘K
+              </span>
+            </div>
+
+            {/* Right: Compact Segmented View Switcher (sits beside Search on mobile Line 1; end of bar on desktop) */}
+            <div className="flex items-center gap-0.5 bg-[var(--bg-secondary)] p-0.5 rounded-lg border border-[var(--border-color)] shrink-0 xl:order-3">
+              <button
+                type="button"
+                onClick={() => { setIsGridView(false); setGroupByAssignee(false); }}
+                aria-label="List View"
+                className={`px-2.5 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1 cursor-pointer transition-colors ${
+                  !isGridView && !groupByAssignee
+                    ? 'bg-[var(--accent-solid)] text-white shadow-xs'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+                title="List View"
+              >
+                <List className="w-3.5 h-3.5" />
+                <span className="hidden min-[360px]:inline">List</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setIsGridView(true); setGroupByAssignee(false); }}
+                aria-label="Grid View"
+                className={`px-2.5 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1 cursor-pointer transition-colors ${
+                  isGridView && !groupByAssignee
+                    ? 'bg-[var(--accent-solid)] text-white shadow-xs'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+                title="Grid View"
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                <span className="hidden min-[360px]:inline">Grid</span>
+              </button>
+            </div>
           </div>
 
-          {/* Middle: Project Selector Pill + Live Status Chips (Project selector outside overflow-x-auto so dropdown never clips) */}
-          <div className="flex flex-wrap lg:flex-nowrap items-center gap-2 py-0.5 max-w-full">
-            
-            {/* Project Selector Pill Dropdown */}
-            <div className="relative shrink-0">
+          {/* Line 2 (Mobile): Project Dropdown + Horizontally Scrollable Status Chips (no wrapping onto Line 3) */}
+          <div className="flex items-center gap-2 w-full xl:flex-1 min-w-0 xl:order-2">
+
+            {/* Project Selector Pill Dropdown (outside overflow-x-auto so menu never clips) */}
+            <div ref={projectDropdownRef} className="relative shrink-0">
               <button
                 type="button"
                 onClick={() => setIsProjectDropdownOpen(!isProjectDropdownOpen)}
+                aria-label="Filter by project"
                 aria-expanded={isProjectDropdownOpen}
-                className="min-h-[38px] px-3.5 py-2 rounded-xl bg-[var(--bg-card)] border border-[var(--border-color)] hover:border-[var(--border-glass-highlight)] text-xs font-bold text-[var(--text-primary)] flex items-center gap-2 whitespace-nowrap shadow-xs transition-all cursor-pointer"
+                className="h-9 px-2.5 sm:px-3 rounded-lg bg-[var(--bg-glass-elevated)] border border-[var(--border-glass)] hover:border-[var(--border-glass-highlight)] text-xs font-semibold text-[var(--text-primary)] flex items-center gap-1.5 whitespace-nowrap shadow-xs transition-colors cursor-pointer"
               >
-                <div className="w-4 h-4 rounded-md bg-[var(--accent-light)] border border-[var(--accent-primary)]/30 flex items-center justify-center text-[10px] text-[var(--accent-primary)] font-bold shrink-0">
+                <span className="w-4 h-4 rounded bg-[var(--accent-light)] border border-[var(--accent-primary)]/30 flex items-center justify-center text-[10px] text-[var(--accent-primary)] shrink-0">
                   <FolderGit2 className="w-2.5 h-2.5" />
-                </div>
-                <span className="truncate max-w-[150px]">
+                </span>
+                <span className="truncate max-w-[92px] sm:max-w-[140px]">
                   {projectsList.find(p => p.id === activeProjectId)?.name || 'All Projects'}
                 </span>
                 <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
               </button>
 
               {isProjectDropdownOpen && (
-                <div className="absolute left-0 mt-2 w-64 glass-dropdown rounded-xl z-50 py-1.5">
+                <div className="absolute left-0 mt-1.5 w-60 glass-dropdown rounded-xl z-50 py-1.5">
                   <button
                     type="button"
                     onClick={() => {
                       setActiveProjectId(null);
                       setIsProjectDropdownOpen(false);
                     }}
-                    className={`w-full text-left px-4 py-2 text-xs font-semibold flex items-center gap-2 cursor-pointer ${
+                    className={`w-full text-left px-3.5 py-2 text-xs font-semibold flex items-center gap-2 cursor-pointer ${
                       activeProjectId === null
-                        ? 'bg-[var(--bg-active-nav)] text-[var(--accent-primary)] border-l-2 border-[var(--accent-primary)] font-bold'
+                        ? 'bg-[var(--bg-active-nav)] text-[var(--accent-primary)] border-l-2 border-[var(--accent-primary)]'
                         : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
                     }`}
                   >
-                    <FolderGit2 className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+                    <FolderGit2 className="w-3.5 h-3.5 text-[var(--accent-primary)] shrink-0" />
                     <span>All Projects ({projectsList.length})</span>
                   </button>
                   {projectsList.map(p => (
@@ -578,13 +642,13 @@ export default function Tasks() {
                         setActiveProjectId(p.id);
                         setIsProjectDropdownOpen(false);
                       }}
-                      className={`w-full text-left px-4 py-2 text-xs font-semibold flex items-center gap-2 cursor-pointer ${
+                      className={`w-full text-left px-3.5 py-2 text-xs font-semibold flex items-center gap-2 cursor-pointer ${
                         activeProjectId === p.id
-                          ? 'bg-[var(--bg-active-nav)] text-[var(--accent-primary)] border-l-2 border-[var(--accent-primary)] font-bold'
+                          ? 'bg-[var(--bg-active-nav)] text-[var(--accent-primary)] border-l-2 border-[var(--accent-primary)]'
                           : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
                       }`}
                     >
-                      <FolderGit2 className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+                      <FolderGit2 className="w-3.5 h-3.5 text-[var(--accent-primary)] shrink-0" />
                       <span className="truncate">{p.name}</span>
                     </button>
                   ))}
@@ -592,8 +656,8 @@ export default function Tasks() {
               )}
             </div>
 
-            {/* Live Status Chips */}
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full shrink-0 py-0.5">
+            {/* Live Status Chips (scroll cleanly inline beside Project Dropdown) */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar flex-1 min-w-0 py-0.5">
               {[
                 { id: 'ALL', label: `All (${tasks.length})` },
                 ...(backlogCount > 0 ? [{ id: 'BACKLOG', label: `Backlog (${backlogCount})` }] : []),
@@ -606,11 +670,12 @@ export default function Tasks() {
                 return (
                   <button
                     key={tab.id}
+                    type="button"
                     onClick={() => setStatusFilter(tab.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap border ${
+                    className={`h-8 px-2.5 sm:px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap border shrink-0 ${
                       isActive
-                        ? 'bg-blue-500/20 text-blue-600 dark:text-blue-400 border-blue-500/40 font-extrabold'
-                        : 'bg-white dark:bg-[#18181B] text-slate-600 dark:text-slate-400 border-slate-200 dark:border-[#29292D] hover:text-slate-900 dark:hover:text-white hover:border-slate-300 dark:hover:border-[#3A3A40]'
+                        ? 'bg-[var(--nav-active-bg)] text-[var(--accent-primary)] border-[var(--accent-primary)]/40'
+                        : 'bg-[var(--bg-card)] text-[var(--text-secondary)] border-[var(--border-color)] hover:text-[var(--text-primary)] hover:border-[var(--border-glass-highlight)]'
                     }`}
                   >
                     {tab.label}
@@ -620,41 +685,13 @@ export default function Tasks() {
             </div>
           </div>
 
-          {/* Right: Segmented View Switcher */}
-          <div className="flex items-center gap-1 bg-white dark:bg-[#18181B] p-1 rounded-xl border border-slate-200 dark:border-[#29292D] shrink-0 self-end xl:self-auto">
-            <button
-              onClick={() => { setIsGridView(false); setGroupByAssignee(false); }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all ${
-                !isGridView && !groupByAssignee
-                  ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-              title="List View"
-            >
-              <List className="w-3.5 h-3.5" />
-              <span>List</span>
-            </button>
-            <button
-              onClick={() => { setIsGridView(true); setGroupByAssignee(false); }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all ${
-                isGridView && !groupByAssignee
-                  ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-              title="Grid View"
-            >
-              <LayoutGrid className="w-3.5 h-3.5" />
-              <span>Grid</span>
-            </button>
-          </div>
-
         </div>
 
       </div>
 
       {/* TEAM LEADER ASSIGNEE TRACKER */}
       {isTeamLeader && (
-        <div className="bg-white/90 dark:bg-[#18181B] backdrop-blur-xl border border-slate-200/90 dark:border-[#29292D] rounded-2xl p-4 px-5 shadow-xs dark:shadow-lg space-y-3">
+        <div className="relative z-10 glass-panel p-4 px-5 space-y-3">
           <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 tracking-wider uppercase">
             TEAM LEAD ASSIGNEE TRACKER
           </div>
@@ -1039,12 +1076,14 @@ export default function Tasks() {
                             </button>
 
                             {/* 2. Options / Doubt Dropdown Button */}
-                            <div className="relative">
+                            <div data-task-menu-root className="relative">
                               <button
+                                type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   setActiveMenuTaskId(activeMenuTaskId === task.id ? null : task.id);
                                 }}
+                                aria-label="Task actions"
                                 className={`p-1.5 rounded-lg transition-all cursor-pointer ${
                                   activeMenuTaskId === task.id
                                     ? 'text-blue-500 bg-blue-500/15'

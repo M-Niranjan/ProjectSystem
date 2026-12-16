@@ -203,11 +203,18 @@
     min-height: 100%;
   }
 
-  /* Desktop-only scrollbar reservation (avoids 17px right margin squish on mobile screens) */
-  @media (min-width: 1024px) {
-    html {
-      scrollbar-gutter: stable;
-    }
+  html {
+    background-color: var(--bg-main);
+    color: var(--text-primary);
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    width: 100%;
+    min-height: 100%;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
   }
 
   body {
@@ -366,23 +373,21 @@
   }
 }
 
-/* Custom Minimal Scrollbars */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+/* Global Invisible Scrollbars — keeps mouse-wheel, touchpad, touch & keyboard scrolling active everywhere */
+*,
+html,
+body {
+  -ms-overflow-style: none !important; /* IE and Legacy Edge */
+  scrollbar-width: none !important;    /* Firefox & Chromium 121+ */
 }
 
-::-webkit-scrollbar-track {
-  background: var(--scrollbar-track);
-}
-
-::-webkit-scrollbar-thumb {
-  background: var(--scrollbar-thumb);
-  border-radius: 99px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: var(--scrollbar-thumb-hover);
+*::-webkit-scrollbar,
+html::-webkit-scrollbar,
+body::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  background: transparent !important;
 }
 
 /* ============================================================
@@ -969,24 +974,16 @@ input:-webkit-autofill:active,
   }
 }
 
-/* Inside scrollbar for communication members and chat messages */
+/* Scrollable areas retain wheel/touch/keyboard scrolling with hidden scrollbars */
 .custom-scroll-area {
-  scrollbar-width: thin;
-  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  -ms-overflow-style: none !important;
+  scrollbar-width: none !important;
 }
 .custom-scroll-area::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-.custom-scroll-area::-webkit-scrollbar-track {
-  background: var(--scrollbar-track);
-}
-.custom-scroll-area::-webkit-scrollbar-thumb {
-  background: var(--scrollbar-thumb);
-  border-radius: 9999px;
-}
-.custom-scroll-area::-webkit-scrollbar-thumb:hover {
-  background: var(--scrollbar-thumb-hover);
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  background: transparent !important;
 }
 
 /* Subtle Semantic Accent Borders (No Excessive Neon Glow) */

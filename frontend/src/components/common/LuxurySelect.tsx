@@ -93,24 +93,26 @@ export default function LuxurySelect({
     };
   }, [isOpen, options.length, minDropdownWidth]);
 
-  // Close on outside click (checking both trigger container and portaled dropdown)
+  // Close on outside click or touch (checking both trigger container and portaled dropdown in capture phase)
   useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      const target = event.target as Node;
+    function handleClickOutside(event: Event) {
+      const target = event.target as Node | null;
       if (
+        target &&
         containerRef.current &&
         !containerRef.current.contains(target) &&
-        dropdownRef.current &&
-        !dropdownRef.current.contains(target)
+        (!dropdownRef.current || !dropdownRef.current.contains(target))
       ) {
         setIsOpen(false);
       }
     }
     if (isOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
+      document.addEventListener('pointerdown', handleClickOutside, true);
+      document.addEventListener('touchstart', handleClickOutside, true);
     }
     return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('pointerdown', handleClickOutside, true);
+      document.removeEventListener('touchstart', handleClickOutside, true);
     };
   }, [isOpen]);
 

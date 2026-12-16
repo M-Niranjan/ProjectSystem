@@ -70,6 +70,18 @@ export interface ContactItem {
   lastSeen?: any;
 }
 
+export interface PresenceInfo {
+  isOnline: boolean;
+  status: 'online' | 'away' | 'busy' | 'offline' | string;
+  lastSeen?: string | null;
+}
+
+export interface ActivityInfo {
+  userId: number | string;
+  userName: string;
+  activity: 'typing' | 'recording' | 'uploading';
+}
+
 interface CommunicationState {
   activeTab: 'channels' | 'dms';
   activeChannelId: number | string | null;
@@ -82,9 +94,12 @@ interface CommunicationState {
   
   // Realtime & Presence
   onlineUsers: Set<number | string>;
-  typingUsers: Record<string, { userId: number | string; userName: string }>;
+  presenceMap: Record<string, PresenceInfo>;
+  typingUsers: Record<string, { userId: number | string; userName: string; activity?: 'typing' | 'recording' | 'uploading' }>;
   unreadCounts: Record<string, number>; // key: "ch_1" or "dm_101"
   mutedConversations: Set<string>;
+  archivedConversations: Set<string>;
+  socketConnected: boolean;
 
   // Composer & Thread actions
   replyToMessage: ChatMessage | null;
@@ -103,12 +118,17 @@ interface CommunicationState {
   setSearchQuery: (query: string) => void;
   setMessageSearchQuery: (query: string) => void;
 
-  setOnlineStatus: (userId: number, online: boolean) => void;
-  setTypingStatus: (key: string, user: { userId: number; userName: string } | null) => void;
+  setOnlineStatus: (userId: number | string, online: boolean, info?: Partial<PresenceInfo>) => void;
+  setPresenceBatch: (entries: Array<{ userId: string; sqlUserId?: number | null } & PresenceInfo>) => void;
+  setTypingStatus: (key: string, user: { userId: number | string; userName: string; activity?: 'typing' | 'recording' | 'uploading' } | null) => void;
   clearUnread: (key: string) => void;
   incrementUnread: (key: string) => void;
   setUnreadCounts: (counts: Record<string, number>) => void;
   toggleMuteConversation: (key: string) => void;
+  setMutedConversations: (keys: string[]) => void;
+  toggleArchiveConversation: (key: string) => void;
+  setArchivedConversations: (keys: string[]) => void;
+  setSocketConnected: (connected: boolean) => void;
 
   setReplyToMessage: (msg: ChatMessage | null) => void;
   setEditingMessage: (msg: ChatMessage | null) => void;
@@ -127,9 +147,12 @@ export const useCommunicationStore = create<CommunicationState>((set, get) => ({
   messageSearchQuery: '',
 
   onlineUsers: new Set<number | string>(),
+  presenceMap: {},
   typingUsers: {},
   unreadCounts: {},
   mutedConversations: new Set<string>(),
+  archivedConversations: new Set<string>(),
+  socketConnected: false,
 
   replyToMessage: null,
   editingMessage: null,
@@ -155,12 +178,39 @@ export const useCommunicationStore = create<CommunicationState>((set, get) => ({
   setSearchQuery: (query) => set({ searchQuery: query }),
   setMessageSearchQuery: (query) => set({ messageSearchQuery: query }),
 
-  setOnlineStatus: (userId, online) =>
+  setOnlineStatus: (userId, online, info) =>
     set((state) => {
       const next = new Set(state.onlineUsers);
       if (online) next.add(userId);
       else next.delete(userId);
-      return { onlineUsers: next };
+      const nextMap = {
+        ...state.presenceMap,
+        [String(userId)]: {
+          isOnline: online,
+          status: info?.status || (online ? 'online' : 'offline'),
+          lastSeen: info?.lastSeen !== undefined ? info.lastSeen : state.presenceMap[String(userId)]?.lastSeen || null,
+        },
+      };
+      return { onlineUsers: next, presenceMap: nextMap };
+    }),
+
+  setPresenceBatch: (entries) =>
+    set((state) => {
+      const next = new Set(state.onlineUsers);
+      const nextMap = { ...state.presenceMap };
+      entries.forEach((e) => {
+        const ids = [String(e.userId), ...(e.sqlUserId ? [String(e.sqlUserId)] : [])];
+        ids.forEach((id) => {
+          if (e.isOnline) next.add(id);
+          else next.delete(id);
+          nextMap[id] = {
+            isOnline: e.isOnline,
+            status: e.status,
+            lastSeen: e.lastSeen || null,
+          };
+        });
+      });
+      return { onlineUsers: next, presenceMap: nextMap };
     }),
 
   setTypingStatus: (key, user) =>
@@ -199,6 +249,20 @@ export const useCommunicationStore = create<CommunicationState>((set, get) => ({
       else next.add(key);
       return { mutedConversations: next };
     }),
+
+  setMutedConversations: (keys) => set({ mutedConversations: new Set(keys) }),
+
+  toggleArchiveConversation: (key) =>
+    set((state) => {
+      const next = new Set(state.archivedConversations);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return { archivedConversations: next };
+    }),
+
+  setArchivedConversations: (keys) => set({ archivedConversations: new Set(keys) }),
+
+  setSocketConnected: (connected) => set({ socketConnected: connected }),
 
   setReplyToMessage: (msg) => set({ replyToMessage: msg }),
   setEditingMessage: (msg) => set({ editingMessage: msg }),

@@ -1,5 +1,5 @@
 import { getAvatarByName, resolveAvatar } from '../services/avatar';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { DndContext, DragEndEvent, useSensor, useSensors, PointerSensor } from '@dnd-kit/core';
 import { useDroppable } from '@dnd-kit/core';
 import { useDraggable } from '@dnd-kit/core';
@@ -71,6 +71,28 @@ export default function Boards() {
   const [projectSearchQuery, setProjectSearchQuery] = useState('');
   const [isProjectDropdownOpen, setIsProjectDropdownOpen] = useState(false);
   const [isProjectFocused, setIsProjectFocused] = useState(false);
+  const boardProjectRef = useRef<HTMLDivElement>(null);
+
+  useEscapeKey(isProjectDropdownOpen, () => {
+    setIsProjectDropdownOpen(false);
+    setIsProjectFocused(false);
+  });
+  useEffect(() => {
+    if (!isProjectDropdownOpen) return;
+    const handleOutside = (e: Event) => {
+      const target = e.target as Node | null;
+      if (boardProjectRef.current && target && !boardProjectRef.current.contains(target)) {
+        setIsProjectDropdownOpen(false);
+        setIsProjectFocused(false);
+      }
+    };
+    document.addEventListener('pointerdown', handleOutside, true);
+    document.addEventListener('touchstart', handleOutside, true);
+    return () => {
+      document.removeEventListener('pointerdown', handleOutside, true);
+      document.removeEventListener('touchstart', handleOutside, true);
+    };
+  }, [isProjectDropdownOpen]);
   
   // Team users for reviewer dropdowns
   const [usersList, setUsersList] = useState<any[]>([]);
@@ -429,7 +451,7 @@ export default function Boards() {
       </div>
 
       {/* Searchable Project Selector */}
-      <div className="relative w-full max-w-xs space-y-1.5 flex-shrink-0">
+      <div ref={boardProjectRef} className="relative z-30 w-full max-w-xs space-y-1.5 flex-shrink-0">
         <label className="text-[10px] font-black uppercase text-slate-400 tracking-wider">Select Project Workspace:</label>
         <div className="relative">
           <input

@@ -7,6 +7,9 @@ import { ChatMessage } from './ChatMessage';
 import { Notification } from './Notification';
 import { Attachment } from './Attachment';
 import { ActivityLog } from './ActivityLog';
+import { CommMessage, CommReceiptEntry } from './CommMessage';
+import { CommConversationMeta } from './CommConversationMeta';
+import { UserPresence } from './UserPresence';
 
 // User <-> Project (Owner)
 User.hasMany(Project, { foreignKey: 'ownerId', as: 'ownedProjects' });
@@ -71,4 +74,8 @@ export {
   Notification,
   Attachment,
   ActivityLog,
+  CommMessage,
+  CommConversationMeta,
+  UserPresence,
 };
+export type { CommReceiptEntry };

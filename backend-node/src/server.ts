@@ -2,6 +2,7 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 import express from 'express';
+import http from 'http';
 import cors from 'cors';
 import path from 'path';
 import fs from 'fs';
@@ -21,6 +22,7 @@ import attachmentRoutes from './routes/attachmentRoutes';
 import organizationRoutes from './routes/organizationRoutes';
 import { errorHandler } from './middleware/errorHandler';
 import { FirebaseAdminService } from './config/firebaseAdmin';
+import { initSocketServer } from './services/socketService';
 
 import { seedInitialAdmin } from './scripts/seedAdmin';
 
@@ -164,8 +166,11 @@ const initializeServer = async () => {
     }
     console.log('Database synced cleanly and initial Admin provisioned.');
 
-    app.listen(Number(PORT), '0.0.0.0', () => {
-      console.log(`Node.js Express Server running on http://0.0.0.0:${PORT}`);
+    const httpServer = http.createServer(app);
+    initSocketServer(httpServer);
+
+    httpServer.listen(Number(PORT), '0.0.0.0', () => {
+      console.log(`Node.js Express + Socket.IO Server running on http://0.0.0.0:${PORT}`);
     });
   } catch (error) {
     console.error('Failed to initialize server:', error);

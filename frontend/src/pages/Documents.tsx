@@ -2001,7 +2001,7 @@ ${item.content || ''}
   // RENDER: CONCEPT D UNIFIED DOCUMENT HUB (MIXED GRID VIEW)
   // ============================================================================
   return (
-    <div className="h-[calc(100dvh-13.5rem)] sm:h-[calc(100dvh-14rem)] lg:h-[calc(100dvh-12rem)] min-h-[520px] w-full relative overflow-hidden">
+    <div className="w-full relative min-w-0">
       {/* Hidden file input for native file picking */}
       <input
         type="file"
@@ -2014,18 +2014,18 @@ ${item.content || ''}
       {/* Main Workspace Frame (Hub View) */}
       <div
         aria-hidden={activeView === 'editor'}
-        className={`w-full h-full flex flex-col space-y-3 transition-all duration-300 ${
-          activeView === 'editor' ? 'pointer-events-none opacity-40 select-none scale-[0.98]' : 'opacity-100 scale-100'
+        className={`w-full flex flex-col space-y-4 transition-all duration-200 ${
+          activeView === 'editor' ? 'pointer-events-none opacity-40 select-none' : 'opacity-100'
         }`}
       >
         {/* Main Workspace Frame */}
-        <div className="flex-1 glass-panel border border-slate-200/80 dark:border-white/10 rounded-2xl md:rounded-3xl shadow-2xl flex flex-col overflow-hidden relative">
+        <div className="w-full glass-panel rounded-xl flex flex-col">
           {/* ========================================================================= */}
           {/* MAIN HUB AREA: TOOLBAR, SMART FILTERS & MIXED GRID                       */}
           {/* ========================================================================= */}
-          <div className="flex-1 flex flex-col min-w-0 overflow-y-auto bg-slate-50/30 dark:bg-[#141416]">
+          <div className="w-full flex flex-col min-w-0">
             {/* Top Bar: Title & Primary Actions */}
-            <div className="p-4 sm:p-5 border-b border-slate-200/60 dark:border-white/10 bg-white/70 dark:bg-[#18181B] backdrop-blur-xl shrink-0 space-y-3.5 relative z-20">
+            <div className="p-4 sm:p-5 border-b border-[var(--border-glass)] bg-[var(--bg-glass-elevated)] rounded-t-xl space-y-3.5 relative z-20">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 {/* Header Title */}
                 <div className="flex items-center gap-2.5">
@@ -2091,14 +2091,16 @@ ${item.content || ''}
                                   handleCreateNewDoc(tmpl);
                                   setIsTemplateMenuOpen(false);
                                 }}
-                                className="w-full px-2.5 py-2 rounded-xl text-left hover:bg-blue-50 dark:hover:bg-white/5 transition-colors flex items-center gap-2.5 group cursor-pointer"
+                                className="w-full px-2.5 py-2 rounded-lg text-left hover:bg-[var(--bg-hover)] transition-colors flex items-center gap-2.5 group cursor-pointer"
                               >
-                                <span className="text-base shrink-0">{tmpl.icon}</span>
+                                <span className="w-7 h-7 rounded-md bg-[var(--nav-active-bg)] text-[var(--accent-primary)] flex items-center justify-center shrink-0">
+                                  <FileText className="w-3.5 h-3.5" />
+                                </span>
                                 <div className="min-w-0 flex-1">
-                                  <p className="text-xs font-bold text-slate-800 dark:text-slate-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 truncate">
+                                  <p className="text-xs font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent-primary)] truncate">
                                     {tmpl.name}
                                   </p>
-                                  <p className="text-[10px] text-slate-400 truncate">{tmpl.category}</p>
+                                  <p className="text-[11px] text-[var(--text-secondary)] truncate">{tmpl.category}</p>
                                 </div>
                               </button>
                             ))}
@@ -2158,24 +2160,28 @@ ${item.content || ''}
                     />
                   </div>
 
-                  <div className="flex items-center p-0.5 bg-slate-100 dark:bg-[#202024] rounded-xl border border-slate-200/80 dark:border-white/10 shrink-0">
+                  <div className="flex items-center p-0.5 bg-[var(--bg-secondary)] rounded-lg border border-[var(--border-color)] shrink-0">
                     <button
+                      type="button"
                       onClick={() => setDisplayMode('grid')}
-                      className={`p-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      aria-label="Grid View"
+                      className={`p-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
                         displayMode === 'grid'
-                          ? 'bg-white dark:bg-[#18181B] text-blue-600 dark:text-blue-400 shadow-xs'
-                          : 'text-slate-500 hover:text-white'
+                          ? 'bg-[var(--accent-solid)] text-white shadow-xs'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                       title="Grid View"
                     >
                       <Grid className="w-3.5 h-3.5" />
                     </button>
                     <button
+                      type="button"
                       onClick={() => setDisplayMode('list')}
-                      className={`p-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      aria-label="List View"
+                      className={`p-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
                         displayMode === 'list'
-                          ? 'bg-white dark:bg-[#18181B] text-blue-600 dark:text-blue-400 shadow-xs'
-                          : 'text-slate-500 hover:text-white'
+                          ? 'bg-[var(--accent-solid)] text-white shadow-xs'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                       title="List View"
                     >
@@ -2196,21 +2202,21 @@ ${item.content || ''}
                   <button
                     key={tab.id}
                     onClick={() => setTypeFilter(tab.id as any)}
-                    className={`relative px-2.5 py-1 rounded-lg text-[11px] font-black transition-colors cursor-pointer shrink-0 z-10 ${
+                    className={`relative px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer shrink-0 z-10 ${
                       typeFilter === tab.id
                         ? 'text-white'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     {typeFilter === tab.id && (
                       <motion.div
                         layoutId="activeTypeFilterPill"
-                        className="absolute inset-0 bg-blue-600 rounded-lg -z-10 shadow-xs"
+                        className="absolute inset-0 bg-[var(--accent-solid)] rounded-lg -z-10 shadow-xs"
                         transition={{ type: 'spring', stiffness: 500, damping: 35 }}
                       />
                     )}
                     <span>
-                      {tab.label} <span className="opacity-75">({tab.count})</span>
+                      {tab.label} <span>({tab.count})</span>
                     </span>
                   </button>
                 ))}
@@ -2230,16 +2236,16 @@ ${item.content || ''}
                   <button
                     key={f.id}
                     onClick={() => setFormatFilter(f.id as any)}
-                    className={`relative px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-colors cursor-pointer shrink-0 border z-10 ${
+                    className={`relative px-3 py-1.5 rounded-lg text-[11px] font-semibold uppercase tracking-wide transition-colors cursor-pointer shrink-0 border z-10 ${
                       formatFilter === f.id
-                        ? 'text-white dark:text-slate-900 border-transparent'
-                        : 'bg-white/60 dark:bg-white/5 text-slate-500 dark:text-slate-400 border-slate-200/70 dark:border-white/10 hover:border-blue-500/40 hover:text-slate-800 dark:hover:text-white'
+                        ? 'text-[var(--accent-primary)] border-[var(--accent-primary)]/40'
+                        : 'bg-[var(--bg-glass-elevated)] text-[var(--text-secondary)] border-[var(--border-glass)] hover:border-[var(--border-glass-highlight)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     {formatFilter === f.id && (
                       <motion.div
                         layoutId="activeFormatFilterPill"
-                        className="absolute inset-0 bg-slate-900 dark:bg-white rounded-xl -z-10 shadow-xs"
+                        className="absolute inset-0 bg-[var(--nav-active-bg)] rounded-lg -z-10 shadow-xs"
                         transition={{ type: 'spring', stiffness: 500, damping: 35 }}
                       />
                     )}
@@ -2253,8 +2259,8 @@ ${item.content || ''}
           {/* ========================================================================= */}
           {/* MAIN CONTENT AREA: CARDS & STARTER TEMPLATES                              */}
           {/* ========================================================================= */}
-          <div className="p-4 sm:p-5 pb-20 space-y-8 flex-1">
-            <div className="min-h-[320px]">
+          <div className="p-4 sm:p-5 space-y-6">
+            <div>
               <AnimatePresence mode="wait" initial={false}>
               {filteredItems.length === 0 ? (
                 <motion.div
@@ -2299,7 +2305,7 @@ ${item.content || ''}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -8 }}
                   transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                  className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4 sm:gap-5"
+                  className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"
                 >
                   {filteredItems.map((item, index) => {
                     const cfg = getFileIconConfig(item);
@@ -2310,47 +2316,38 @@ ${item.content || ''}
                       day: 'numeric'
                     });
 
-                    // Clean excerpt snippet without HTML tags
-                    const excerpt = item.content
-                      ? item.content.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().substring(0, 110)
+                    // Decode HTML entities cleanly and strip redundant leading title from written excerpts
+                    const rawText = item.content
+                      ? item.content
+                          .replace(/<[^>]*>/g, ' ')
+                          .replace(/&amp;/g, '&')
+                          .replace(/&nbsp;/g, ' ')
+                          .replace(/&lt;/g, '<')
+                          .replace(/&gt;/g, '>')
+                          .replace(/&quot;/g, '"')
+                          .replace(/\s+/g, ' ')
+                          .trim()
                       : '';
+                    const strippedText = rawText.toLowerCase().startsWith((item.title || '').toLowerCase())
+                      ? rawText.slice((item.title || '').length).trim()
+                      : rawText;
+                    const excerpt = strippedText.substring(0, 110);
 
                     return (
                       <motion.div
                         key={item.id}
-                        initial={{ opacity: 0, y: 12 }}
+                        initial={{ opacity: 0, y: 8 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{
-                          duration: 0.24,
-                          delay: Math.min(index * 0.03, 0.2),
-                          ease: [0.16, 1, 0.3, 1]
+                          duration: 0.18,
+                          delay: Math.min(index * 0.02, 0.16),
+                          ease: [0.2, 0, 0, 1]
                         }}
                         onClick={() => openEditorForDoc(item)}
-                        className={`group relative rounded-2xl sm:rounded-3xl border transition-all cursor-pointer flex flex-col justify-between overflow-hidden shadow-xs hover:shadow-xl hover:-translate-y-0.5 ${
-                          isWritten
-                            ? 'bg-gradient-to-b from-white via-white to-blue-50/30 dark:from-slate-900/90 dark:via-slate-900/70 dark:to-blue-950/20 border-slate-200/80 dark:border-white/10 hover:border-blue-500/50'
-                            : 'bg-white/80 dark:bg-[#18181B] border-slate-200/80 dark:border-white/10 hover:border-slate-300 dark:hover:border-white/20'
-                        }`}
+                        className="group relative rounded-xl border border-[var(--border-glass)] bg-[var(--bg-glass-elevated)] hover:border-[var(--border-glass-highlight)] hover:bg-[var(--bg-hover)]/45 transition-all cursor-pointer flex flex-col justify-between min-h-[168px]"
                       >
-                        {/* Top Accent Stripe */}
-                        <div
-                          className={`h-1.5 w-full ${
-                            isWritten
-                              ? 'bg-gradient-to-r from-blue-600 via-indigo-500 to-cyan-400'
-                              : item.fileType === 'pdf'
-                              ? 'bg-rose-500'
-                              : item.fileType === 'word'
-                              ? 'bg-indigo-500'
-                              : item.fileType === 'excel'
-                              ? 'bg-emerald-500'
-                              : item.fileType === 'image'
-                              ? 'bg-purple-500'
-                              : 'bg-amber-500'
-                          }`}
-                        />
-
                         {/* Card Content Area */}
-                        <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between space-y-3">
+                        <div className="p-4 flex-1 flex flex-col justify-between gap-3">
                           {/* Upper Badges & Actions */}
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
@@ -2410,9 +2407,13 @@ ${item.content || ''}
                               </h3>
                             </div>
 
-                            {isWritten && excerpt && (
-                              <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed pl-10 font-normal">
+                            {isWritten && excerpt ? (
+                              <p className="text-xs text-[var(--text-secondary)] line-clamp-2 leading-relaxed">
                                 {excerpt}...
+                              </p>
+                            ) : (
+                              <p className="text-xs text-[var(--text-secondary)] line-clamp-1 leading-relaxed">
+                                {cfg.badge} &bull; {item.category} asset
                               </p>
                             )}
                           </div>
@@ -2523,52 +2524,6 @@ ${item.content || ''}
               )}
             </AnimatePresence>
           </div>
-
-            {/* ========================================================================= */}
-            {/* DOCUMENT STARTER TEMPLATES ROW / CAROUSEL (Bottom of Concept D Hub)       */}
-            {/* ========================================================================= */}
-            <div className="pt-4 border-t border-slate-200/60 dark:border-white/10 space-y-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-purple-500" />
-                    <span>Starter Templates</span>
-                  </h3>
-                  <p className="text-[10px] text-slate-400">Launch standard enterprise documentation with one click.</p>
-                </div>
-              </div>
-
-              {/* Responsive Templates Grid: 1-col on mobile, 2-col tablet, 4-col desktop */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                {STARTER_TEMPLATES.slice(0, 4).map((tmpl) => (
-                  <div
-                    key={tmpl.id}
-                    onClick={() => handleCreateNewDoc(tmpl)}
-                    className="p-3.5 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white/70 dark:bg-white/5 hover:border-blue-500/50 hover:bg-blue-500/5 transition-all cursor-pointer group flex flex-col justify-between space-y-2 shadow-xs"
-                  >
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xl">{tmpl.icon}</span>
-                        <span className={`px-2 py-0.5 rounded-lg border text-[9px] font-black uppercase ${getCategoryClass(tmpl.category)}`}>
-                          {tmpl.category}
-                        </span>
-                      </div>
-                      <h4 className="text-xs font-black text-slate-900 dark:text-white group-hover:text-blue-500 transition-colors line-clamp-1">
-                        {tmpl.name}
-                      </h4>
-                      <p className="text-[10px] text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed">
-                        {tmpl.description}
-                      </p>
-                    </div>
-
-                    <div className="pt-2 flex items-center justify-between text-[10px] font-bold text-blue-600 dark:text-blue-400">
-                      <span>Use Template</span>
-                      <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
           </div>
         </div>
       </div>

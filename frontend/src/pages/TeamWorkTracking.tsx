@@ -23,7 +23,6 @@ import {
   CheckSquare,
   Clock,
   AlertCircle,
-  ShieldCheck,
   Activity,
   Filter,
   Plus,
@@ -328,25 +327,12 @@ export default function TeamWorkTracking() {
           {isTeamLeader && (
             <button
               onClick={() => setView('tasks')}
-              className="px-4 py-2 bg-[var(--accent-primary)] hover:opacity-90 text-white rounded-lg font-semibold text-xs shadow-sm flex items-center gap-1.5 cursor-pointer transition-all"
+              className="px-4 py-2 bg-[var(--accent-solid)] hover:bg-[var(--accent-solid-hover)] text-white rounded-lg font-semibold text-xs shadow-sm flex items-center gap-1.5 cursor-pointer transition-colors"
             >
               <CheckSquare className="w-4 h-4" /> Assign Tasks
             </button>
           )}
         </div>
-      </div>
-
-      {/* Surveillance Prevention Assurance Banner */}
-      <div className="glass-panel p-3.5 border border-emerald-500/30 bg-emerald-500/5 rounded-2xl flex items-center justify-between text-xs">
-        <div className="flex items-center gap-2.5 text-emerald-600 dark:text-emerald-400 font-bold">
-          <ShieldCheck className="w-4.5 h-4.5 flex-shrink-0" />
-          <span>
-            <strong>Ethical Work Tracking Enabled:</strong> Monitoring is 100% focused on project deliverables, task completion rates, log hours, and reported blockers. No keystroke, mouse, or screenshot surveillance is active.
-          </span>
-        </div>
-        <span className="text-[10px] font-black uppercase px-2.5 py-0.5 bg-emerald-500/20 rounded-full text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
-          Privacy Assured
-        </span>
       </div>
 
       {/* Tab Navigation & Filters Bar */}

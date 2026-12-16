@@ -12,6 +12,7 @@ import {
 } from '../services/firebase';
 import { normalizeRole } from '../services/authRoles';
 import { useUIStore } from './useUIStore';
+import { VALID_TAP_SOUNDS, TapSoundId } from '../services/soundManager';
 
 export interface OrgMembership {
   id?: string;
@@ -134,18 +135,76 @@ const getInitialActiveOrg = (): OrgMembership | null => {
   }
 };
 
+const hydrateUIStoreFromPreferences = (rawPrefs: any, onlyIfUnsetInStorage = false) => {
+  try {
+    let parsed = rawPrefs;
+    if (typeof parsed === 'string') {
+      parsed = JSON.parse(parsed);
+    }
+    if (!parsed || typeof parsed !== 'object') return;
+    const ui = useUIStore.getState();
+
+    if (
+      parsed.themeMode &&
+      ['light', 'dark', 'system'].includes(parsed.themeMode) &&
+      (!onlyIfUnsetInStorage || !localStorage.getItem('themeMode'))
+    ) {
+      ui.setThemeMode(parsed.themeMode, true, { skipRemoteSync: true });
+    }
+    if (
+      parsed.tapSound &&
+      VALID_TAP_SOUNDS.has(parsed.tapSound as TapSoundId) &&
+      (!onlyIfUnsetInStorage || !localStorage.getItem('pms_tap_sound'))
+    ) {
+      ui.setTapSound(parsed.tapSound as TapSoundId, true, { skipRemoteSync: true });
+    }
+    if (
+      typeof parsed.soundVolume === 'number' &&
+      Number.isFinite(parsed.soundVolume) &&
+      (!onlyIfUnsetInStorage || localStorage.getItem('pms_sound_volume') === null)
+    ) {
+      ui.setSoundVolume(parsed.soundVolume, true, { skipRemoteSync: true });
+    }
+    if (
+      typeof parsed.hapticFeedback === 'boolean' &&
+      (!onlyIfUnsetInStorage || localStorage.getItem('pms_haptic_feedback') === null)
+    ) {
+      ui.setHapticFeedback(parsed.hapticFeedback, true, { skipRemoteSync: true });
+    }
+  } catch {}
+};
+
 export const useAuthStore = create<AuthState>((set, get) => {
-  // Listen for theme persistence events and sync to authenticated user profile
+  // Listen for theme & sound preference persistence events and sync to authenticated user profile
   if (typeof window !== 'undefined') {
     let themeSyncTimer: any = null;
     window.addEventListener('pms-theme-persisted', (e: any) => {
-      const nextThemeMode = e?.detail?.themeMode;
-      if (!nextThemeMode || !['light', 'dark', 'system'].includes(nextThemeMode)) return;
+      const detail = e?.detail || {};
+      const nextThemeMode = detail.themeMode;
+      const nextTapSound = detail.tapSound;
+      const nextSoundVolume = detail.soundVolume;
+      const nextHaptic = detail.hapticFeedback;
+
+      const patch: Record<string, any> = {};
+      if (nextThemeMode && ['light', 'dark', 'system'].includes(nextThemeMode)) {
+        patch.themeMode = nextThemeMode;
+      }
+      if (nextTapSound && VALID_TAP_SOUNDS.has(nextTapSound)) {
+        patch.tapSound = nextTapSound;
+      }
+      if (typeof nextSoundVolume === 'number' && Number.isFinite(nextSoundVolume)) {
+        patch.soundVolume = Math.max(0, Math.min(100, Math.round(nextSoundVolume)));
+      }
+      if (typeof nextHaptic === 'boolean') {
+        patch.hapticFeedback = nextHaptic;
+      }
+      if (Object.keys(patch).length === 0) return;
+
       const currentUser = get().user;
       const currentToken = get().token;
       if (!currentUser || !currentToken) return;
 
-      const mergedPrefs = { ...(currentUser.preferences || {}), themeMode: nextThemeMode };
+      const mergedPrefs = { ...(currentUser.preferences || {}), ...patch };
       const updatedUser = { ...currentUser, preferences: mergedPrefs };
       try {
         localStorage.setItem('auth_user', JSON.stringify(updatedUser));
@@ -260,12 +319,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
                       verifiedUser.preferences = JSON.parse(meRes.data.preferences);
                     } catch {}
                   }
-                  if (verifiedUser.preferences?.themeMode && !localStorage.getItem('themeMode')) {
-                    const m = verifiedUser.preferences.themeMode;
-                    if (m === 'light' || m === 'dark' || m === 'system') {
-                      useUIStore.getState().setThemeMode(m, true, { skipRemoteSync: true });
-                    }
-                  }
+                  hydrateUIStoreFromPreferences(verifiedUser.preferences, true);
 
                   let memberships: OrgMembership[] = meRes.data.orgMemberships || getInitialOrgMemberships();
                   let currentOrgId = getInitialOrgId();
@@ -451,12 +505,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
             activeUser.preferences = JSON.parse(activeUser.preferences);
           } catch {}
         }
-        if (activeUser.preferences?.themeMode && !localStorage.getItem('themeMode')) {
-          const m = activeUser.preferences.themeMode;
-          if (m === 'light' || m === 'dark' || m === 'system') {
-            useUIStore.getState().setThemeMode(m, true, { skipRemoteSync: true });
-          }
-        }
+        hydrateUIStoreFromPreferences(activeUser.preferences, true);
 
         const fbToken = await firebaseUser.getIdToken();
         localStorage.setItem('auth_user', JSON.stringify(activeUser));
@@ -608,13 +657,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
         try {
           useUIStore.getState().hideToast();
           useUIStore.getState().setSignOutModalOpen(false);
-          let parsedPrefs = user?.preferences;
-          if (typeof parsedPrefs === 'string') {
-            try { parsedPrefs = JSON.parse(parsedPrefs); } catch {}
-          }
-          if (parsedPrefs?.themeMode && ['light', 'dark', 'system'].includes(parsedPrefs.themeMode)) {
-            useUIStore.getState().setThemeMode(parsedPrefs.themeMode, true, { skipRemoteSync: true });
-          }
+          hydrateUIStoreFromPreferences(user?.preferences, false);
         } catch (_e) {}
 
         set({
@@ -756,13 +799,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
         try {
           useUIStore.getState().hideToast();
           useUIStore.getState().setSignOutModalOpen(false);
-          let parsedPrefs = user?.preferences;
-          if (typeof parsedPrefs === 'string') {
-            try { parsedPrefs = JSON.parse(parsedPrefs); } catch {}
-          }
-          if (parsedPrefs?.themeMode && ['light', 'dark', 'system'].includes(parsedPrefs.themeMode)) {
-            useUIStore.getState().setThemeMode(parsedPrefs.themeMode, true, { skipRemoteSync: true });
-          }
+          hydrateUIStoreFromPreferences(user?.preferences, false);
         } catch (_e) {}
 
         set({

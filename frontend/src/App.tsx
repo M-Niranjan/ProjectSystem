@@ -6,6 +6,7 @@ import { useAuthStore } from './store/useAuthStore';
 import { useUIStore } from './store/useUIStore';
 import { getDashboardPathForRole, normalizeRole } from './services/authRoles';
 import { forceUnlockAllScroll } from './hooks/useScrollLock';
+import { attachGlobalInteractionFeedback } from './services/soundManager';
 
 // Core Layout Shell & Instant Entry
 import Sidebar from './components/Sidebar';
@@ -257,6 +258,14 @@ function AppContent() {
   useEffect(() => {
     initTheme();
     initAuth();
+  }, []);
+
+  // Global intentional tap sound & haptic feedback listener
+  useEffect(() => {
+    return attachGlobalInteractionFeedback(() => {
+      const { tapSound, soundVolume, hapticFeedback } = useUIStore.getState();
+      return { tapSound, soundVolume, hapticFeedback };
+    });
   }, []);
 
   // Universal WebRTC Incoming Call Listener across all modules
