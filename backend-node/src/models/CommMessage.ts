@@ -212,7 +212,7 @@ CommMessage.init(
       { fields: ['conversationId', 'sentAt'] },
       { fields: ['organizationId', 'conversationId'] },
       { fields: ['recipientId', 'status'] },
-      { fields: ['clientTempId'] },
+      { unique: true, fields: ['organizationId', 'conversationId', 'clientTempId'] },
     ],
   }
 );

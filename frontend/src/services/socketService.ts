@@ -14,18 +14,19 @@ export function resolveSocketServerUrl(): string {
         return trimmed;
       }
     }
+    // In browser on localhost/127.0.0.1, route Socket.IO through Vite's /socket.io WS proxy
+    if (
+      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') &&
+      !(window as any).Capacitor?.isNativePlatform?.()
+    ) {
+      return window.location.origin;
+    }
   }
   const envBase = (import.meta as any).env?.VITE_API_URL || (import.meta as any).env?.VITE_API_BASE_URL;
   if (envBase && String(envBase).trim()) {
     return String(envBase).trim().replace(/\/api\/?$/, '').replace(/\/+$/, '');
   }
   if (typeof window !== 'undefined') {
-    if (window.location.hostname === '127.0.0.1') {
-      return (import.meta as any).env?.DEV ? 'http://127.0.0.1:8080' : window.location.origin;
-    }
-    if (window.location.hostname === 'localhost') {
-      return (import.meta as any).env?.DEV ? 'http://localhost:8080' : window.location.origin;
-    }
     return window.location.origin;
   }
   return 'http://localhost:8080';
@@ -216,12 +217,13 @@ export async function sendRealtimeMessage(
   }
 }
 
-// Offline outbox queue helpers (persisted across refresh until reconnected)
-const getOutboxKey = (orgId: string) => `pms_comm_outbox_${orgId || 'org_default'}`;
+// Offline outbox queue helpers (scoped strictly by orgId + userId)
+const getOutboxKey = (orgId: string, userId?: string) =>
+  `pms_comm_outbox_${orgId || 'org_default'}_${userId || 'anon'}`;
 
-export function getOutboxQueue(orgId: string): SendRealtimePayload[] {
+export function getOutboxQueue(orgId: string, userId?: string): SendRealtimePayload[] {
   try {
-    const raw = localStorage.getItem(getOutboxKey(orgId));
+    const raw = localStorage.getItem(getOutboxKey(orgId, userId));
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? parsed : [];
   } catch {
@@ -229,20 +231,33 @@ export function getOutboxQueue(orgId: string): SendRealtimePayload[] {
   }
 }
 
-export function enqueueOutboxMessage(orgId: string, payload: SendRealtimePayload): void {
+export function enqueueOutboxMessage(orgId: string, payload: SendRealtimePayload, userId?: string): void {
   try {
-    const queue = getOutboxQueue(orgId);
+    const queue = getOutboxQueue(orgId, userId);
     if (!queue.some((q) => q.clientTempId === payload.clientTempId)) {
       queue.push(payload);
-      localStorage.setItem(getOutboxKey(orgId), JSON.stringify(queue));
+      localStorage.setItem(getOutboxKey(orgId, userId), JSON.stringify(queue));
     }
   } catch {}
 }
 
-export function removeOutboxMessage(orgId: string, clientTempId: string): void {
+export function removeOutboxMessage(orgId: string, clientTempId: string, userId?: string): void {
   try {
-    const next = getOutboxQueue(orgId).filter((q) => q.clientTempId !== clientTempId);
-    localStorage.setItem(getOutboxKey(orgId), JSON.stringify(next));
+    const next = getOutboxQueue(orgId, userId).filter((q) => q.clientTempId !== clientTempId);
+    localStorage.setItem(getOutboxKey(orgId, userId), JSON.stringify(next));
+  } catch {}
+}
+
+export function clearScopedCommunicationCaches(): void {
+  try {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && (k.startsWith('pms_chat_cache_') || k.startsWith('pms_conv_meta_') || k.startsWith('pms_comm_outbox_'))) {
+        keysToRemove.push(k);
+      }
+    }
+    keysToRemove.forEach((k) => localStorage.removeItem(k));
   } catch {}
 }
 

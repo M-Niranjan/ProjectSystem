@@ -317,6 +317,11 @@ export function initSocketServer(httpServer: HttpServer): SocketIOServer {
           return ack?.({ ok: false, error: 'conversationId required' });
         }
 
+        const allowed = await canAccessConversation(conversationId);
+        if (!allowed) {
+          return ack?.({ ok: false, error: 'Unauthorized conversation access' });
+        }
+
         const participantIds: string[] = Array.isArray(payload?.participantIds)
           ? payload.participantIds.map(String)
           : [];
@@ -431,6 +436,8 @@ export function initSocketServer(httpServer: HttpServer): SocketIOServer {
       try {
         const conversationId = String(payload?.conversationId || '').trim();
         if (!conversationId) return;
+        const allowed = await canAccessConversation(conversationId);
+        if (!allowed) return;
 
         const privacy = await getUserPrivacyPreferences(ctx.sqlUserId, ctx.email);
         const { updated, conversation } = await markConversationMessagesRead(

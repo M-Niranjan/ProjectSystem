@@ -55,9 +55,9 @@ export default function Calendar() {
   const fetchProjects = async () => {
     try {
       const res = await api.get('/api/projects');
-      const list = Array.isArray(res.data) ? res.data : [];
+      const list = Array.isArray(res.data) ? res.data.filter(Boolean) : [];
       setProjectsList(list);
-      if (!activeProjectId && list.length > 0) {
+      if (!activeProjectId && list.length > 0 && list[0]?.id !== undefined) {
         setActiveProjectId(list[0].id);
       }
     } catch {

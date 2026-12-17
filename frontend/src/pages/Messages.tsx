@@ -279,7 +279,7 @@ export default function Messages() {
     unreadCount?: number;
   }>>(() => {
     try {
-      const cached = localStorage.getItem(`pms_conv_meta_${orgId}`);
+      const cached = localStorage.getItem(`pms_conv_meta_${orgId}_${String(user?.uid || user?.id || 'anon')}`);
       if (cached) {
         const parsed = JSON.parse(cached);
         // Clear any stale 'sending' or 'pending' statuses from previous sessions
@@ -295,6 +295,12 @@ export default function Messages() {
   });
 
   const setCurrentOpenConversationId = useCommunicationStore((s) => s.setCurrentOpenConversationId);
+  const storeUnreadCounts = useCommunicationStore((s) => s.unreadCounts);
+  const getConversationUnreadCount = useCallback((conversationId: string | undefined): number => {
+    if (!conversationId) return 0;
+    const count = storeUnreadCounts[conversationId];
+    return Number.isSafeInteger(count) && count > 0 ? count : 0;
+  }, [storeUnreadCounts]);
   const presenceMap = useCommunicationStore((s) => s.presenceMap);
   const storeTypingUsers = useCommunicationStore((s) => s.typingUsers);
   const mutedConversations = useCommunicationStore((s) => s.mutedConversations);
@@ -387,7 +393,50 @@ export default function Messages() {
 
   // Audio Playback state for voice messages (Requirement 22)
   const [playingAudioId, setPlayingAudioId] = useState<string | number | null>(null);
+  const [audioSpeedMap, setAudioSpeedMap] = useState<Record<string, 1 | 1.5 | 2>>({});
+  const [pinnedConversations, setPinnedConversations] = useState<Set<string>>(new Set());
+  const [showHeaderMenu, setShowHeaderMenu] = useState(false);
+  const [showMuteSubmenu, setShowMuteSubmenu] = useState(false);
+  const [detailsInitialSection, setDetailsInitialSection] = useState<'overview' | 'members' | 'files' | 'links' | 'starred'>('overview');
+  const [clearChatModalOpen, setClearChatModalOpen] = useState(false);
+  const [isClearingChat, setIsClearingChat] = useState(false);
+  const headerMenuRef = useRef<HTMLDivElement>(null);
   const audioElementsRef = useRef<Record<string, HTMLAudioElement>>({});
+
+  useEffect(() => {
+    if (!showHeaderMenu) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (headerMenuRef.current && !headerMenuRef.current.contains(e.target as Node)) {
+        setShowHeaderMenu(false);
+        setShowMuteSubmenu(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowHeaderMenu(false);
+        setShowMuteSubmenu(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [showHeaderMenu]);
+
+  useEffect(() => {
+    const onOtherAudioPlay = (e: Event) => {
+      const activeId = (e as CustomEvent)?.detail?.id;
+      Object.entries(audioElementsRef.current).forEach(([id, el]) => {
+        if (id !== String(activeId) && el && !el.paused) {
+          el.pause();
+        }
+      });
+    };
+    window.addEventListener('pms:audio-play', onOtherAudioPlay);
+    return () => window.removeEventListener('pms:audio-play', onOtherAudioPlay);
+  }, []);
 
   // Modals & Panels
   const [isCreateChannelOpen, setIsCreateChannelOpen] = useState(false);
@@ -557,8 +606,11 @@ export default function Messages() {
           usersSnap.forEach((docSnap) => {
             const data = docSnap.data();
             const memberUid = String(docSnap.id || data.uid || '');
-            if (memberUid && memberUid !== String(currentUid) && !seenIds.has(memberUid)) {
+            const memberEmail = String(data.email || '').toLowerCase();
+            const isSelf = (memberEmail && user?.email && memberEmail === String(user.email).toLowerCase()) || memberUid === String(currentUid);
+            if (memberUid && !isSelf && !seenIds.has(memberUid) && (!memberEmail || !seenIds.has(memberEmail))) {
               seenIds.add(memberUid);
+              if (memberEmail) seenIds.add(memberEmail);
 
               let lastSeenMs = 0;
               let lastSeenDate: any = null;
@@ -661,7 +713,13 @@ export default function Messages() {
               if (m.name && (!memberList[existingIdx].name || memberList[existingIdx].name === 'Member')) {
                 memberList[existingIdx].name = m.name;
               }
-            } else if (memberUid && memberUid !== String(currentUid) && !seenIds.has(memberUid)) {
+            } else if (
+              memberUid &&
+              memberUid !== String(currentUid) &&
+              !(memberEmail && user?.email && memberEmail === String(user.email).toLowerCase()) &&
+              !seenIds.has(memberUid) &&
+              (!memberEmail || !seenIds.has(memberEmail))
+            ) {
               seenIds.add(memberUid);
               if (memberEmail) seenIds.add(memberEmail);
               const isOnline = Boolean(m.isOnline);
@@ -686,40 +744,9 @@ export default function Messages() {
       setContacts([AI_CONTACT, ...memberList]);
     } catch (e) { }
 
-    // Channels / Projects
+    // Channels / Projects (strictly derived from actual authorized workspace projects/channels — no fake channels)
     try {
-      const channelList: ChannelItem[] = [
-        {
-          id: 'general-workspace',
-          name: 'general-workspace',
-          description: 'Organization announcements, sprint updates, and open collaboration',
-          isPrivate: false,
-          membersCount: 8
-        },
-        {
-          id: 'frontend-dev',
-          name: 'frontend-dev',
-          description: 'UI components, styling tokens, and frontend architecture',
-          isPrivate: false,
-          membersCount: 5
-        },
-        {
-          id: 'design-sprint',
-          name: 'design-sprint',
-          description: 'Design system, Figma reviews, and UX specs',
-          isPrivate: false,
-          membersCount: 4
-        }
-      ];
-
-      const isLeadership = userRoleNorm === 'ROLE_ADMIN' || userRoleNorm === 'ROLE_MANAGER';
-      channelList.push({
-        id: 'leadership-private',
-        name: 'leadership-private',
-        description: 'Confidential executive reviews and strategic roadmaps',
-        isPrivate: true,
-        membersCount: 3
-      });
+      const channelList: ChannelItem[] = [];
 
       // Append projects from Firestore
       try {
@@ -781,7 +808,8 @@ export default function Messages() {
 
   // Real-Time Users Presence & Live Status Listener (Requirement 20 & 44)
   useEffect(() => {
-    if (!firebaseDb || !orgId || orgId === 'default-org') return;
+    const fbUid = firebaseAuth?.currentUser?.uid;
+    if (!firebaseDb || !fbUid || !orgId || orgId === 'default-org') return;
 
     try {
       // ORGANIZATION ISOLATION: Only listen to users within this organization
@@ -915,20 +943,13 @@ export default function Messages() {
       conversationListenerRef.current = null;
     }
 
-    if (firebaseDb) {
+    const fbUid = firebaseAuth?.currentUser?.uid;
+    if (firebaseDb && fbUid && orgId) {
       try {
-        const orgFilter = Array.from(new Set([
-          orgId,
-          activeOrganization?.organizationId,
-          activeOrganization?.id,
-          (user as any)?.organizationId,
-          'org_default',
-          'default-org'
-        ].filter(Boolean) as string[]));
-
         const qConversations = query(
           collection(firebaseDb, 'conversations'),
-          where('organizationId', 'in', orgFilter)
+          where('organizationId', '==', orgId),
+          where('participants', 'array-contains', fbUid)
         );
 
         const unsubscribe = onSnapshot(
@@ -1061,7 +1082,7 @@ export default function Messages() {
             setConvMetaMap((prev) => {
               const merged = { ...prev, ...newMetaMap };
               try {
-                localStorage.setItem(`pms_conv_meta_${orgId}`, JSON.stringify(merged));
+                localStorage.setItem(`pms_conv_meta_${orgId}_${String(user?.uid || user?.id || 'anon')}`, JSON.stringify(merged));
               } catch (e) { }
               return merged;
             });
@@ -1093,7 +1114,7 @@ export default function Messages() {
                 }
               });
               try {
-                localStorage.setItem(`pms_conv_meta_${orgId}`, JSON.stringify(merged));
+                localStorage.setItem(`pms_conv_meta_${orgId}_${String(user?.uid || user?.id || 'anon')}`, JSON.stringify(merged));
               } catch (e) { }
               return merged;
             });
@@ -1151,7 +1172,7 @@ export default function Messages() {
             };
           });
           try {
-            localStorage.setItem(`pms_conv_meta_${orgId}`, JSON.stringify(next));
+            localStorage.setItem(`pms_conv_meta_${orgId}_${String(user?.uid || user?.id || 'anon')}`, JSON.stringify(next));
           } catch { }
           return next;
         });
@@ -1189,7 +1210,7 @@ export default function Messages() {
           },
         };
         try {
-          localStorage.setItem(`pms_conv_meta_${orgId}`, JSON.stringify(next));
+          localStorage.setItem(`pms_conv_meta_${orgId}_${String(user?.uid || user?.id || 'anon')}`, JSON.stringify(next));
         } catch { }
         return next;
       });
@@ -1217,7 +1238,7 @@ export default function Messages() {
           },
         };
         try {
-          localStorage.setItem(`pms_conv_meta_${orgId}`, JSON.stringify(next));
+          localStorage.setItem(`pms_conv_meta_${orgId}_${String(user?.uid || user?.id || 'anon')}`, JSON.stringify(next));
         } catch { }
         return next;
       });
@@ -1250,7 +1271,7 @@ export default function Messages() {
           },
         };
         try {
-          localStorage.setItem(`pms_conv_meta_${orgId}`, JSON.stringify(next));
+          localStorage.setItem(`pms_conv_meta_${orgId}_${String(user?.uid || user?.id || 'anon')}`, JSON.stringify(next));
         } catch { }
         return next;
       });
@@ -1338,7 +1359,8 @@ export default function Messages() {
 
   // Real-time listener for typing indicator in active conversation
   useEffect(() => {
-    if (!firebaseDb || !selectedConversationId) {
+    const fbUid = firebaseAuth?.currentUser?.uid;
+    if (!firebaseDb || !fbUid || !orgId || !selectedConversationId) {
       setTypingUserInActiveConv(null);
       return;
     }
@@ -1346,6 +1368,7 @@ export default function Messages() {
     try {
       const qTyping = query(
         collection(firebaseDb, 'typing'),
+        where('organizationId', '==', orgId),
         where('conversationId', '==', selectedConversationId)
       );
 
@@ -1435,7 +1458,7 @@ export default function Messages() {
     let nextInitialMessages: ChatMessage[] | null = messagesCacheRef.current[convId] || null;
     if (!nextInitialMessages) {
       try {
-        const raw = localStorage.getItem(`pms_chat_cache_${orgId}_${convId}`);
+        const raw = localStorage.getItem(`pms_chat_cache_${orgId}_${String(currentUid || 'anon')}_${convId}`);
         if (raw) {
           const parsed = JSON.parse(raw);
           if (Array.isArray(parsed) && parsed.length > 0 && parsed.every((m: any) => !m.conversationId || m.conversationId === convId)) {
@@ -1551,8 +1574,8 @@ export default function Messages() {
       setIsLoadingMessages(selectedConversationType !== 'ai');
     }
 
-    // Verify local cache: strictly load ONLY messages matching current selectedConversationId (Requirement 6)
-    const localCacheKey = `pms_chat_cache_${orgId}_${selectedConversationId}`;
+    // Verify local cache: strictly scoped by orgId + verified currentUid + selectedConversationId
+    const localCacheKey = `pms_chat_cache_${orgId}_${String(currentUid || 'anon')}_${selectedConversationId}`;
     try {
       const cached = localStorage.getItem(localCacheKey);
       if (cached) {
@@ -1583,31 +1606,6 @@ export default function Messages() {
             }
           ];
           setMessages(aiInitial);
-        } else if (selectedConversationType === 'channel' && String(selectedChannelId) === 'general-workspace') {
-          const genInitial: ChatMessage[] = [
-            {
-              id: 'gen-init-8001',
-              conversationId: selectedConversationId,
-              organizationId: orgId,
-              content: 'Welcome to #general-workspace! All organizational updates, sprint milestones, and documents are tracked here.',
-              sender: { id: 'admin-1', name: 'System Administrator', role: 'ROLE_ADMIN' },
-              createdAt: new Date(Date.now() - 3600000 * 5).toISOString(),
-              isRead: true
-            },
-            {
-              id: 'gen-init-8002',
-              conversationId: selectedConversationId,
-              organizationId: orgId,
-              content: 'Please review the updated sprint requirements document before standup. Task #101 has been prioritized.',
-              sender: { id: 'emp-101', name: 'Rahul Sharma', role: 'ROLE_MANAGER' },
-              createdAt: new Date(Date.now() - 3600000 * 3).toISOString(),
-              fileName: 'Sprint_Planning_Guidelines.pdf',
-              fileUrl: '#',
-              fileSize: 1420000,
-              isRead: true
-            }
-          ];
-          setMessages(genInitial);
         } else {
           setMessages([]);
         }
@@ -1616,9 +1614,10 @@ export default function Messages() {
       setMessages([]);
     }
 
-    // Set up Firestore listener ONLY for AI Assistant (SQLite + Socket.IO is authoritative for DM/Channel/Team)
+    // Set up Firestore listener ONLY for AI Assistant when Firebase Auth is ready (SQLite + Socket.IO is authoritative for DM/Channel/Team)
     try {
-      if (firebaseDb && selectedConversationType === 'ai') {
+      const fbUid = firebaseAuth?.currentUser?.uid;
+      if (firebaseDb && fbUid && orgId && selectedConversationType === 'ai') {
         const q = query(
           collection(firebaseDb, 'messages'),
           where('conversationId', '==', selectedConversationId),
@@ -1829,7 +1828,8 @@ export default function Messages() {
         if (cancelled || !Array.isArray(res.data)) return;
 
         const rows = res.data as ChatMessage[];
-        setHasMoreOlder(rows.length >= 60);
+        const hdrHasMore = String(res.headers?.['x-has-more'] ?? '').toLowerCase();
+        setHasMoreOlder(hdrHasMore ? hdrHasMore === 'true' : rows.length >= 60);
 
         if (rows.length > 0) {
           const firstUnread = rows.find((m) => {
@@ -2047,22 +2047,30 @@ export default function Messages() {
     };
   }, [selectedConversationId, selectedConversationType, currentUid, user?.id, socketConnected]);
 
-  // Pagination: load older messages cleanly
+  // Pagination: load older messages cleanly with cursor + scroll-position preservation
   const handleLoadOlderMessages = async () => {
     if (!selectedConversationId || isLoadingOlder || messages.length === 0) return;
     const oldest = messages[0];
     if (!oldest?.createdAt) return;
     setIsLoadingOlder(true);
+    const prevScrollHeight = messageFeedRef.current?.scrollHeight || 0;
     try {
       const res = await api.get(
         `/api/messages/conversations/${encodeURIComponent(selectedConversationId)}/messages?limit=50&before=${encodeURIComponent(oldest.createdAt)}`
       );
       if (Array.isArray(res.data) && res.data.length > 0) {
-        setHasMoreOlder(res.data.length >= 50);
+        const hdrHasMore = String(res.headers?.['x-has-more'] ?? '').toLowerCase();
+        setHasMoreOlder(hdrHasMore ? hdrHasMore === 'true' : res.data.length >= 50);
         setMessages((prev) => {
           const existingIds = new Set(prev.map((m) => String(m.id)));
           const older = (res.data as ChatMessage[]).filter((m) => !existingIds.has(String(m.id)));
           return [...older, ...prev];
+        });
+        requestAnimationFrame(() => {
+          if (messageFeedRef.current) {
+            const newScrollHeight = messageFeedRef.current.scrollHeight;
+            messageFeedRef.current.scrollTop += Math.max(0, newScrollHeight - prevScrollHeight);
+          }
         });
       } else {
         setHasMoreOlder(false);
@@ -2114,7 +2122,7 @@ export default function Messages() {
         },
       };
       try {
-        localStorage.setItem(`pms_conv_meta_${orgId}`, JSON.stringify(next));
+        localStorage.setItem(`pms_conv_meta_${orgId}_${String(user?.uid || user?.id || 'anon')}`, JSON.stringify(next));
       } catch { }
       return next;
     });
@@ -2233,7 +2241,7 @@ export default function Messages() {
       fileSize: fileAttachment?.size,
       isRead: false,
       replyTo: replyToMessage
-        ? { id: replyToMessage.id, senderName: replyToMessage.sender.name, content: replyToMessage.content }
+        ? { id: replyToMessage.id, senderName: replyToMessage.sender?.name || (replyToMessage as any).senderName || 'Deleted User', content: replyToMessage.content }
         : null
     };
 
@@ -2242,7 +2250,7 @@ export default function Messages() {
       const sanitizedPrev = prev.filter(m => !m.conversationId || m.conversationId === selectedConversationId);
       const next = [...sanitizedPrev, newMsg];
       try {
-        localStorage.setItem(`pms_chat_cache_${orgId}_${selectedConversationId}`, JSON.stringify(next));
+        localStorage.setItem(`pms_chat_cache_${orgId}_${String(currentUid || 'anon')}_${selectedConversationId}`, JSON.stringify(next));
       } catch (e) { }
       return next;
     });
@@ -2269,7 +2277,7 @@ export default function Messages() {
         }
       };
       try {
-        localStorage.setItem(`pms_conv_meta_${orgId}`, JSON.stringify(next));
+        localStorage.setItem(`pms_conv_meta_${orgId}_${String(user?.uid || user?.id || 'anon')}`, JSON.stringify(next));
       } catch (e) { }
       return next;
     });
@@ -2297,7 +2305,7 @@ export default function Messages() {
       fileType: fileMime,
       fileSize: fileAttachment?.size || null,
       replyTo: replyToMessage
-        ? { id: replyToMessage.id, senderName: replyToMessage.sender.name, content: replyToMessage.content }
+        ? { id: replyToMessage.id, senderName: replyToMessage.sender?.name || (replyToMessage as any).senderName || 'Deleted User', content: replyToMessage.content }
         : null,
       title: activeChannelObj?.name || activeTeamObj?.name || activeContactObj?.name || 'Conversation',
       senderPhoto: user?.profilePhoto || null,
@@ -2305,7 +2313,7 @@ export default function Messages() {
 
     if (isCurrentlyOffline) {
       if (selectedConversationType !== 'ai') {
-        enqueueOutboxMessage(orgId, socketPayload);
+        enqueueOutboxMessage(orgId, socketPayload, String(currentUid));
       }
       showToast('Offline: message queued and will send automatically on reconnect.');
       return;
@@ -2351,7 +2359,7 @@ export default function Messages() {
         });
         return;
       } else if (rtResult.error === 'offline' || !navigator.onLine) {
-        enqueueOutboxMessage(orgId, socketPayload);
+        enqueueOutboxMessage(orgId, socketPayload, String(currentUid));
         showToast('Connection lost. Message queued to send on reconnect.');
         return;
       }
@@ -2387,7 +2395,7 @@ export default function Messages() {
           fileType: fileMime,
           fileSize: fileAttachment?.size || null,
           replyTo: replyToMessage
-            ? { id: replyToMessage.id, senderName: replyToMessage.sender.name, content: replyToMessage.content }
+            ? { id: replyToMessage.id, senderName: replyToMessage.sender?.name || (replyToMessage as any).senderName || 'Deleted User', content: replyToMessage.content }
             : null,
           readBy: [String(currentUid)],
           isRead: false,
@@ -2421,7 +2429,7 @@ export default function Messages() {
               }
             };
             try {
-              localStorage.setItem(`pms_conv_meta_${orgId}`, JSON.stringify(updated));
+              localStorage.setItem(`pms_conv_meta_${orgId}_${String(user?.uid || user?.id || 'anon')}`, JSON.stringify(updated));
             } catch (e) { }
             return updated;
           });
@@ -2541,7 +2549,7 @@ export default function Messages() {
             setMessages((prev) => {
               const next = [...prev, aiMsg];
               try {
-                localStorage.setItem(`pms_chat_cache_${orgId}_${selectedConversationId}`, JSON.stringify(next));
+                localStorage.setItem(`pms_chat_cache_${orgId}_${String(currentUid || 'anon')}_${selectedConversationId}`, JSON.stringify(next));
               } catch (e) { }
               return next;
             });
@@ -2568,7 +2576,7 @@ export default function Messages() {
           }
         };
         try {
-          localStorage.setItem(`pms_conv_meta_${orgId}`, JSON.stringify(updated));
+          localStorage.setItem(`pms_conv_meta_${orgId}_${String(user?.uid || user?.id || 'anon')}`, JSON.stringify(updated));
         } catch (e) { }
         return updated;
       });
@@ -2608,7 +2616,7 @@ export default function Messages() {
       });
 
       if (rtResult.ok && rtResult.message) {
-        removeOutboxMessage(orgId, String(failedId));
+        removeOutboxMessage(orgId, String(failedId), String(currentUid));
         setMessages((prev) =>
           prev.map((m) => (m.id === failedId ? { ...m, ...rtResult.message } : m))
         );
@@ -2675,7 +2683,7 @@ export default function Messages() {
                 }
               };
               try {
-                localStorage.setItem(`pms_conv_meta_${orgId}`, JSON.stringify(updated));
+                localStorage.setItem(`pms_conv_meta_${orgId}_${String(user?.uid || user?.id || 'anon')}`, JSON.stringify(updated));
               } catch (e) { }
               return updated;
             });
@@ -2722,7 +2730,7 @@ export default function Messages() {
             }
           };
           try {
-            localStorage.setItem(`pms_conv_meta_${orgId}`, JSON.stringify(updated));
+            localStorage.setItem(`pms_conv_meta_${orgId}_${String(user?.uid || user?.id || 'anon')}`, JSON.stringify(updated));
           } catch (e) { }
           return updated;
         });
@@ -2789,12 +2797,13 @@ export default function Messages() {
     }
   };
 
-  const handleToggleMuteCurrent = async () => {
+  const handleToggleMuteCurrent = async (duration: '8h' | '1w' | 'always' = 'always') => {
     if (!selectedConversationId) return;
     useCommunicationStore.getState().toggleMuteConversation(selectedConversationId);
     const isNowMuted = useCommunicationStore.getState().mutedConversations.has(selectedConversationId);
-    showToast(isNowMuted ? 'Notifications muted for this chat' : 'Notifications unmuted');
-    api.post(`/api/messages/conversations/${encodeURIComponent(selectedConversationId)}/mute`).catch(() => { });
+    const label = duration === '8h' ? 'for 8 hours' : duration === '1w' ? 'for 1 week' : '';
+    showToast(isNowMuted ? `Notifications muted ${label}`.trim() : 'Notifications unmuted');
+    api.post(`/api/messages/conversations/${encodeURIComponent(selectedConversationId)}/mute`, { duration }).catch(() => { });
   };
 
   const handleToggleArchiveCurrent = async () => {
@@ -2803,6 +2812,29 @@ export default function Messages() {
     const isNowArchived = useCommunicationStore.getState().archivedConversations.has(selectedConversationId);
     showToast(isNowArchived ? 'Conversation archived' : 'Conversation unarchived');
     api.post(`/api/messages/conversations/${encodeURIComponent(selectedConversationId)}/archive`).catch(() => { });
+  };
+
+  const handleTogglePinCurrent = async () => {
+    if (!selectedConversationId) return;
+    const convId = selectedConversationId;
+    setPinnedConversations((prev) => {
+      const next = new Set(prev);
+      if (next.has(convId)) next.delete(convId);
+      else next.add(convId);
+      return next;
+    });
+    const willBePinned = !pinnedConversations.has(convId);
+    showToast(willBePinned ? 'Conversation pinned to top' : 'Conversation unpinned');
+    api.post(`/api/messages/conversations/${encodeURIComponent(convId)}/pin`).catch(() => { });
+  };
+
+  const handleMarkCurrentUnread = async () => {
+    if (!selectedConversationId) return;
+    const convId = selectedConversationId;
+    setUnreadMap((prev) => ({ ...prev, [convId]: Math.max(1, prev[convId] || 1) }));
+    useCommunicationStore.getState().updateUnreadCounts({ [convId]: Math.max(1, storeUnreadCounts[convId] || 1) });
+    showToast('Marked as unread');
+    api.post(`/api/messages/conversations/${encodeURIComponent(convId)}/unread`).catch(() => { });
   };
 
   // Delete Message: Delete for me vs Delete for everyone
@@ -2847,13 +2879,24 @@ export default function Messages() {
     }
   };
 
-  // Clear Chat (Requirement 13)
+  // Clear Chat (authenticated user's view only; preserves shared & retention records)
   const handleClearChat = async () => {
-    setMessages([]);
+    if (!selectedConversationId || isClearingChat) return;
+    setIsClearingChat(true);
     try {
-      localStorage.removeItem(`pms_chat_cache_${orgId}_${selectedConversationId}`);
-    } catch (e) { }
-    showToast('Chat cleared');
+      await api.post(`/api/messages/conversations/${encodeURIComponent(selectedConversationId)}/clear`);
+      setMessages([]);
+      try {
+        localStorage.removeItem(`pms_chat_cache_${orgId}_${String(currentUid || 'anon')}_${selectedConversationId}`);
+      } catch (e) { }
+      useCommunicationStore.getState().updateUnreadCounts({ [selectedConversationId]: 0 });
+      setClearChatModalOpen(false);
+      showToast('Chat cleared from your view');
+    } catch (err: any) {
+      showToast(err?.response?.data?.message || 'Failed to clear chat. Please try again.');
+    } finally {
+      setIsClearingChat(false);
+    }
   };
 
   // Forward Message (Requirement 14)
@@ -3235,7 +3278,8 @@ export default function Messages() {
         convMetaMap[String(c.email || '').toLowerCase()];
       const lastTime = meta?.lastMessageAt ? new Date(meta.lastMessageAt).getTime() : 1000;
       const isCurrentlyOpen = (selectedConversationId && selectedConversationId === convId) || (selectedUserId && (String(selectedUserId) === contactUid || String(selectedUserId) === String(c.id)));
-      const rawUnread = isCurrentlyOpen ? 0 : (unreadMap[convId] ?? unreadMap[contactUid] ?? unreadMap[String(c.id)] ?? unreadMap[String(c.uid)] ?? unreadMap[String((c as any).firebaseUid || '')] ?? unreadMap[String(c.email || '').toLowerCase()] ?? 0);
+      const storeUnread = getConversationUnreadCount(convId);
+      const rawUnread = isCurrentlyOpen ? 0 : (storeUnread || unreadMap[convId] || unreadMap[contactUid] || unreadMap[String(c.id)] || unreadMap[String(c.uid)] || unreadMap[String((c as any).firebaseUid || '')] || unreadMap[String(c.email || '').toLowerCase()] || 0);
       list.push({
         convId,
         type: 'dm',
@@ -3257,8 +3301,15 @@ export default function Messages() {
       });
     });
 
-    return list;
-  }, [channels, teams, contacts, convMetaMap, unreadMap, orgId, currentUid, user, selectedConversationId, selectedUserId, selectedChannelId, selectedTeamId]);
+    const uniqueByConvId = new Map<string, typeof list[number]>();
+    for (const item of list) {
+      if (!item || !item.convId) continue;
+      if (!uniqueByConvId.has(item.convId)) {
+        uniqueByConvId.set(item.convId, item);
+      }
+    }
+    return Array.from(uniqueByConvId.values());
+  }, [channels, teams, contacts, convMetaMap, unreadMap, storeUnreadCounts, getConversationUnreadCount, orgId, currentUid, user, selectedConversationId, selectedUserId, selectedChannelId, selectedTeamId]);
 
   // Sort by latest conversation activity (Requirement 3: Most recent chat moves to top)
   const unifiedSortedList = useMemo(() => {
@@ -3280,8 +3331,13 @@ export default function Messages() {
         if (chatFilter === 'dms') return item.type === 'dm' || item.type === 'ai';
         return true;
       })
-      .sort((a, b) => b.lastTime - a.lastTime);
-  }, [allConversations, searchQuery, chatFilter]);
+      .sort((a, b) => {
+        const aPinned = pinnedConversations.has(a.convId) ? 1 : 0;
+        const bPinned = pinnedConversations.has(b.convId) ? 1 : 0;
+        if (aPinned !== bPinned) return bPinned - aPinned;
+        return b.lastTime - a.lastTime;
+      });
+  }, [allConversations, searchQuery, chatFilter, pinnedConversations]);
 
   // Unread counts
   const totalUnreadCount = Object.values(unreadMap).reduce((a, b) => a + b, 0);
@@ -3880,8 +3936,8 @@ export default function Messages() {
                         )}
                       </p>
                       {!isSelected && item.unreadCount > 0 && (
-                        <span className="ml-2 min-w-[20px] h-5 px-1.5 bg-[var(--status-success)] text-white text-[11px] font-semibold rounded-full flex items-center justify-center shrink-0">
-                          {item.unreadCount > 9 ? '9+' : item.unreadCount}
+                        <span className="ml-2 min-w-5 h-5 px-1.5 bg-blue-600 text-white text-xs font-semibold rounded-full inline-flex items-center justify-center shrink-0">
+                          {item.unreadCount > 99 ? '99+' : item.unreadCount}
                         </span>
                       )}
                     </div>
@@ -4171,63 +4227,259 @@ export default function Messages() {
                 </div>
               </div>
 
-              {/* Header Action Icons — Video, Audio, Mute, Archive, Search */}
-              <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-                {selectedConversationType === 'dm' && (
-                  <>
-                    <button
-                      onClick={() => handleStartCall('audio')}
-                      className="p-2 rounded-full hover:bg-[var(--bg-active-nav)] text-[var(--text-secondary)] hover:text-emerald-400 transition-colors cursor-pointer"
-                      title="Audio Call"
-                    >
-                      <Phone className="w-4.5 h-4.5 sm:w-5 sm:h-5" />
-                    </button>
-                    <button
-                      onClick={() => handleStartCall('video')}
-                      className="p-2 rounded-full hover:bg-[var(--bg-active-nav)] text-[var(--text-secondary)] hover:text-blue-400 transition-colors cursor-pointer"
-                      title="Video Call"
-                    >
-                      <Video className="w-4.5 h-4.5 sm:w-5 sm:h-5" />
-                    </button>
-                  </>
-                )}
-                <button
-                  type="button"
-                  onClick={handleToggleMuteCurrent}
-                  className="p-2 rounded-full hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-                  title={selectedConversationId && mutedConversations.has(selectedConversationId) ? 'Unmute notifications' : 'Mute notifications'}
-                >
-                  {selectedConversationId && mutedConversations.has(selectedConversationId) ? (
-                    <BellOff className="w-4.5 h-4.5 text-amber-400" />
-                  ) : (
-                    <Bell className="w-4.5 h-4.5" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleToggleArchiveCurrent}
-                  className="p-2 rounded-full hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-                  title={selectedConversationId && archivedConversations.has(selectedConversationId) ? 'Unarchive conversation' : 'Archive conversation'}
-                >
-                  {selectedConversationId && archivedConversations.has(selectedConversationId) ? (
-                    <ArchiveRestore className="w-4.5 h-4.5 text-blue-400" />
-                  ) : (
-                    <Archive className="w-4.5 h-4.5" />
-                  )}
-                </button>
-                <button
-                  ref={threadSearchButtonRef}
-                  onClick={() => {
-                    const next = !showThreadSearch;
-                    setShowThreadSearch(next);
-                    if (!next) setMessageSearchQuery('');
-                  }}
-                  className={`p-2 rounded-full transition-colors cursor-pointer ${showThreadSearch ? 'bg-[var(--accent-primary)] text-white shadow-xs' : 'hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              {/* Header Action Icons — Windows (Voice, Video, Search, Menu) & Android (Video, Voice, Menu) */}
+              <div className="flex items-center gap-1 sm:gap-1.5 shrink-0 relative" ref={headerMenuRef}>
+                {/* Windows / Desktop Order: 1. Voice Call, 2. Video Call, 3. Search Messages, 4. Three-Dot Menu */}
+                <div className="hidden md:flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => handleStartCall('audio')}
+                    className="p-2 rounded-full hover:bg-[var(--bg-active-nav)] text-[var(--text-secondary)] hover:text-emerald-400 transition-colors cursor-pointer"
+                    title="Voice Call"
+                    aria-label="Voice Call"
+                  >
+                    <Phone className="w-5 h-5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleStartCall('video')}
+                    className="p-2 rounded-full hover:bg-[var(--bg-active-nav)] text-[var(--text-secondary)] hover:text-blue-400 transition-colors cursor-pointer"
+                    title="Video Call"
+                    aria-label="Video Call"
+                  >
+                    <Video className="w-5 h-5" />
+                  </button>
+                  <button
+                    ref={threadSearchButtonRef}
+                    type="button"
+                    onClick={() => {
+                      const next = !showThreadSearch;
+                      setShowThreadSearch(next);
+                      if (!next) setMessageSearchQuery('');
+                    }}
+                    className={`p-2 rounded-full transition-colors cursor-pointer ${
+                      showThreadSearch
+                        ? 'bg-[var(--accent-primary)] text-white shadow-xs'
+                        : 'hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
-                  title={showThreadSearch ? "Close search" : "Search in conversation"}
+                    title={showThreadSearch ? 'Close search' : 'Search Messages'}
+                    aria-label="Search Messages"
+                  >
+                    <Search className="w-5 h-5" />
+                  </button>
+                </div>
+
+                {/* Android / Mobile Order: 1. Video Call, 2. Voice Call, (3. Three-Dot Menu below) */}
+                <div className="flex md:hidden items-center gap-0.5">
+                  <button
+                    type="button"
+                    onClick={() => handleStartCall('video')}
+                    className="p-2 rounded-full hover:bg-[var(--bg-active-nav)] text-[var(--text-secondary)] hover:text-blue-400 transition-colors cursor-pointer"
+                    title="Video Call"
+                    aria-label="Video Call"
+                  >
+                    <Video className="w-4.5 h-4.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleStartCall('audio')}
+                    className="p-2 rounded-full hover:bg-[var(--bg-active-nav)] text-[var(--text-secondary)] hover:text-emerald-400 transition-colors cursor-pointer"
+                    title="Voice Call"
+                    aria-label="Voice Call"
+                  >
+                    <Phone className="w-4.5 h-4.5" />
+                  </button>
+                </div>
+
+                {/* Three-Dot Overflow Menu Button (Windows #4, Android #3) */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowHeaderMenu((v) => !v);
+                    setShowMuteSubmenu(false);
+                  }}
+                  className={`p-2 rounded-full transition-colors cursor-pointer ${
+                    showHeaderMenu
+                      ? 'bg-[var(--bg-active-nav)] text-[var(--text-primary)]'
+                      : 'hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                  title="Conversation options"
+                  aria-label="Conversation options"
+                  aria-expanded={showHeaderMenu}
                 >
-                  <Search className="w-5 h-5" />
+                  <MoreVertical className="w-5 h-5" />
                 </button>
+
+                {/* Glassmorphic Three-Dot Menu Dropdown */}
+                <AnimatePresence>
+                  {showHeaderMenu && (
+                    <motion.div
+                      initial={{ opacity: 0, scale: 0.95, y: -6 }}
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.95, y: -6 }}
+                      transition={{ duration: 0.14 }}
+                      className="absolute right-0 top-full mt-2 w-60 rounded-2xl bg-[var(--bg-elevated)]/95 backdrop-blur-xl border border-[var(--border-color)] shadow-2xl z-50 py-1.5 text-xs font-medium text-[var(--text-primary)] overflow-hidden"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDetailsInitialSection('overview');
+                          if (!detailsPanelOpen) toggleDetailsPanel();
+                          setShowHeaderMenu(false);
+                        }}
+                        className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--bg-hover)] flex items-center gap-3 transition-colors cursor-pointer"
+                      >
+                        <Info className="w-4 h-4 text-[var(--text-secondary)]" />
+                        <span>{selectedConversationType === 'dm' ? 'View Contact Info' : 'Group Info'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowThreadSearch(true);
+                          setShowHeaderMenu(false);
+                        }}
+                        className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--bg-hover)] flex items-center gap-3 transition-colors cursor-pointer"
+                      >
+                        <Search className="w-4 h-4 text-[var(--text-secondary)]" />
+                        <span>Search Messages</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDetailsInitialSection('files');
+                          if (!detailsPanelOpen) toggleDetailsPanel();
+                          setShowHeaderMenu(false);
+                        }}
+                        className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--bg-hover)] flex items-center gap-3 transition-colors cursor-pointer"
+                      >
+                        <FileText className="w-4 h-4 text-[var(--text-secondary)]" />
+                        <span>Media, Links and Documents</span>
+                      </button>
+
+                      {selectedConversationId && mutedConversations.has(selectedConversationId) ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleToggleMuteCurrent();
+                            setShowHeaderMenu(false);
+                          }}
+                          className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--bg-hover)] flex items-center gap-3 transition-colors cursor-pointer"
+                        >
+                          <Bell className="w-4 h-4 text-amber-400" />
+                          <span>Unmute Notifications</span>
+                        </button>
+                      ) : (
+                        <div>
+                          <button
+                            type="button"
+                            onClick={() => setShowMuteSubmenu((v) => !v)}
+                            className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--bg-hover)] flex items-center justify-between transition-colors cursor-pointer"
+                          >
+                            <span className="flex items-center gap-3">
+                              <BellOff className="w-4 h-4 text-[var(--text-secondary)]" />
+                              <span>Mute Notifications</span>
+                            </span>
+                            <ChevronDown className={`w-3.5 h-3.5 text-[var(--text-muted)] transition-transform ${showMuteSubmenu ? 'rotate-180' : ''}`} />
+                          </button>
+                          {showMuteSubmenu && (
+                            <div className="bg-[var(--bg-card)]/70 border-y border-[var(--border-color)] py-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  handleToggleMuteCurrent('8h');
+                                  setShowMuteSubmenu(false);
+                                  setShowHeaderMenu(false);
+                                }}
+                                className="w-full pl-10 pr-3.5 py-1.5 text-left text-[11px] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] cursor-pointer"
+                              >
+                                8 Hours
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  handleToggleMuteCurrent('1w');
+                                  setShowMuteSubmenu(false);
+                                  setShowHeaderMenu(false);
+                                }}
+                                className="w-full pl-10 pr-3.5 py-1.5 text-left text-[11px] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] cursor-pointer"
+                              >
+                                1 Week
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  handleToggleMuteCurrent('always');
+                                  setShowMuteSubmenu(false);
+                                  setShowHeaderMenu(false);
+                                }}
+                                className="w-full pl-10 pr-3.5 py-1.5 text-left text-[11px] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] cursor-pointer"
+                              >
+                                Always
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleTogglePinCurrent();
+                          setShowHeaderMenu(false);
+                        }}
+                        className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--bg-hover)] flex items-center gap-3 transition-colors cursor-pointer"
+                      >
+                        <Pin className={`w-4 h-4 ${selectedConversationId && pinnedConversations.has(selectedConversationId) ? 'text-blue-400' : 'text-[var(--text-secondary)]'}`} />
+                        <span>{selectedConversationId && pinnedConversations.has(selectedConversationId) ? 'Unpin Conversation' : 'Pin Conversation'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleToggleArchiveCurrent();
+                          setShowHeaderMenu(false);
+                        }}
+                        className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--bg-hover)] flex items-center gap-3 transition-colors cursor-pointer"
+                      >
+                        {selectedConversationId && archivedConversations.has(selectedConversationId) ? (
+                          <ArchiveRestore className="w-4 h-4 text-blue-400" />
+                        ) : (
+                          <Archive className="w-4 h-4 text-[var(--text-secondary)]" />
+                        )}
+                        <span>{selectedConversationId && archivedConversations.has(selectedConversationId) ? 'Unarchive Conversation' : 'Archive Conversation'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDetailsInitialSection('starred');
+                          if (!detailsPanelOpen) toggleDetailsPanel();
+                          setShowHeaderMenu(false);
+                        }}
+                        className="w-full px-3.5 py-2.5 text-left hover:bg-[var(--bg-hover)] flex items-center gap-3 transition-colors cursor-pointer"
+                      >
+                        <Star className="w-4 h-4 text-[var(--text-secondary)]" />
+                        <span>Starred Messages</span>
+                      </button>
+
+                      <div className="h-px bg-[var(--border-color)] my-1" />
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowHeaderMenu(false);
+                          setClearChatModalOpen(true);
+                        }}
+                        className="w-full px-3.5 py-2.5 text-left hover:bg-rose-500/10 flex items-center gap-3 text-rose-500 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                        <span>Clear Chat</span>
+                      </button>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
             </div>
 
@@ -4318,8 +4570,17 @@ export default function Messages() {
                   </div>
                 </div>
               ) : (
-                filteredMessages.map((msg, index) => {
-                  const isMe = String(msg.sender.id) === String(currentUid) || msg.sender.name === user?.name;
+                filteredMessages.filter(Boolean).map((msg, index) => {
+                  const senderId = String(msg?.sender?.id ?? (msg as any)?.senderId ?? '');
+                  const senderName = msg?.sender?.name || (msg as any)?.senderName || 'Deleted User';
+                  const isMe = Boolean(
+                    senderId && (
+                      senderId === String(currentUid || '') ||
+                      senderId === String(user?.id || '') ||
+                      senderId === String(user?.uid || '') ||
+                      senderId === String((user as any)?.firebaseUid || '')
+                    )
+                  );
                   const formattedTime = new Date(msg.createdAt).toLocaleTimeString([], {
                     hour: '2-digit',
                     minute: '2-digit'
@@ -4400,7 +4661,7 @@ export default function Messages() {
                           {/* Sender Name in Channels/Teams for other users */}
                           {!isMe && (selectedConversationType === 'channel' || selectedConversationType === 'team') && (
                             <span className="text-[11px] font-bold text-[var(--accent-primary)] mb-0.5 px-1">
-                              {msg.sender.name}
+                              {senderName}
                             </span>
                           )}
 
@@ -4591,7 +4852,7 @@ export default function Messages() {
 
                                 {/* Voice Message Player (Requirement 22) */}
                                 {isVoice && msg.fileUrl && (
-                                  <div className="mt-2 p-2 bg-[var(--bg-card)] rounded-xl flex items-center gap-3 border border-[var(--border-color)] min-w-[220px]">
+                                  <div className="mt-2 p-2 bg-[var(--bg-card)] rounded-xl flex items-center gap-2.5 border border-[var(--border-color)] min-w-[235px]">
                                     <audio
                                       ref={(el) => {
                                         if (el) audioElementsRef.current[String(msg.id)] = el;
@@ -4608,8 +4869,9 @@ export default function Messages() {
                                           audioEl.pause();
                                           setPlayingAudioId(null);
                                         } else {
-                                          // Pause any other playing audio
                                           Object.values(audioElementsRef.current).forEach(a => a.pause());
+                                          window.dispatchEvent(new CustomEvent('pms:audio-play', { detail: { id: String(msg.id) } }));
+                                          audioEl.playbackRate = audioSpeedMap[String(msg.id)] || 1;
                                           audioEl.play();
                                           setPlayingAudioId(msg.id);
                                         }
@@ -4629,11 +4891,37 @@ export default function Messages() {
                                       </div>
                                       <span className="text-[10px] text-[var(--text-muted)] font-mono mt-1 block">Voice Note</span>
                                     </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const cur = audioSpeedMap[String(msg.id)] || 1;
+                                        const next: 1 | 1.5 | 2 = cur === 1 ? 1.5 : cur === 1.5 ? 2 : 1;
+                                        setAudioSpeedMap((prev) => ({ ...prev, [String(msg.id)]: next }));
+                                        const audioEl = audioElementsRef.current[String(msg.id)];
+                                        if (audioEl) audioEl.playbackRate = next;
+                                      }}
+                                      className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] border border-[var(--border-color)] cursor-pointer shrink-0"
+                                      title="Playback speed"
+                                    >
+                                      {audioSpeedMap[String(msg.id)] || 1}x
+                                    </button>
+                                  </div>
+                                )}
+
+                                {/* Inline Video Player */}
+                                {!isImage && !isVoice && msg.fileUrl && msg.fileName?.match(/\.(mp4|mov|webm|mkv)$/i) && (
+                                  <div className="mt-2 rounded-lg overflow-hidden border border-[var(--border-color)] max-w-xs bg-black">
+                                    <video
+                                      controls
+                                      preload="metadata"
+                                      src={resolveMediaUrl(msg.fileUrl)}
+                                      className="w-full max-h-60 object-contain"
+                                    />
                                   </div>
                                 )}
 
                                 {/* File Attachment Card with Enterprise PDF Viewer (Requirements 16, 18, 19) */}
-                                {!isImage && !isVoice && msg.fileName && (
+                                {!isImage && !isVoice && !msg.fileName?.match(/\.(mp4|mov|webm|mkv)$/i) && msg.fileName && (
                                   <div className="mt-2.5 p-2.5 bg-[var(--bg-card)] rounded-xl flex items-center justify-between gap-3 border border-[var(--border-color)] shadow-inner">
                                     <div className="flex items-center gap-2.5 truncate">
                                       <div className="w-8 h-8 rounded-lg bg-red-500/20 text-red-400 flex items-center justify-center shrink-0 border border-red-500/30">
@@ -4658,7 +4946,7 @@ export default function Messages() {
                                             url: resolveMediaUrl(msg.fileUrl) || '#',
                                             fileName: msg.fileName || 'Document.pdf',
                                             fileSize: typeof msg.fileSize === 'number' ? `${(msg.fileSize / (1024 * 1024)).toFixed(1)} MB` : (msg.fileSize || '1.8 MB'),
-                                            uploadedBy: msg.sender.name || 'Workspace Member',
+                                            uploadedBy: senderName || 'Workspace Member',
                                             uploadedAt: msg.createdAt,
                                             project: activeChannelObj?.name || activeTeamObj?.name || 'Workspace Project',
                                             organization: activeOrganization?.organizationName || 'TaskFlow Organization',
@@ -5514,6 +5802,16 @@ export default function Messages() {
         members={contacts}
         messages={messages}
         convKey={selectedConversationId || ''}
+        initialSection={detailsInitialSection}
+        onJumpToMessage={(msgId) => {
+          const el = document.getElementById(`msg-${msgId}`);
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            setHighlightedMsgId(msgId);
+            setTimeout(() => setHighlightedMsgId(null), 1800);
+          }
+        }}
+        onToggleStarMessage={(m) => handleToggleStarMessage(m.id)}
         onOpenPdf={(doc) => {
           setSelectedPdfToView({
             isOpen: true,
@@ -5527,8 +5825,52 @@ export default function Messages() {
             accessLevel: 'Restricted Workspace Access'
           });
         }}
-        onClearChat={handleClearChat}
+        onClearChat={() => setClearChatModalOpen(true)}
       />
+
+      {/* Clear Chat Confirmation Modal */}
+      <AnimatePresence>
+        {clearChatModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="w-full max-w-sm bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-2xl p-5 text-[var(--text-primary)] shadow-2xl space-y-4"
+            >
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-full bg-rose-500/15 text-rose-500 flex items-center justify-center shrink-0">
+                  <Trash2 className="w-5 h-5" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-sm font-bold text-[var(--text-primary)]">Clear Chat?</h3>
+                  <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                    This will clear the conversation history from your view according to the organization&apos;s retention policy.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={isClearingChat}
+                  onClick={() => setClearChatModalOpen(false)}
+                  className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-[var(--bg-card)] hover:bg-[var(--bg-hover)] border border-[var(--border-color)] text-[var(--text-secondary)] cursor-pointer disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={isClearingChat}
+                  onClick={handleClearChat}
+                  className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer disabled:opacity-50"
+                >
+                  {isClearingChat ? 'Clearing...' : 'Clear Chat'}
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
       {/* Create Channel Modal */}
       <CreateChannelModal

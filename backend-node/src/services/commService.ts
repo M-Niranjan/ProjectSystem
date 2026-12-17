@@ -1,4 +1,6 @@
 import { Op } from 'sequelize';
+import { sequelize } from '../config/database';
+import { signUploadPath } from '../utils/signedUrls';
 import {
   CommMessage,
   CommConversationMeta,
@@ -6,6 +8,26 @@ import {
   User,
   CommReceiptEntry,
 } from '../models';
+
+function normalizeStoredUploadUrl(rawUrl: string | null | undefined): string | null {
+  if (!rawUrl) return null;
+  const trimmed = String(rawUrl).trim();
+  const match = trimmed.match(/^(?:https?:\/\/[^/]+)?(\/uploads\/([^?#]+))/i);
+  if (match && match[2]) {
+    return `/uploads/${match[2]}`;
+  }
+  return trimmed;
+}
+
+function resolveFreshUploadUrl(rawUrl: string | null | undefined, orgId: string): string | undefined {
+  if (!rawUrl) return undefined;
+  const trimmed = String(rawUrl).trim();
+  const match = trimmed.match(/^(?:https?:\/\/[^/]+)?(\/uploads\/([^?#]+))/i);
+  if (match && match[2]) {
+    return signUploadPath(decodeURIComponent(match[2]), orgId || 'org_default');
+  }
+  return trimmed;
+}
 
 export function safeJsonParse<T>(raw: string | null | undefined, fallback: T): T {
   if (!raw) return fallback;
@@ -125,7 +147,7 @@ export function serializeCommMessage(msg: CommMessage, callerIds: string[] = [])
       role: msg.senderRole || undefined,
     },
     createdAt: msg.sentAt ? msg.sentAt.toISOString() : msg.createdAt?.toISOString(),
-    fileUrl: msg.isDeleted ? undefined : msg.fileUrl || undefined,
+    fileUrl: msg.isDeleted ? undefined : resolveFreshUploadUrl(msg.fileUrl, msg.organizationId || 'org_default'),
     fileName: msg.isDeleted ? undefined : msg.fileName || undefined,
     fileType: msg.isDeleted ? undefined : msg.fileType || undefined,
     fileSize: msg.isDeleted ? undefined : msg.fileSize || undefined,
@@ -161,6 +183,7 @@ export function serializeConversationMeta(meta: CommConversationMeta) {
     unreadCounts: safeJsonParse<Record<string, number>>(meta.unreadCounts, {}),
     mutedBy: safeJsonParse<string[]>(meta.mutedBy, []),
     archivedBy: safeJsonParse<string[]>(meta.archivedBy, []),
+    pinnedBy: safeJsonParse<string[]>(meta.pinnedBy, []),
   };
 }
 
@@ -192,12 +215,15 @@ export interface CreateMessageInput {
 export async function createAndPersistMessage(input: CreateMessageInput) {
   const cleanContent = sanitizeMessageText(input.content);
   const now = new Date();
-  const nowIso = now.toISOString();
 
   // Prevent duplicate sends on retries using clientTempId
   if (input.clientTempId) {
     const existing = await CommMessage.findOne({
-      where: { clientTempId: input.clientTempId, senderId: input.senderId },
+      where: {
+        organizationId: input.organizationId || 'org_default',
+        conversationId: input.conversationId,
+        clientTempId: input.clientTempId,
+      },
     });
     if (existing) {
       const meta = await CommConversationMeta.findByPk(existing.conversationId);
@@ -217,103 +243,149 @@ export async function createAndPersistMessage(input: CreateMessageInput) {
   const deliveredEntries: CommReceiptEntry[] = [];
   const initialStatus: 'sent' | 'delivered' = 'sent';
   const deliveredAt: Date | null = null;
+  const stableFileUrl = normalizeStoredUploadUrl(input.fileUrl);
 
   const msgId = `msg_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
 
-  const created = await CommMessage.create({
-    id: msgId,
-    clientTempId: input.clientTempId || null,
-    conversationId: input.conversationId,
-    organizationId: input.organizationId || 'org_default',
-    conversationType: input.conversationType || 'dm',
-    senderId: input.senderId,
-    senderName: input.senderName,
-    senderPhoto: input.senderPhoto || null,
-    senderRole: input.senderRole || null,
-    recipientId: input.recipientId || null,
-    participantIds: JSON.stringify(uniqueParticipants),
-    content: cleanContent,
-    messageType: input.messageType || 'text',
-    fileUrl: input.fileUrl || null,
-    fileName: input.fileName || null,
-    fileType: input.fileType || null,
-    fileSize: input.fileSize || null,
-    replyTo: input.replyTo ? JSON.stringify(input.replyTo) : null,
-    forwardedFrom: input.forwardedFrom ? JSON.stringify(input.forwardedFrom) : null,
-    status: initialStatus,
-    sentAt: now,
-    deliveredAt,
-    readAt: null,
-    deliveredTo: JSON.stringify(deliveredEntries),
-    readBy: JSON.stringify([]),
-    reactions: JSON.stringify({}),
-    isEdited: false,
-    isDeleted: false,
-    deletedFor: JSON.stringify([]),
-    isPinned: false,
-    starredBy: JSON.stringify([]),
-  });
+  try {
+    return await sequelize.transaction(async (transaction) => {
+      let meta = await CommConversationMeta.findByPk(input.conversationId, { transaction });
+      if (meta && meta.organizationId && meta.organizationId !== (input.organizationId || 'org_default')) {
+        throw new Error('Unauthorized organization conversation access');
+      }
+      if (meta && meta.type === 'dm') {
+        const existingParticipants = safeJsonParse<string[]>(meta.participantIds, []);
+        if (
+          existingParticipants.length > 0 &&
+          !existingParticipants.some((pid) => input.senderIds.includes(String(pid)))
+        ) {
+          throw new Error('Unauthorized DM conversation access');
+        }
+      }
 
-  // Update / create conversation metadata
-  let meta = await CommConversationMeta.findByPk(input.conversationId);
-  const existingUnreads = meta ? safeJsonParse<Record<string, number>>(meta.unreadCounts, {}) : {};
-  const nextUnreads: Record<string, number> = { ...existingUnreads };
+      const created = await CommMessage.create(
+        {
+          id: msgId,
+          clientTempId: input.clientTempId || null,
+          conversationId: input.conversationId,
+          organizationId: input.organizationId || 'org_default',
+          conversationType: input.conversationType || 'dm',
+          senderId: input.senderId,
+          senderName: input.senderName,
+          senderPhoto: input.senderPhoto || null,
+          senderRole: input.senderRole || null,
+          recipientId: input.recipientId || null,
+          participantIds: JSON.stringify(uniqueParticipants),
+          content: cleanContent,
+          messageType: input.messageType || 'text',
+          fileUrl: stableFileUrl,
+          fileName: input.fileName || null,
+          fileType: input.fileType || null,
+          fileSize: input.fileSize || null,
+          replyTo: input.replyTo ? JSON.stringify(input.replyTo) : null,
+          forwardedFrom: input.forwardedFrom ? JSON.stringify(input.forwardedFrom) : null,
+          status: initialStatus,
+          sentAt: now,
+          deliveredAt,
+          readAt: null,
+          deliveredTo: JSON.stringify(deliveredEntries),
+          readBy: JSON.stringify([]),
+          reactions: JSON.stringify({}),
+          isEdited: false,
+          isDeleted: false,
+          deletedFor: JSON.stringify([]),
+          isPinned: false,
+          starredBy: JSON.stringify([]),
+        },
+        { transaction }
+      );
 
-  nonSenderRecipients.forEach((rid) => {
-    nextUnreads[rid] = (nextUnreads[rid] || 0) + 1;
-  });
-  input.senderIds.forEach((sid) => {
-    nextUnreads[sid] = 0;
-  });
+      const existingUnreads = meta ? safeJsonParse<Record<string, number>>(meta.unreadCounts, {}) : {};
+      const nextUnreads: Record<string, number> = { ...existingUnreads };
 
-  const previewText =
-    cleanContent ||
-    (input.messageType === 'audio'
-      ? 'Voice message'
-      : input.messageType === 'image'
-        ? 'Photo'
-        : input.fileName
-          ? `Attachment: ${input.fileName}`
-          : 'Message');
+      nonSenderRecipients.forEach((rid) => {
+        nextUnreads[rid] = (nextUnreads[rid] || 0) + 1;
+      });
+      input.senderIds.forEach((sid) => {
+        nextUnreads[sid] = 0;
+      });
 
-  if (!meta) {
-    meta = await CommConversationMeta.create({
-      conversationId: input.conversationId,
-      organizationId: input.organizationId || 'org_default',
-      type: input.conversationType || 'dm',
-      title: input.title || 'Conversation',
-      participantIds: JSON.stringify(uniqueParticipants),
-      lastMessageId: created.id,
-      lastMessageText: previewText,
-      lastMessageAt: now,
-      lastSenderId: input.senderId,
-      lastSenderName: input.senderName,
-      lastMessageStatus: initialStatus,
-      unreadCounts: JSON.stringify(nextUnreads),
-      mutedBy: JSON.stringify([]),
-      archivedBy: JSON.stringify([]),
+      const previewText =
+        cleanContent ||
+        (input.messageType === 'audio'
+          ? 'Voice message'
+          : input.messageType === 'image'
+            ? 'Photo'
+            : input.fileName
+              ? `Attachment: ${input.fileName}`
+              : 'Message');
+
+      if (!meta) {
+        meta = await CommConversationMeta.create(
+          {
+            conversationId: input.conversationId,
+            organizationId: input.organizationId || 'org_default',
+            type: input.conversationType || 'dm',
+            title: input.title || 'Conversation',
+            participantIds: JSON.stringify(uniqueParticipants),
+            lastMessageId: created.id,
+            lastMessageText: previewText,
+            lastMessageAt: now,
+            lastSenderId: input.senderId,
+            lastSenderName: input.senderName,
+            lastMessageStatus: initialStatus,
+            unreadCounts: JSON.stringify(nextUnreads),
+            mutedBy: JSON.stringify([]),
+            archivedBy: JSON.stringify([]),
+            pinnedBy: JSON.stringify([]),
+          },
+          { transaction }
+        );
+      } else {
+        const mergedParticipants = Array.from(
+          new Set([...safeJsonParse<string[]>(meta.participantIds, []), ...uniqueParticipants])
+        );
+        await meta.update(
+          {
+            participantIds: JSON.stringify(mergedParticipants),
+            lastMessageId: created.id,
+            lastMessageText: previewText,
+            lastMessageAt: now,
+            lastSenderId: input.senderId,
+            lastSenderName: input.senderName,
+            lastMessageStatus: initialStatus,
+            unreadCounts: JSON.stringify(nextUnreads),
+          },
+          { transaction }
+        );
+      }
+
+      return {
+        message: created,
+        conversation: meta,
+        deduped: false,
+      };
     });
-  } else {
-    const mergedParticipants = Array.from(
-      new Set([...safeJsonParse<string[]>(meta.participantIds, []), ...uniqueParticipants])
-    );
-    await meta.update({
-      participantIds: JSON.stringify(mergedParticipants),
-      lastMessageId: created.id,
-      lastMessageText: previewText,
-      lastMessageAt: now,
-      lastSenderId: input.senderId,
-      lastSenderName: input.senderName,
-      lastMessageStatus: initialStatus,
-      unreadCounts: JSON.stringify(nextUnreads),
-    });
+  } catch (err: any) {
+    if (input.clientTempId && err?.name === 'SequelizeUniqueConstraintError') {
+      const existing = await CommMessage.findOne({
+        where: {
+          organizationId: input.organizationId || 'org_default',
+          conversationId: input.conversationId,
+          clientTempId: input.clientTempId,
+        },
+      });
+      if (existing) {
+        const meta = await CommConversationMeta.findByPk(existing.conversationId);
+        return {
+          message: existing,
+          conversation: meta,
+          deduped: true,
+        };
+      }
+    }
+    throw err;
   }
-
-  return {
-    message: created,
-    conversation: meta,
-    deduped: false,
-  };
 }
 
 /**

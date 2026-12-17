@@ -181,7 +181,7 @@ export default function Tasks() {
           setActiveProjectId(selectedProjectId);
         } else if (pms) {
           setActiveProjectId(pms.id);
-        } else {
+        } else if (res.data[0]?.id !== undefined) {
           setActiveProjectId(res.data[0].id);
         }
       }
@@ -277,11 +277,11 @@ export default function Tasks() {
   };
 
   const handleReassignTask = async (taskId: number, newAssigneeId: number | null) => {
-    const task = tasks.find(t => t.id === taskId);
+    const task = tasks.find(t => t?.id === taskId);
     if (!task) return;
 
-    const selectedMember = teamMembers.find(m => m.id === newAssigneeId);
-    const updatedAssignee = newAssigneeId && selectedMember ? {
+    const selectedMember = teamMembers.find(m => m?.id === newAssigneeId);
+    const updatedAssignee = newAssigneeId && selectedMember?.id ? {
       id: selectedMember.id,
       name: selectedMember.name,
       profilePhoto: selectedMember.profilePhoto

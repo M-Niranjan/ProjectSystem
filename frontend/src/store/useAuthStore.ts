@@ -12,6 +12,7 @@ import {
 } from '../services/firebase';
 import { normalizeRole } from '../services/authRoles';
 import { useUIStore } from './useUIStore';
+import { useCommunicationStore } from './useCommunicationStore';
 import { VALID_TAP_SOUNDS, TapSoundId } from '../services/soundManager';
 
 export interface OrgMembership {
@@ -224,6 +225,10 @@ export const useAuthStore = create<AuthState>((set, get) => {
 
     // Listen for the custom logout event from the API interceptor
     window.addEventListener('auth-logout', () => {
+      try {
+        useCommunicationStore.getState().resetUnreadCounts();
+        useCommunicationStore.getState().resetCommunicationState();
+      } catch (_e) {}
       localStorage.removeItem('auth_user');
       localStorage.removeItem('token');
       sessionStorage.removeItem('token');
@@ -573,6 +578,8 @@ export const useAuthStore = create<AuthState>((set, get) => {
       } catch (_e) {}
 
       try {
+        useCommunicationStore.getState().resetUnreadCounts();
+        useCommunicationStore.getState().resetCommunicationState();
         useUIStore.getState().hideToast();
         useUIStore.getState().setSignOutModalOpen(false);
       } catch (_e) {}
@@ -1000,6 +1007,8 @@ export const useAuthStore = create<AuthState>((set, get) => {
       } catch (_e) {}
 
       try {
+        useCommunicationStore.getState().resetUnreadCounts();
+        useCommunicationStore.getState().resetCommunicationState();
         useUIStore.getState().hideToast();
         useUIStore.getState().setSignOutModalOpen(false);
       } catch (_e) {}

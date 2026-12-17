@@ -41,6 +41,17 @@ const hasConversationMetaAccess = (meta: CommConversationMeta, callerIds: string
   return participants.length === 0 || participants.some((p) => callerIds.includes(String(p)));
 };
 
+const isDirectConversationParticipant = (conversationId: string, callerIds: string[]): boolean => {
+  const cid = String(conversationId || '').trim();
+  if (!cid) return false;
+  if (cid.startsWith('ch_') || cid.startsWith('team_')) return true;
+  if (cid.startsWith('ai_')) {
+    return callerIds.some((c) => cid.endsWith(`_${c}`));
+  }
+  const participants = cid.split('_');
+  return participants.some((p) => callerIds.some((c) => c.toLowerCase() === p.toLowerCase()));
+};
+
 export class MessageController {
   /**
    * GET /api/messages/conversations/:conversationId/messages
@@ -73,7 +84,7 @@ export class MessageController {
         }
       }
 
-      const limit = Math.min(150, Math.max(10, Number(req.query.limit) || 60));
+      const limit = Math.min(150, Math.max(1, Number(req.query.limit) || 60));
       const beforeIso = typeof req.query.before === 'string' ? req.query.before : null;
 
       const whereClause: any = {
@@ -90,11 +101,14 @@ export class MessageController {
       const sqlRows = await CommMessage.findAll({
         where: whereClause,
         order: [['sentAt', 'DESC']],
-        limit,
+        limit: limit + 1,
       });
 
       if (sqlRows.length > 0) {
-        const ordered = sqlRows
+        const hasMore = sqlRows.length > limit;
+        const pageRows = hasMore ? sqlRows.slice(0, limit) : sqlRows;
+        res.setHeader('X-Has-More', hasMore ? 'true' : 'false');
+        const ordered = pageRows
           .reverse()
           .map((m) => serializeCommMessage(m, callerIds))
           .filter((m) => !(m.deletedFor || []).some((id) => callerIds.includes(String(id))));
@@ -322,13 +336,52 @@ export class MessageController {
         order: [['lastMessageAt', 'DESC']],
       });
 
-      const filtered = rows
+      const authorizedConvs = rows
         .map(serializeConversationMeta)
         .filter((c) => {
           if (c.type !== 'dm') return true;
-          if (!c.participantIds || c.participantIds.length === 0) return true;
-          return c.participantIds.some((pid) => callerIds.includes(String(pid)));
+          if (c.participantIds && c.participantIds.length > 0) {
+            return c.participantIds.some((pid) => callerIds.includes(String(pid)));
+          }
+          return c.conversationId.split('_').some((p) => callerIds.some((id) => id.toLowerCase() === p.toLowerCase()));
         });
+
+      const convIds = authorizedConvs.map((c) => c.conversationId);
+      const unreadByConv: Record<string, number> = {};
+      if (convIds.length > 0) {
+        const incomingRows = await CommMessage.findAll({
+          where: {
+            organizationId: orgId,
+            conversationId: { [Op.in]: convIds },
+            senderId: { [Op.notIn]: callerIds },
+            isDeleted: false,
+          },
+          attributes: ['id', 'conversationId', 'readBy', 'deletedFor'],
+        });
+
+        for (const msg of incomingRows) {
+          const deletedFor = safeJsonParse<string[]>(msg.deletedFor, []);
+          if (deletedFor.some((id) => callerIds.includes(String(id)))) continue;
+          const readBy = safeJsonParse<Array<{ userId?: string }>>(msg.readBy, []);
+          const hasRead = readBy.some((r) => callerIds.includes(String(r?.userId || '')));
+          if (!hasRead) {
+            unreadByConv[msg.conversationId] = (unreadByConv[msg.conversationId] || 0) + 1;
+          }
+        }
+      }
+
+      const filtered = authorizedConvs.map((c) => {
+        const authCount = unreadByConv[c.conversationId] || 0;
+        const normalizedCounts = { ...(c.unreadCounts || {}) };
+        callerIds.forEach((id) => {
+          normalizedCounts[id] = authCount;
+        });
+        return {
+          ...c,
+          unreadCount: authCount,
+          unreadCounts: normalizedCounts,
+        };
+      });
 
       return res.json(filtered);
     } catch (err: any) {
@@ -370,6 +423,17 @@ export class MessageController {
       }
       if (!String(content).trim() && !fileUrl) {
         return res.status(400).json({ message: 'Message content or attachment is required.' });
+      }
+      if (conversationType === 'dm' && !isDirectConversationParticipant(String(conversationId), callerIds)) {
+        return res.status(403).json({ message: 'Access denied: You are not a participant in this conversation.' });
+      }
+      if (
+        conversationType === 'dm' &&
+        Array.isArray(participantIds) &&
+        participantIds.length > 0 &&
+        !participantIds.some((p: any) => callerIds.includes(String(p)))
+      ) {
+        return res.status(403).json({ message: 'Access denied: Invalid DM participant list.' });
       }
 
       const result = await createAndPersistMessage({
@@ -427,12 +491,20 @@ export class MessageController {
     try {
       if (!req.user) return res.status(401).json({ message: 'Unauthorized' });
       const { conversationId } = req.params;
+      const orgId = req.organizationId || (req.headers['x-organization-id'] as string) || 'org_default';
       const callerIds = buildUserIdSet({
         id: req.user.id,
         uid: (req.user as any).uid,
         firebaseUid: req.firebaseUid,
         email: req.user.email,
       });
+      if (!isDirectConversationParticipant(conversationId, callerIds)) {
+        return res.status(403).json({ message: 'Access denied: You are not a participant in this conversation.' });
+      }
+      const existingMeta = await CommConversationMeta.findByPk(conversationId);
+      if (existingMeta && !hasConversationMetaAccess(existingMeta, callerIds, orgId)) {
+        return res.status(403).json({ message: 'Access denied' });
+      }
       const privacy = await getUserPrivacyPreferences(req.user.id, req.user.email);
       const { updated, conversation } = await markConversationMessagesRead(
         conversationId,
@@ -559,6 +631,13 @@ export class MessageController {
       if (!callerIds.includes(msg.senderId)) {
         return res.status(403).json({ message: 'Only the sender can edit this message.' });
       }
+      if (msg.isDeleted) {
+        return res.status(400).json({ message: 'Deleted messages cannot be edited.' });
+      }
+      const editWindowMs = Number(process.env.MESSAGE_EDIT_WINDOW_MS || 15 * 60 * 1000);
+      if (editWindowMs > 0 && Date.now() - new Date(msg.sentAt).getTime() > editWindowMs) {
+        return res.status(403).json({ message: 'Edit window has expired for this message.' });
+      }
 
       const cleanContent = sanitizeMessageText(req.body?.content || '');
       if (!cleanContent) return res.status(400).json({ message: 'Content cannot be empty.' });
@@ -593,8 +672,13 @@ export class MessageController {
 
       const mode = req.query.mode === 'everyone' ? 'everyone' : 'me';
       if (mode === 'everyone') {
-        if (!callerIds.includes(msg.senderId)) {
-          return res.status(403).json({ message: 'Only the sender can delete for everyone.' });
+        const isOrgAdmin = String(req.user.role) === 'ROLE_ADMIN';
+        if (!callerIds.includes(msg.senderId) && !isOrgAdmin) {
+          return res.status(403).json({ message: 'Only the sender or an administrator can delete for everyone.' });
+        }
+        const deleteWindowMs = Number(process.env.MESSAGE_DELETE_WINDOW_MS || 24 * 60 * 60 * 1000);
+        if (!isOrgAdmin && deleteWindowMs > 0 && Date.now() - new Date(msg.sentAt).getTime() > deleteWindowMs) {
+          return res.status(403).json({ message: 'Delete-for-everyone retention window has expired.' });
         }
         await msg.update({
           isDeleted: true,
@@ -729,6 +813,11 @@ export class MessageController {
         email: req.user.email,
       });
 
+      if (!isDirectConversationParticipant(conversationId, callerIds)) {
+        return res.status(403).json({ message: 'Access denied: You are not a participant in this conversation.' });
+      }
+
+      const duration = typeof req.body?.duration === 'string' ? req.body.duration : 'always';
       let meta = await CommConversationMeta.findByPk(conversationId);
       if (!meta) {
         meta = await CommConversationMeta.create({
@@ -738,18 +827,19 @@ export class MessageController {
           mutedBy: JSON.stringify([callerUid]),
           archivedBy: JSON.stringify([]),
         });
-        return res.json(serializeConversationMeta(meta));
+        return res.json({ ...serializeConversationMeta(meta), muteDuration: duration });
       }
       if (!hasConversationMetaAccess(meta, callerIds, orgId)) {
         return res.status(403).json({ message: 'Access denied' });
       }
 
       const mutedBy = safeJsonParse<string[]>(meta.mutedBy, []);
-      const next = mutedBy.includes(callerUid)
-        ? mutedBy.filter((u) => u !== callerUid)
+      const isCurrentlyMuted = mutedBy.some((u) => callerIds.includes(String(u)));
+      const next = isCurrentlyMuted
+        ? mutedBy.filter((u) => !callerIds.includes(String(u)))
         : [...mutedBy, callerUid];
       await meta.update({ mutedBy: JSON.stringify(next) });
-      return res.json(serializeConversationMeta(meta));
+      return res.json({ ...serializeConversationMeta(meta), muteDuration: isCurrentlyMuted ? null : duration });
     } catch (err: any) {
       return res.status(500).json({ error: err.message });
     }
@@ -789,6 +879,124 @@ export class MessageController {
         : [...archivedBy, callerUid];
       await meta.update({ archivedBy: JSON.stringify(next) });
       return res.json(serializeConversationMeta(meta));
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
+
+  public static async togglePinConversation(req: AuthRequest, res: Response) {
+    try {
+      if (!req.user) return res.status(401).json({ message: 'Unauthorized' });
+      const { conversationId } = req.params;
+      const orgId = req.organizationId || 'org_default';
+      const callerUid = req.firebaseUid || String((req.user as any).uid || req.user.id);
+      const callerIds = buildUserIdSet({
+        id: req.user.id,
+        uid: (req.user as any).uid,
+        firebaseUid: req.firebaseUid,
+        email: req.user.email,
+      });
+
+      let meta = await CommConversationMeta.findByPk(conversationId);
+      if (!meta) {
+        meta = await CommConversationMeta.create({
+          conversationId,
+          organizationId: orgId,
+          type: conversationId.startsWith('ch_') ? 'channel' : 'dm',
+          mutedBy: JSON.stringify([]),
+          archivedBy: JSON.stringify([]),
+          pinnedBy: JSON.stringify([callerUid]),
+        });
+        return res.json(serializeConversationMeta(meta));
+      }
+      if (!hasConversationMetaAccess(meta, callerIds, orgId)) {
+        return res.status(403).json({ message: 'Access denied' });
+      }
+
+      const pinnedBy = safeJsonParse<string[]>(meta.pinnedBy, []);
+      const next = pinnedBy.includes(callerUid)
+        ? pinnedBy.filter((u) => u !== callerUid)
+        : [...pinnedBy, callerUid];
+      await meta.update({ pinnedBy: JSON.stringify(next) });
+      return res.json(serializeConversationMeta(meta));
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
+
+  public static async markConversationUnread(req: AuthRequest, res: Response) {
+    try {
+      if (!req.user) return res.status(401).json({ message: 'Unauthorized' });
+      const { conversationId } = req.params;
+      const orgId = req.organizationId || 'org_default';
+      const callerUid = req.firebaseUid || String((req.user as any).uid || req.user.id);
+      const callerIds = buildUserIdSet({
+        id: req.user.id,
+        uid: (req.user as any).uid,
+        firebaseUid: req.firebaseUid,
+        email: req.user.email,
+      });
+
+      const meta = await CommConversationMeta.findByPk(conversationId);
+      if (!meta) return res.status(404).json({ message: 'Conversation not found' });
+      if (!hasConversationMetaAccess(meta, callerIds, orgId)) {
+        return res.status(403).json({ message: 'Access denied' });
+      }
+
+      const unreadMap = safeJsonParse<Record<string, number>>(meta.unreadCounts, {});
+      unreadMap[callerUid] = Math.max(1, Number(unreadMap[callerUid] || 0));
+      await meta.update({ unreadCounts: JSON.stringify(unreadMap) });
+      return res.json({ ok: true, conversationId, unreadCount: unreadMap[callerUid] });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
+
+  public static async clearChat(req: AuthRequest, res: Response) {
+    try {
+      if (!req.user) return res.status(401).json({ message: 'Unauthorized' });
+      const { conversationId } = req.params;
+      const orgId = req.organizationId || (req.headers['x-organization-id'] as string) || 'org_default';
+      const callerUid = req.firebaseUid || String((req.user as any).uid || req.user.id);
+      const callerIds = buildUserIdSet({
+        id: req.user.id,
+        uid: (req.user as any).uid,
+        firebaseUid: req.firebaseUid,
+        email: req.user.email,
+      });
+
+      if (!isDirectConversationParticipant(conversationId, callerIds)) {
+        return res.status(403).json({ message: 'Access denied: You are not a participant in this conversation.' });
+      }
+
+      const meta = await CommConversationMeta.findByPk(conversationId);
+      if (meta && !hasConversationMetaAccess(meta, callerIds, orgId)) {
+        return res.status(403).json({ message: 'Access denied' });
+      }
+
+      const rows = await CommMessage.findAll({
+        where: { conversationId, organizationId: orgId },
+      });
+
+      for (const msg of rows) {
+        const deletedFor = safeJsonParse<string[]>(msg.deletedFor, []);
+        if (!deletedFor.some((id) => callerIds.includes(String(id)))) {
+          deletedFor.push(callerUid);
+          await msg.update({ deletedFor: JSON.stringify(deletedFor) });
+        }
+      }
+
+      if (meta) {
+        const unreads = safeJsonParse<Record<string, number>>(meta.unreadCounts, {});
+        callerIds.forEach((id) => {
+          unreads[id] = 0;
+        });
+        await meta.update({ unreadCounts: JSON.stringify(unreads) });
+        emitToUser(callerIds, 'conversation:update', serializeConversationMeta(meta));
+      }
+
+      emitToUser(callerIds, 'conversation:cleared', { conversationId });
+      return res.json({ success: true, conversationId, clearedCount: rows.length });
     } catch (err: any) {
       return res.status(500).json({ error: err.message });
     }

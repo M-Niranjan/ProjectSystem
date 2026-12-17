@@ -55,14 +55,16 @@ export default function MessageComposer({
   const [showMentionMenu, setShowMentionMenu] = useState(false);
   const [mentionQuery, setMentionQuery] = useState('');
 
-  // Voice Recording state (Requirement 22: Record, Stop, Preview, Send, Play, Pause, Seek)
+  // Voice Recording state (Requirement 22: Record, Pause/Resume, Stop, Preview, Send, Play, Pause, Seek, Speed)
   const [isRecording, setIsRecording] = useState(false);
+  const [isRecordingPaused, setIsRecordingPaused] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [audioPreviewUrl, setAudioPreviewUrl] = useState<string | null>(null);
   const [isPlayingPreview, setIsPlayingPreview] = useState(false);
   const [previewCurrentTime, setPreviewCurrentTime] = useState(0);
   const [previewDuration, setPreviewDuration] = useState(0);
+  const [previewSpeed, setPreviewSpeed] = useState<1 | 1.5 | 2>(1);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -212,6 +214,26 @@ export default function MessageComposer({
     }
   };
 
+  const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (item.kind === 'file' && item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (file) {
+          e.preventDefault();
+          const ext = (file.type.split('/')[1] || 'png').replace(/[^a-z0-9]/gi, '');
+          const namedFile = file.name && file.name !== 'image.png'
+            ? file
+            : new File([file], `Pasted_Image_${Date.now()}.${ext}`, { type: file.type });
+          handleFileSelect(namedFile);
+          return;
+        }
+      }
+    }
+  };
+
   const handleFormSubmit = () => {
     if (isUploading) return;
 
@@ -274,6 +296,7 @@ export default function MessageComposer({
 
       mediaRecorder.start(200);
       setIsRecording(true);
+      setIsRecordingPaused(false);
       setRecordingSeconds(0);
       onActivityChange?.('recording');
 
@@ -286,10 +309,36 @@ export default function MessageComposer({
     }
   };
 
+  const handlePauseResumeRecording = () => {
+    const mr = mediaRecorderRef.current;
+    if (!mr || !isRecording) return;
+    try {
+      if (isRecordingPaused) {
+        if (mr.state === 'paused') mr.resume();
+        setIsRecordingPaused(false);
+        if (!recordingTimerRef.current) {
+          recordingTimerRef.current = setInterval(() => {
+            setRecordingSeconds((prev) => prev + 1);
+          }, 1000);
+        }
+      } else {
+        if (mr.state === 'recording') mr.pause();
+        setIsRecordingPaused(true);
+        if (recordingTimerRef.current) {
+          clearInterval(recordingTimerRef.current);
+          recordingTimerRef.current = null;
+        }
+      }
+    } catch {
+      // Fallback if browser MediaRecorder lacks pause/resume
+    }
+  };
+
   const handleStopRecording = () => {
     if (mediaRecorderRef.current && isRecording) {
       mediaRecorderRef.current.stop();
       setIsRecording(false);
+      setIsRecordingPaused(false);
       onActivityChange?.(null);
       if (recordingTimerRef.current) {
         clearInterval(recordingTimerRef.current);
@@ -307,6 +356,7 @@ export default function MessageComposer({
       recordingTimerRef.current = null;
     }
     setIsRecording(false);
+    setIsRecordingPaused(false);
     setRecordingSeconds(0);
     setAudioBlob(null);
     if (audioPreviewUrl && audioPreviewUrl.startsWith('blob:')) {
@@ -314,6 +364,7 @@ export default function MessageComposer({
     }
     setAudioPreviewUrl(null);
     setIsPlayingPreview(false);
+    setPreviewSpeed(1);
   };
 
   const handleSendVoice = async () => {
@@ -354,8 +405,17 @@ export default function MessageComposer({
       previewAudioRef.current.pause();
       setIsPlayingPreview(false);
     } else {
+      previewAudioRef.current.playbackRate = previewSpeed;
       previewAudioRef.current.play();
       setIsPlayingPreview(true);
+    }
+  };
+
+  const togglePreviewSpeed = () => {
+    const next: 1 | 1.5 | 2 = previewSpeed === 1 ? 1.5 : previewSpeed === 1.5 ? 2 : 1;
+    setPreviewSpeed(next);
+    if (previewAudioRef.current) {
+      previewAudioRef.current.playbackRate = next;
     }
   };
 
@@ -530,21 +590,33 @@ export default function MessageComposer({
         <div className="flex gap-2 items-center">
           <div className="flex-1 flex items-center justify-between px-4 py-2 bg-[var(--bg-elevated)] backdrop-blur-xl border border-rose-500/40 rounded-full shadow-[0_2px_8px_rgba(0,0,0,0.3)] min-h-[46px]">
             <div className="flex items-center gap-3">
-              <span className="w-3 h-3 rounded-full bg-rose-500 animate-ping" />
-              <span className="text-sm font-mono font-bold text-rose-400">
+              <span className={`w-3 h-3 rounded-full ${isRecordingPaused ? 'bg-amber-400' : 'bg-rose-500 animate-ping'}`} />
+              <span className={`text-sm font-mono font-bold ${isRecordingPaused ? 'text-amber-400' : 'text-rose-400'}`}>
                 {formatSeconds(recordingSeconds)}
               </span>
-              <span className="text-xs text-[var(--text-muted)] hidden sm:inline">Recording voice note...</span>
+              <span className="text-xs text-[var(--text-muted)] hidden sm:inline">
+                {isRecordingPaused ? 'Recording paused' : 'Recording voice note...'}
+              </span>
             </div>
 
-            <button
-              type="button"
-              onClick={handleDiscardVoice}
-              className="p-1.5 rounded-full text-[var(--text-muted)] hover:text-rose-400 hover:bg-white/5 transition-colors cursor-pointer"
-              title="Discard recording"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={handlePauseResumeRecording}
+                className="p-1.5 rounded-full text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-white/5 transition-colors cursor-pointer"
+                title={isRecordingPaused ? 'Resume recording' : 'Pause recording'}
+              >
+                {isRecordingPaused ? <Play className="w-4 h-4 fill-current" /> : <Pause className="w-4 h-4" />}
+              </button>
+              <button
+                type="button"
+                onClick={handleDiscardVoice}
+                className="p-1.5 rounded-full text-[var(--text-muted)] hover:text-rose-400 hover:bg-white/5 transition-colors cursor-pointer"
+                title="Discard recording"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
           {/* Stop / Finish button */}
@@ -605,6 +677,15 @@ export default function MessageComposer({
                 </div>
               </div>
             </div>
+
+            <button
+              type="button"
+              onClick={togglePreviewSpeed}
+              className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-white/10 hover:bg-white/20 text-[var(--text-primary)] transition-colors cursor-pointer shrink-0"
+              title="Playback speed"
+            >
+              {previewSpeed}x
+            </button>
 
             <button
               type="button"
@@ -676,6 +757,7 @@ export default function MessageComposer({
                 value={text}
                 onChange={handleTextChange}
                 onKeyDown={handleKeyDown}
+                onPaste={handlePaste}
                 placeholder={placeholder}
                 className="w-full bg-transparent border-0 outline-none text-[var(--text-primary)] placeholder:text-[var(--text-muted)] font-normal text-sm sm:text-[15px] leading-5 resize-none px-2 py-1 max-h-32 min-h-[24px]"
               />

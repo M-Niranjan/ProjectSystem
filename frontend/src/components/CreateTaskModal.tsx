@@ -45,7 +45,7 @@ export default function CreateTaskModal() {
       // System Administrator manages the portal only - filter out ROLE_ADMIN from task assignment dropdown
       const assignableUsers = (userRes.data || []).filter((u: any) => u.role !== 'ROLE_ADMIN' && !u.role?.includes('ADMIN'));
       setUsersList(assignableUsers);
-      if (assignableUsers.length > 0) {
+      if (assignableUsers.length > 0 && assignableUsers[0]?.id !== undefined) {
         setAssigneeId(assignableUsers[0].id);
       }
 

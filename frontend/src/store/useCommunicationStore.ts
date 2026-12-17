@@ -39,6 +39,7 @@ export interface ChatMessage {
   fileSize?: number;
   isRead?: boolean;
   isPinned?: boolean;
+  isStarred?: boolean;
   isEdited?: boolean;
   isDeleted?: boolean;
   replyTo?: { id: number | string; senderName: string; content: string } | null;
@@ -124,6 +125,9 @@ interface CommunicationState {
   clearUnread: (key: string) => void;
   incrementUnread: (key: string) => void;
   setUnreadCounts: (counts: Record<string, number>) => void;
+  updateUnreadCounts: (counts: Record<string, number>) => void;
+  removeUnreadCount: (conversationId: string) => void;
+  resetUnreadCounts: () => void;
   toggleMuteConversation: (key: string) => void;
   setMutedConversations: (keys: string[]) => void;
   toggleArchiveConversation: (key: string) => void;
@@ -238,9 +242,42 @@ export const useCommunicationStore = create<CommunicationState>((set, get) => ({
     })),
 
   setUnreadCounts: (counts) =>
-    set((state) => ({
-      unreadCounts: { ...state.unreadCounts, ...counts },
-    })),
+    set({
+      unreadCounts: Object.fromEntries(
+        Object.entries(counts).filter(
+          ([id, count]) =>
+            id.trim() !== '' &&
+            Number.isSafeInteger(count) &&
+            count > 0
+        )
+      ),
+    }),
+
+  updateUnreadCounts: (counts) =>
+    set((state) => {
+      const updated = { ...state.unreadCounts };
+      Object.entries(counts).forEach(([id, count]) => {
+        if (!id.trim() || !Number.isSafeInteger(count) || count < 0) {
+          return;
+        }
+        if (count === 0) {
+          delete updated[id];
+        } else {
+          updated[id] = count;
+        }
+      });
+      return { unreadCounts: updated };
+    }),
+
+  removeUnreadCount: (conversationId) =>
+    set((state) => {
+      const updated = { ...state.unreadCounts };
+      delete updated[conversationId];
+      return { unreadCounts: updated };
+    }),
+
+  resetUnreadCounts: () =>
+    set({ unreadCounts: {} }),
 
   toggleMuteConversation: (key) =>
     set((state) => {

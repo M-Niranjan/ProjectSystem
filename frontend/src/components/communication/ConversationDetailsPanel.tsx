@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   Hash,
@@ -17,7 +17,8 @@ import {
   Link2,
   Trash2,
   Eye,
-  CheckCircle2
+  CheckCircle2,
+  Star
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { resolveAvatar } from '../../services/avatar';
@@ -38,8 +39,11 @@ interface DetailsPanelProps {
   members: ContactItem[];
   messages: ChatMessage[];
   convKey: string;
+  initialSection?: 'overview' | 'members' | 'files' | 'links' | 'starred';
   onOpenPdf?: (doc: { url: string; fileName: string; fileSize?: string; uploadedBy?: string }) => void;
   onClearChat?: () => void;
+  onJumpToMessage?: (msgId: string | number) => void;
+  onToggleStarMessage?: (msg: ChatMessage) => void;
 }
 
 export default function ConversationDetailsPanel({
@@ -51,12 +55,22 @@ export default function ConversationDetailsPanel({
   members,
   messages,
   convKey,
+  initialSection = 'overview',
   onOpenPdf,
   onClearChat,
+  onJumpToMessage,
+  onToggleStarMessage,
 }: DetailsPanelProps) {
-  const [activeSection, setActiveSection] = useState<'overview' | 'members' | 'files' | 'links'>('overview');
+  const [activeSection, setActiveSection] = useState<'overview' | 'members' | 'files' | 'links' | 'starred'>(initialSection);
   const [memberSearch, setMemberSearch] = useState('');
+  const [starredSearch, setStarredSearch] = useState('');
   const [showClearConfirm, setShowClearConfirm] = useState(false);
+
+  useEffect(() => {
+    if (isOpen && initialSection) {
+      setActiveSection(initialSection);
+    }
+  }, [isOpen, initialSection]);
 
   const {
     mutedConversations,
@@ -75,13 +89,13 @@ export default function ConversationDetailsPanel({
   const urlRegex = /(https?:\/\/[^\s]+)/g;
   const sharedLinks: { url: string; text: string; sender: string; time: string }[] = [];
   messages.forEach((m) => {
-    const matches = m.content.match(urlRegex);
+    const matches = (m.content || '').match(urlRegex);
     if (matches) {
       matches.forEach((url) => {
         sharedLinks.push({
           url,
           text: m.content,
-          sender: m.sender.name,
+          sender: m.sender?.name || 'Unknown Sender',
           time: m.createdAt,
         });
       });
@@ -185,7 +199,7 @@ export default function ConversationDetailsPanel({
         </div>
 
         {/* Section Navigation Tabs */}
-        <div className="grid grid-cols-4 p-1.5 bg-[var(--bg-elevated)] border-b border-[var(--border-color)] text-xs font-bold shrink-0">
+        <div className="grid grid-cols-5 p-1.5 bg-[var(--bg-elevated)] border-b border-[var(--border-color)] text-[11px] font-bold shrink-0">
           <button
             onClick={() => setActiveSection('overview')}
             className={`py-1 rounded-lg transition-colors cursor-pointer ${
@@ -194,7 +208,7 @@ export default function ConversationDetailsPanel({
                 : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
             }`}
           >
-            Overview
+            Info
           </button>
           <button
             onClick={() => setActiveSection('members')}
@@ -214,7 +228,7 @@ export default function ConversationDetailsPanel({
                 : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
             }`}
           >
-            Files ({sharedFiles.length})
+            Docs ({sharedFiles.length})
           </button>
           <button
             onClick={() => setActiveSection('links')}
@@ -225,6 +239,16 @@ export default function ConversationDetailsPanel({
             }`}
           >
             Links ({sharedLinks.length})
+          </button>
+          <button
+            onClick={() => setActiveSection('starred')}
+            className={`py-1 rounded-lg transition-colors cursor-pointer ${
+              activeSection === 'starred'
+                ? 'bg-[var(--bg-card)] text-amber-400 shadow-xs font-bold'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
+            }`}
+          >
+            Starred
           </button>
         </div>
 
@@ -377,14 +401,14 @@ export default function ConversationDetailsPanel({
                         <div className="truncate">
                           <p className="text-xs font-bold text-[var(--text-primary)] truncate">{m.fileName || 'Shared Document'}</p>
                           <p className="text-[10px] text-[var(--text-muted)]">
-                            {m.sender.name}
+                            {m.sender?.name || 'Unknown Sender'}
                           </p>
                         </div>
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
                         {isPdf && onOpenPdf && (
                           <button
-                            onClick={() => onOpenPdf({ url: m.fileUrl || '#', fileName: m.fileName || 'Document.pdf', uploadedBy: m.sender.name })}
+                            onClick={() => onOpenPdf({ url: m.fileUrl || '#', fileName: m.fileName || 'Document.pdf', uploadedBy: m.sender?.name || 'Unknown Sender' })}
                             className="p-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-blue-500/25 transition-transform active:scale-95 cursor-pointer"
                             title="Open in PDF Viewer"
                           >
@@ -436,6 +460,75 @@ export default function ConversationDetailsPanel({
                   </a>
                 ))
               )}
+            </div>
+          )}
+
+          {/* 5. Starred Messages */}
+          {activeSection === 'starred' && (
+            <div className="space-y-2.5">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={starredSearch}
+                  onChange={(e) => setStarredSearch(e.target.value)}
+                  placeholder="Search starred messages..."
+                  className="w-full pl-8 pr-3 py-1.5 bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-xl text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-amber-500/50"
+                />
+              </div>
+              {(() => {
+                const starred = messages.filter(
+                  (m) =>
+                    Boolean(m.isStarred) &&
+                    (!starredSearch.trim() ||
+                      (m.content || '').toLowerCase().includes(starredSearch.toLowerCase()) ||
+                      (m.fileName || '').toLowerCase().includes(starredSearch.toLowerCase()))
+                );
+                if (starred.length === 0) {
+                  return (
+                    <div className="text-center py-8 text-[var(--text-muted)] text-xs space-y-2">
+                      <Star className="w-8 h-8 mx-auto opacity-40" />
+                      <p>No starred messages in this conversation</p>
+                    </div>
+                  );
+                }
+                return starred.map((m) => (
+                  <div
+                    key={String(m.id)}
+                    className="p-2.5 bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-xl space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-[var(--text-primary)] truncate">
+                        {m.sender?.name || 'Unknown Sender'}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        {onJumpToMessage && (
+                          <button
+                            type="button"
+                            onClick={() => onJumpToMessage(m.id)}
+                            className="text-[10px] font-semibold text-blue-400 hover:underline cursor-pointer"
+                          >
+                            Jump
+                          </button>
+                        )}
+                        {onToggleStarMessage && (
+                          <button
+                            type="button"
+                            onClick={() => onToggleStarMessage(m)}
+                            className="p-1 text-amber-400 hover:text-[var(--text-muted)] cursor-pointer"
+                            title="Remove star"
+                          >
+                            <Star className="w-3.5 h-3.5 fill-current" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <p className="text-xs text-[var(--text-secondary)] line-clamp-3">
+                      {m.content || m.fileName || 'Attachment'}
+                    </p>
+                  </div>
+                ));
+              })()}
             </div>
           )}
         </div>

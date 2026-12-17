@@ -88,7 +88,10 @@ app.get('/uploads/:filename', async (req, res) => {
     } else if (bearerToken) {
       const verified = await verifyAuthToken(bearerToken);
       if (verified) {
-        isAuthorized = true;
+        const userOrg = verified.user?.organizationId || 'org_default';
+        if (!req.query.org || String(req.query.org).trim() === userOrg || verified.user?.platformAdmin) {
+          isAuthorized = true;
+        }
       }
     }
 
@@ -184,6 +187,14 @@ const initializeServer = async () => {
 
     const httpServer = http.createServer(app);
     initSocketServer(httpServer);
+
+    httpServer.on('error', (err: any) => {
+      if (err?.code === 'EADDRINUSE') {
+        console.error(`Port ${PORT} is already in use (EADDRINUSE). Stop the existing backend instance before starting a new one.`);
+        process.exit(1);
+      }
+      console.error('HTTP server error:', err);
+    });
 
     httpServer.listen(Number(PORT), '0.0.0.0', () => {
       console.log(`Node.js Express + Socket.IO Server running on http://0.0.0.0:${PORT}`);

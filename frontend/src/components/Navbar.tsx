@@ -2,21 +2,21 @@ import { getAvatarByName, resolveAvatar } from '../services/avatar';
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { createPortal } from 'react-dom';
-import { 
-  Bell, 
-  Search, 
-  Mic, 
-  Sun, 
-  Moon, 
-  Plus, 
-  Globe, 
-  Check, 
-  Trash2, 
-  ArrowRight, 
-  Menu, 
-  Building2, 
-  ChevronDown, 
-  User as UserIcon, 
+import {
+  Bell,
+  Search,
+  Mic,
+  Sun,
+  Moon,
+  Plus,
+  Globe,
+  Check,
+  Trash2,
+  ArrowRight,
+  Menu,
+  Building2,
+  ChevronDown,
+  User as UserIcon,
   LogOut,
   CheckSquare,
   CheckCircle2,
@@ -75,14 +75,14 @@ function isDateToday(dateStr: string): boolean {
 
 export default function Navbar() {
   const navigate = useNavigate();
-  const { 
-    darkMode, 
-    toggleTheme, 
-    activeLanguage, 
-    setLanguage, 
+  const {
+    darkMode,
+    toggleTheme,
+    activeLanguage,
+    setLanguage,
     activeView,
-    setView, 
-    setVoiceOverlay, 
+    setView,
+    setVoiceOverlay,
     setPomodoroTimer,
     setProjectModalOpen,
     setTaskModalOpen,
@@ -110,8 +110,10 @@ export default function Navbar() {
   } = useNotificationStore();
 
   const { unreadCounts: chatUnreadCounts } = useCommunicationStore();
-  const totalChatUnreads = Object.values(chatUnreadCounts || {}).reduce((sum, count) => sum + count, 0);
-  const totalNavbarBadge = (unreadCount || 0) + (totalChatUnreads || 0);
+  const totalChatUnreads = Object.values(chatUnreadCounts || {}).reduce((sum, count) => {
+    return sum + (Number.isSafeInteger(count) && count > 0 ? count : 0);
+  }, 0);
+  const totalNavbarBadge = Number.isSafeInteger(unreadCount) && unreadCount > 0 ? unreadCount : 0;
 
   const [showOrgDropdown, setShowOrgDropdown] = useState(false);
   const orgDropdownRef = useRef<HTMLDivElement>(null);
@@ -164,45 +166,45 @@ export default function Navbar() {
   // Request & register Android / Web Push Permission once
   useEffect(() => {
     if (user?.uid || user?.id) {
-      requestMobilePushPermission().catch(() => {});
+      requestMobilePushPermission().catch(() => { });
     }
   }, [user?.uid, user?.id]);
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       const target = event.target as Node;
-      
-      if (showNotifications && 
-          notificationsRef.current && !notificationsRef.current.contains(target) &&
-          notificationButtonRef.current && !notificationButtonRef.current.contains(target)) {
+
+      if (showNotifications &&
+        notificationsRef.current && !notificationsRef.current.contains(target) &&
+        notificationButtonRef.current && !notificationButtonRef.current.contains(target)) {
         setShowNotifications(false);
       }
 
-      if (showQuickCreate && 
-          quickCreateRef.current && !quickCreateRef.current.contains(target) &&
-          quickCreateButtonRef.current && !quickCreateButtonRef.current.contains(target)) {
+      if (showQuickCreate &&
+        quickCreateRef.current && !quickCreateRef.current.contains(target) &&
+        quickCreateButtonRef.current && !quickCreateButtonRef.current.contains(target)) {
         setShowQuickCreate(false);
       }
 
-      if (showLanguages && 
-          languagesRef.current && !languagesRef.current.contains(target) &&
-          languagesButtonRef.current && !languagesButtonRef.current.contains(target)) {
+      if (showLanguages &&
+        languagesRef.current && !languagesRef.current.contains(target) &&
+        languagesButtonRef.current && !languagesButtonRef.current.contains(target)) {
         setShowLanguages(false);
       }
 
-      if (showOrgDropdown && 
-          orgDropdownRef.current && !orgDropdownRef.current.contains(target) &&
-          orgButtonRef.current && !orgButtonRef.current.contains(target)) {
+      if (showOrgDropdown &&
+        orgDropdownRef.current && !orgDropdownRef.current.contains(target) &&
+        orgButtonRef.current && !orgButtonRef.current.contains(target)) {
         setShowOrgDropdown(false);
       }
 
-      if (showProfileDropdown && 
-          profileDropdownRef.current && !profileDropdownRef.current.contains(target) &&
-          profileButtonRef.current && !profileButtonRef.current.contains(target)) {
+      if (showProfileDropdown &&
+        profileDropdownRef.current && !profileDropdownRef.current.contains(target) &&
+        profileButtonRef.current && !profileButtonRef.current.contains(target)) {
         setShowProfileDropdown(false);
       }
     }
-    
+
     document.addEventListener('mousedown', handleClickOutside);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
@@ -272,7 +274,7 @@ export default function Navbar() {
         setProcessingIds(prev => new Set(prev).add(n.id));
         const tasksRes = await api.get('/api/tasks');
         const allTasks: any[] = tasksRes.data || [];
-        
+
         let matchingTask = null;
         if (n.entityId && !isNaN(Number(n.entityId))) {
           matchingTask = allTasks.find(t => t.id === Number(n.entityId));
@@ -359,8 +361,8 @@ export default function Navbar() {
   };
 
   // Filtered notifications
-  const displayedNotifications = notifFilter === 'unread' 
-    ? notifications.filter(n => !n.isRead) 
+  const displayedNotifications = notifFilter === 'unread'
+    ? notifications.filter(n => !n.isRead)
     : notifications;
 
   const todayList = displayedNotifications.filter(n => isDateToday(n.createdAt));
@@ -435,12 +437,12 @@ export default function Navbar() {
     <header className={`fixed top-0 right-0 left-0 z-20 h-14 glass-navbar flex flex-nowrap items-center justify-between gap-2 sm:gap-4 px-2.5 sm:px-4 print:hidden ${sidebarExpanded ? 'lg:pl-[286px]' : 'lg:pl-[92px]'} pl-2.5 sm:pl-4 transition-all duration-200 ease-in-out`}>
       {/* Left: Navigation Drawer Trigger & Active Organization Switcher */}
       <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-shrink-0">
-            <button
-              onClick={toggleSidebar}
-              className="lg:hidden w-10 h-10 flex items-center justify-center rounded-xl bg-[var(--bg-secondary)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] border border-[var(--border-color)] active:scale-95 transition-all cursor-pointer flex-shrink-0"
-              title="Toggle Navigation Menu"
-              aria-label="Toggle Navigation Menu"
-            >
+        <button
+          onClick={toggleSidebar}
+          className="lg:hidden w-10 h-10 flex items-center justify-center rounded-xl bg-[var(--bg-secondary)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] border border-[var(--border-color)] active:scale-95 transition-all cursor-pointer flex-shrink-0"
+          title="Toggle Navigation Menu"
+          aria-label="Toggle Navigation Menu"
+        >
           <Menu className="w-4.5 h-4.5 stroke-[2.2]" />
         </button>
 
@@ -493,11 +495,10 @@ export default function Navbar() {
                             await switchOrganization(org.organizationId);
                           }
                         }}
-                        className={`w-full text-left px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${
-                          isActive
-                            ? 'bg-[var(--bg-active-nav)] border border-[var(--accent-primary)]/30 text-[var(--accent-primary)] font-bold'
-                            : 'hover:bg-[var(--bg-hover)] text-[var(--text-primary)]'
-                        }`}
+                        className={`w-full text-left px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${isActive
+                          ? 'bg-[var(--bg-active-nav)] border border-[var(--accent-primary)]/30 text-[var(--accent-primary)] font-bold'
+                          : 'hover:bg-[var(--bg-hover)] text-[var(--text-primary)]'
+                          }`}
                       >
                         <div className="min-w-0 pr-2">
                           <p className="font-bold truncate">{org.organizationName}</p>
@@ -552,7 +553,7 @@ export default function Navbar() {
 
       {/* Center 2: Desktop Search Bar */}
       <div className="hidden lg:flex items-center gap-2 flex-1 max-w-sm xl:max-w-md min-w-0 mx-3">
-        <div 
+        <div
           onClick={triggerSearchPalette}
           className="w-full h-9 items-center justify-between gap-2 px-3.5 bg-[var(--bg-secondary)] border border-[var(--border-color)] hover:border-[var(--border-glass-highlight)] hover:bg-[var(--bg-hover)] rounded-full text-[var(--text-secondary)] text-xs cursor-pointer transition-all select-none flex"
         >
@@ -587,9 +588,9 @@ export default function Navbar() {
               <Plus className="w-3.5 h-3.5 flex-shrink-0" />
               <span>Create</span>
             </button>
-            
+
             {showQuickCreate && (
-              <div 
+              <div
                 ref={quickCreateRef}
                 className="absolute right-0 mt-2 w-48 glass-dropdown rounded-xl py-1 z-50 animate-in fade-in zoom-in-95 duration-150"
               >
@@ -647,7 +648,7 @@ export default function Navbar() {
             <Globe className="w-4 h-4" />
           </button>
           {showLanguages && (
-            <div 
+            <div
               ref={languagesRef}
               className="absolute right-0 mt-2 w-28 glass-dropdown rounded-xl py-1 z-50 animate-in fade-in zoom-in-95 duration-150"
             >
@@ -675,18 +676,21 @@ export default function Navbar() {
               setView('communication');
               navigate('/messages');
             }}
-            className={`relative w-9 h-9 flex items-center justify-center rounded-full transition-all active:scale-95 cursor-pointer flex-shrink-0 ${
-              location.pathname === '/messages'
-                ? 'bg-[var(--bg-active-nav)] border border-[var(--accent-primary)]/40 text-[var(--accent-primary)]'
-                : 'bg-[var(--bg-secondary)] border border-[var(--border-color)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-            }`}
+            className={`relative w-9 h-9 flex items-center justify-center rounded-full transition-all active:scale-95 cursor-pointer flex-shrink-0 ${location.pathname === '/messages'
+              ? 'bg-[var(--bg-active-nav)] border border-[var(--accent-primary)]/40 text-[var(--accent-primary)]'
+              : 'bg-[var(--bg-secondary)] border border-[var(--border-color)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
             title={totalChatUnreads > 0 ? `Chat (${totalChatUnreads} unread messages)` : "Open Chat"}
             aria-label="Open Chat"
           >
             <MessageSquare className="w-4 h-4 stroke-[2.2]" />
-            <div className="absolute -top-1 -right-1 pointer-events-none">
-              <ChatNotificationBadge count={totalChatUnreads} hasUnread={totalChatUnreads > 0} max={9} size="xs" />
-            </div>
+            {totalChatUnreads > 0 && (
+              <span
+                className="absolute -top-1 -right-1 min-w-5 h-5 px-1 inline-flex items-center justify-center rounded-full bg-blue-600 text-white text-[10px] font-semibold ring-2 ring-[var(--bg-header)] pointer-events-none"
+              >
+                {totalChatUnreads > 99 ? '99+' : totalChatUnreads}
+              </span>
+            )}
           </button>
         </div>
 
@@ -695,24 +699,25 @@ export default function Navbar() {
           <button
             ref={notificationButtonRef}
             onClick={() => setShowNotifications(!showNotifications)}
-            className={`relative w-9 h-9 flex items-center justify-center rounded-full transition-all active:scale-95 cursor-pointer flex-shrink-0 ${
-              showNotifications
-                ? 'bg-[var(--bg-active-nav)] border border-[var(--accent-primary)]/40 text-[var(--accent-primary)]'
-                : 'bg-[var(--bg-secondary)] border border-[var(--border-color)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-            }`}
+            className={`relative w-9 h-9 flex items-center justify-center rounded-full transition-all active:scale-95 cursor-pointer flex-shrink-0 ${showNotifications
+              ? 'bg-[var(--bg-active-nav)] border border-[var(--accent-primary)]/40 text-[var(--accent-primary)]'
+              : 'bg-[var(--bg-secondary)] border border-[var(--border-color)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
             title="Notifications Center"
             aria-label="Notifications Center"
           >
             <Bell className="w-4 h-4" />
             {totalNavbarBadge > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 bg-[var(--status-error)] text-white rounded-full text-[9px] font-bold flex items-center justify-center ring-2 ring-[var(--bg-header)] animate-in fade-in zoom-in-75">
+              <span
+                className="absolute -top-1 -right-1 min-w-5 h-5 px-1 inline-flex items-center justify-center rounded-full bg-red-500 text-white text-[10px] font-semibold ring-2 ring-[var(--bg-header)]"
+              >
                 {totalNavbarBadge > 99 ? '99+' : totalNavbarBadge}
               </span>
             )}
           </button>
-          
+
           {showNotifications && (
-            <div 
+            <div
               ref={notificationsRef}
               className="fixed sm:absolute top-14 sm:top-full left-2 right-2 sm:left-auto sm:right-0 mt-1.5 sm:mt-2 w-auto sm:w-[380px] max-w-[420px] glass-dropdown z-50 overflow-hidden rounded-2xl animate-in fade-in zoom-in-95 duration-150"
             >
@@ -744,7 +749,7 @@ export default function Navbar() {
                   </button>
 
                   {unreadCount > 0 && (
-                    <button 
+                    <button
                       onClick={markAllAsRead}
                       className="text-[10px] font-semibold px-2 py-0.8 bg-[var(--bg-card)] hover:bg-[var(--bg-hover)] border border-[var(--border-color)] text-[var(--text-secondary)] rounded-md cursor-pointer transition-colors flex items-center gap-1"
                       title="Mark all notifications as read"
@@ -760,21 +765,19 @@ export default function Navbar() {
               <div className="flex items-center px-3 py-1.5 border-b border-[var(--border-color)] bg-[var(--bg-secondary)] gap-1.5">
                 <button
                   onClick={() => setNotifFilter('all')}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
-                    notifFilter === 'all'
-                      ? 'bg-[var(--bg-card)] text-[var(--text-primary)] border border-[var(--border-color)] shadow-2xs'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${notifFilter === 'all'
+                    ? 'bg-[var(--bg-card)] text-[var(--text-primary)] border border-[var(--border-color)] shadow-2xs'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
                 >
                   All ({notifications.length})
                 </button>
                 <button
                   onClick={() => setNotifFilter('unread')}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
-                    notifFilter === 'unread'
-                      ? 'bg-[var(--bg-card)] text-[var(--text-primary)] border border-[var(--border-color)] shadow-2xs'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${notifFilter === 'unread'
+                    ? 'bg-[var(--bg-card)] text-[var(--text-primary)] border border-[var(--border-color)] shadow-2xs'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
                 >
                   Unread ({unreadCount})
                 </button>
@@ -844,11 +847,10 @@ export default function Navbar() {
                 navigate('/profile');
                 setView('profile');
               }}
-              className={`w-9 h-9 flex items-center justify-center rounded-full cursor-pointer transition-all flex-shrink-0 relative ${
-                activeView === 'profile'
-                  ? 'ring-2 ring-[var(--accent-primary)] bg-[var(--accent-light)]'
-                  : 'hover:opacity-90 active:scale-95'
-              }`}
+              className={`w-9 h-9 flex items-center justify-center rounded-full cursor-pointer transition-all flex-shrink-0 relative ${activeView === 'profile'
+                ? 'ring-2 ring-[var(--accent-primary)] bg-[var(--accent-light)]'
+                : 'hover:opacity-90 active:scale-95'
+                }`}
               title="My Profile (About)"
               aria-label="My Profile (About)"
             >
@@ -908,11 +910,10 @@ export default function Navbar() {
                                 await switchOrganization(org.organizationId);
                               }
                             }}
-                            className={`w-full text-left px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${
-                              isActive
-                                ? 'bg-[var(--bg-active-nav)] text-[var(--accent-primary)] font-bold'
-                                : 'hover:bg-[var(--bg-hover)] text-[var(--text-primary)]'
-                            }`}
+                            className={`w-full text-left px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${isActive
+                              ? 'bg-[var(--bg-active-nav)] text-[var(--accent-primary)] font-bold'
+                              : 'hover:bg-[var(--bg-hover)] text-[var(--text-primary)]'
+                              }`}
                           >
                             <span className="truncate">{org.organizationName}</span>
                             <span className="font-mono text-[9px] uppercase px-1 py-0.2 rounded bg-[var(--bg-secondary)] border border-[var(--border-color)] text-[var(--text-muted)] shrink-0">
@@ -980,7 +981,7 @@ export default function Navbar() {
                   className="w-full px-3 py-2 bg-[var(--bg-input)] border border-[var(--border-color)] rounded-lg text-[var(--text-primary)] text-xs resize-none"
                 />
               </div>
-              
+
               <div className="flex justify-between items-center pt-1">
                 <button
                   onClick={() => setDeclineModal({ isOpen: false, notification: null, task: null })}
@@ -991,11 +992,10 @@ export default function Navbar() {
                 <button
                   disabled={!declineReasonText.trim()}
                   onClick={confirmDeclineFromNotification}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium ${
-                    declineReasonText.trim()
-                      ? 'bg-[var(--status-error)] text-white hover:opacity-90 cursor-pointer'
-                      : 'bg-[var(--bg-secondary)] text-[var(--text-muted)] cursor-not-allowed'
-                  }`}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium ${declineReasonText.trim()
+                    ? 'bg-[var(--status-error)] text-white hover:opacity-90 cursor-pointer'
+                    : 'bg-[var(--bg-secondary)] text-[var(--text-muted)] cursor-not-allowed'
+                    }`}
                 >
                   Decline Task
                 </button>
@@ -1011,14 +1011,13 @@ export default function Navbar() {
   function renderNotificationCard(n: AppNotification) {
     const isUnread = !n.isRead;
     return (
-      <div 
-        key={n.id} 
+      <div
+        key={n.id}
         onClick={() => handleNotificationItemClick(n)}
-        className={`p-3 transition-colors cursor-pointer flex items-start gap-3 group relative ${
-          isUnread 
-            ? 'bg-[var(--bg-active-nav)]/45 hover:bg-[var(--bg-active-nav)]/75' 
-            : 'hover:bg-[var(--bg-hover)]'
-        }`}
+        className={`p-3 transition-colors cursor-pointer flex items-start gap-3 group relative ${isUnread
+          ? 'bg-[var(--bg-active-nav)]/45 hover:bg-[var(--bg-active-nav)]/75'
+          : 'hover:bg-[var(--bg-hover)]'
+          }`}
       >
         {isUnread && (
           <span className="absolute left-1 top-4 w-1.5 h-1.5 rounded-full bg-[var(--accent-primary)] shrink-0" />

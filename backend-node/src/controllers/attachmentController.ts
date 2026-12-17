@@ -46,6 +46,7 @@ export class AttachmentController {
         }
       }
 
+      const stableUrl = `/uploads/${file.filename}`;
       const signedRelativeUrl = signUploadPath(file.filename, targetOrgId);
       const fileUrl = signedRelativeUrl;
 
@@ -62,7 +63,7 @@ export class AttachmentController {
         try {
           const attachment = await Attachment.create({
             fileName: file.originalname,
-            fileUrl,
+            fileUrl: stableUrl,
             fileType: file.mimetype,
             taskId: taskId ? Number(taskId) : null,
             projectId: projectId ? Number(projectId) : null,
@@ -80,6 +81,7 @@ export class AttachmentController {
       }
 
       return res.json({
+        ...(fullAttachment ? fullAttachment.toJSON() : {}),
         id: fullAttachment?.id || Date.now(),
         fileName: file.originalname,
         fileUrl,
@@ -87,7 +89,6 @@ export class AttachmentController {
         relativeUrl: signedRelativeUrl,
         fileType: file.mimetype,
         size: file.size,
-        ...(fullAttachment ? fullAttachment.toJSON() : {}),
       });
     } catch (err: any) {
       console.error('Error in uploadFile:', err);

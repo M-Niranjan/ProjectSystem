@@ -141,17 +141,14 @@ export default function Timeline() {
   const fetchProjects = async () => {
     try {
       const res = await api.get('/api/projects');
-      if (res.data && res.data.length > 0) {
-        setProjectsList(res.data);
-        if (!activeProjectId) {
-          setActiveProjectId(res.data[0].id);
+      const list = Array.isArray(res.data) ? res.data.filter(Boolean) : [];
+      if (list.length > 0) {
+        setProjectsList(list);
+        if (!activeProjectId && list[0]?.id !== undefined) {
+          setActiveProjectId(list[0].id);
         }
       } else {
-        setProjectsList([
-          { id: 1, name: 'Project Management System (PMS)', description: 'Core ERP & Task Tracking Platform' },
-          { id: 2, name: 'Workflow Automation Suite', description: 'Enterprise Integration Pipeline' }
-        ]);
-        if (!activeProjectId) setActiveProjectId(1);
+        setProjectsList([]);
       }
     } catch (err) {
       setProjectsList([

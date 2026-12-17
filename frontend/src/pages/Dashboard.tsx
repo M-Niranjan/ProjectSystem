@@ -1142,7 +1142,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                   <div className="p-8 text-center text-slate-400 text-xs font-semibold rounded-2xl border border-dashed border-slate-200 dark:border-white/10">
                     No team members added yet. Click &quot;Invite Teammate&quot; above to add members to your workspace.
                   </div>
-                ) : displayTeammates.map((emp) => {
+                ) : displayTeammates.filter((emp) => emp && (emp.id !== undefined || emp.uid !== undefined)).map((emp) => {
                   const empEmailLower = emp.email ? String(emp.email).trim().toLowerCase() : '';
                   const empNameLower = emp.name ? String(emp.name).trim().toLowerCase() : '';
                   const activeEmpTasks = tasksList.filter((t: any) => {
@@ -1166,7 +1166,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                     : workloadPct >= 60 
                     ? 'bg-blue-50 text-blue-700 border-blue-200/80 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-500/30' 
                     : 'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30';
-                  const isSelectedForAssign = newTaskAssigneeId === (emp.id || emp.uid).toString();
+                  const isSelectedForAssign = newTaskAssigneeId === String(emp.id ?? emp.uid ?? '');
 
                   return (
                     <div

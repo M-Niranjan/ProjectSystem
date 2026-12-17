@@ -121,9 +121,10 @@ export default function Boards() {
   const fetchProjects = async () => {
     try {
       const res = await api.get('/api/projects');
-      setProjectsList(res.data);
-      if (!activeProjectId && res.data.length > 0) {
-        setActiveProjectId(res.data[0].id);
+      const list = Array.isArray(res.data) ? res.data.filter(Boolean) : [];
+      setProjectsList(list);
+      if (!activeProjectId && list.length > 0 && list[0]?.id !== undefined) {
+        setActiveProjectId(list[0].id);
       }
     } catch (err) {
       setProjectsList([]);
@@ -383,7 +384,7 @@ export default function Boards() {
       if (!reviewer) return;
       
       // Double check self-approval block
-      if (task.assignee && reviewer.id === task.assignee.id) {
+      if (task.assignee && reviewer?.id && reviewer.id === task.assignee.id) {
         showToast('Self-approval blocked. Assignee cannot approve their own task.', 'warning');
         return;
       }
@@ -461,9 +462,7 @@ export default function Boards() {
             value={
               isProjectFocused
                 ? projectSearchQuery
-                : (projectsList.find(p => p.id === activeProjectId)
-                    ? projectsList.find(p => p.id === activeProjectId).name
-                    : '')
+                : (projectsList.find(p => p?.id === activeProjectId)?.name || '')
             }
             onFocus={() => {
               setIsProjectDropdownOpen(true);

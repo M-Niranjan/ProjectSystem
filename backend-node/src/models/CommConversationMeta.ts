@@ -16,6 +16,7 @@ export interface CommConversationMetaAttributes {
   unreadCounts?: string | null; // JSON Record<string, number>
   mutedBy?: string | null; // JSON string[]
   archivedBy?: string | null; // JSON string[]
+  pinnedBy?: string | null; // JSON string[]
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -34,6 +35,7 @@ export interface CommConversationMetaCreationAttributes
     | 'unreadCounts'
     | 'mutedBy'
     | 'archivedBy'
+    | 'pinnedBy'
   > {}
 
 export class CommConversationMeta
@@ -54,6 +56,7 @@ export class CommConversationMeta
   declare unreadCounts: string | null;
   declare mutedBy: string | null;
   declare archivedBy: string | null;
+  declare pinnedBy: string | null;
 
   declare readonly createdAt: Date;
   declare readonly updatedAt: Date;
@@ -89,6 +92,7 @@ CommConversationMeta.init(
     unreadCounts: DataTypes.TEXT,
     mutedBy: DataTypes.TEXT,
     archivedBy: DataTypes.TEXT,
+    pinnedBy: DataTypes.TEXT,
   },
   {
     sequelize,

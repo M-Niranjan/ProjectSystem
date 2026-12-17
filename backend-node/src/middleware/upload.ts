@@ -20,8 +20,8 @@ const storage = multer.diskStorage({
 
 const ALLOWED_EXTENSIONS = new Set([
   '.pdf', '.png', '.jpg', '.jpeg', '.webp', '.gif',
-  '.doc', '.docx', '.xls', '.xlsx', '.txt', '.csv', '.zip',
-  '.mp3', '.wav', '.ogg', '.webm', '.m4a',
+  '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.txt', '.csv', '.zip',
+  '.mp3', '.wav', '.ogg', '.webm', '.m4a', '.mp4', '.mov', '.mkv',
 ]);
 
 const BLOCKED_EXTENSIONS = new Set([

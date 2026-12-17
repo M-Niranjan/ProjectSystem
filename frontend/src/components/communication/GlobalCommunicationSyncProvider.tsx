@@ -1,4 +1,5 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useCommunicationStore } from '../../store/useCommunicationStore';
 import { useUIStore } from '../../store/useUIStore';
@@ -43,6 +44,15 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
 }) => {
   const { user, token, activeOrganization } = useAuthStore();
   const currentOpenConversationId = useCommunicationStore((s) => s.currentOpenConversationId);
+  const [fbAuthUid, setFbAuthUid] = useState<string | null>(() => firebaseAuth?.currentUser?.uid || null);
+
+  useEffect(() => {
+    if (!firebaseAuth) return;
+    const unsub = onAuthStateChanged(firebaseAuth, (fbUser) => {
+      setFbAuthUid(fbUser?.uid || null);
+    });
+    return () => unsub();
+  }, []);
 
   const currentUid =
     firebaseAuth.currentUser?.uid ||
@@ -90,11 +100,11 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
 
     const flushOutbox = async () => {
       if (!navigator.onLine) return;
-      const queued = getOutboxQueue(orgId);
+      const queued = getOutboxQueue(orgId, currentUid || undefined);
       for (const item of queued) {
         const res = await sendRealtimeMessage(item);
         if (res.ok) {
-          removeOutboxMessage(orgId, item.clientTempId);
+          removeOutboxMessage(orgId, item.clientTempId, currentUid || undefined);
           window.dispatchEvent(
             new CustomEvent('pms-comm-outbox-flushed', {
               detail: { clientTempId: item.clientTempId, message: res.message },
@@ -117,12 +127,14 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
 
         if (Array.isArray(convsRes?.data)) {
           const unreadUpdates: Record<string, number> = {};
+          const authorizedConversationIds = new Set<string>();
           const mutedKeys: string[] = [];
           const archivedKeys: string[] = [];
 
           convsRes.data.forEach((conv: any) => {
             const convId = String(conv.conversationId || conv.id || '');
             if (!convId) return;
+            authorizedConversationIds.add(convId);
 
             let unread = 0;
             if (conv.unreadCounts && typeof conv.unreadCounts === 'object') {
@@ -153,7 +165,15 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
             }
           });
 
-          useCommunicationStore.getState().setUnreadCounts(unreadUpdates);
+          const verifiedCounts = Object.fromEntries(
+            Object.entries(unreadUpdates).filter(
+              ([conversationId, count]) =>
+                authorizedConversationIds.has(conversationId) &&
+                Number.isSafeInteger(count) &&
+                count > 0
+            )
+          );
+          useCommunicationStore.getState().setUnreadCounts(verifiedCounts);
           if (mutedKeys.length) useCommunicationStore.getState().setMutedConversations(mutedKeys);
           if (archivedKeys.length) useCommunicationStore.getState().setArchivedConversations(archivedKeys);
         }
@@ -190,8 +210,22 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
       });
     };
 
+    const processedEventIds = new Set<string>();
+    const MAX_PROCESSED_EVENTS = 5000;
+    const shouldProcessEvent = (eventId: string): boolean => {
+      if (!eventId || processedEventIds.has(eventId)) return false;
+      processedEventIds.add(eventId);
+      if (processedEventIds.size > MAX_PROCESSED_EVENTS) {
+        const oldest = processedEventIds.values().next().value;
+        if (oldest !== undefined) processedEventIds.delete(oldest);
+      }
+      return true;
+    };
+
     const onMessageNew = (msg: any) => {
       if (!msg) return;
+      const msgEventId = String(msg.id || msg.messageId || '');
+      if (msgEventId && !shouldProcessEvent(`msg:${orgId}:${msgEventId}`)) return;
       const senderId = String(msg.senderId || msg.sender?.id || '');
       const convId = String(msg.conversationId || '');
       if (!convId || myIds.includes(senderId)) return;
@@ -224,7 +258,7 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
       if (openConvRef.current === convId && isAppTabActive()) {
         unread = 0;
       }
-      useCommunicationStore.getState().setUnreadCounts({ [convId]: unread });
+      useCommunicationStore.getState().updateUnreadCounts({ [convId]: unread });
     };
 
     const onActivityUpdate = (payload: any) => {
@@ -403,9 +437,9 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
     };
   }, [currentUid, orgId, token, user?.name, user?.email, user?.role, user?.profilePhoto]);
 
-  // 3. FIRESTORE REAL-TIME DELIVERY ACKNOWLEDGMENT (✓ -> ✓✓) WITH STRICT TAB VISIBILITY CHECK
+  // 3. FIRESTORE REAL-TIME DELIVERY ACKNOWLEDGMENT (✓ -> ✓✓) WITH STRICT AUTH & TAB VISIBILITY CHECK
   useEffect(() => {
-    if (!firebaseDb || myIds.length === 0 || !token) {
+    if (!firebaseDb || !fbAuthUid || !orgId || !token) {
       if (deliveryUnsubRef.current) {
         deliveryUnsubRef.current();
         deliveryUnsubRef.current = null;
@@ -414,10 +448,10 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
     }
 
     try {
-      const targetQueryIds = myIds.slice(0, 10);
       const qIncoming = query(
         collection(firebaseDb, 'messages'),
-        where('receiverId', 'in', targetQueryIds),
+        where('organizationId', '==', orgId),
+        where('receiverId', '==', fbAuthUid),
         where('status', '==', 'sent')
       );
 
@@ -498,27 +532,15 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
     };
   }, [currentUid, myIdsKey, token, currentOpenConversationId]);
 
-  // 4. FIRESTORE REAL-TIME UNREAD COUNTER BACKUP
+  // 4. FIRESTORE REAL-TIME UNREAD COUNTER BACKUP (STRICTLY AUTH & ORG SCOPED)
   useEffect(() => {
-    if (!firebaseDb || myIds.length === 0 || !token) return;
-
-    const orgFilter = Array.from(
-      new Set(
-        [
-          orgId,
-          activeOrganization?.organizationId,
-          activeOrganization?.id,
-          (user as any)?.organizationId,
-          'org_default',
-          'default-org',
-        ].filter(Boolean) as string[]
-      )
-    );
+    if (!firebaseDb || !fbAuthUid || !orgId || !token) return;
 
     try {
       const qConversations = query(
         collection(firebaseDb, 'conversations'),
-        where('organizationId', 'in', orgFilter)
+        where('organizationId', '==', orgId),
+        where('participants', 'array-contains', fbAuthUid)
       );
 
       const unsubscribe = onSnapshot(
@@ -563,7 +585,9 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
             distinctUnreads[docSnap.id] = unreadForMe;
           });
 
-          useCommunicationStore.getState().setUnreadCounts(distinctUnreads);
+          if (Object.keys(distinctUnreads).length > 0) {
+            useCommunicationStore.getState().updateUnreadCounts(distinctUnreads);
+          }
         },
         (err) => {
           console.warn('Global unread count listener notice:', err);
@@ -572,7 +596,7 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
 
       return () => unsubscribe();
     } catch {}
-  }, [currentUid, myIdsKey, orgId, token, currentOpenConversationId]);
+  }, [currentUid, fbAuthUid, myIdsKey, orgId, token, currentOpenConversationId]);
 
   return <>{children}</>;
 };

@@ -20,7 +20,7 @@ export default function Reports() {
       const res = await api.get('/api/projects');
       const data = res.data || [];
       setProjectsList(data);
-      if (!activeProjectId && data.length > 0) {
+      if (!activeProjectId && Array.isArray(data) && data.length > 0 && data[0]?.id !== undefined) {
         setActiveProjectId(data[0].id);
       }
     } catch (err: any) {

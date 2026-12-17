@@ -230,10 +230,10 @@ function RoleDashboardRedirect() {
 }
 
 class ErrorBoundary extends React.Component<
-  { children: React.ReactNode },
+  { children: React.ReactNode; resetKey?: string; fallback?: React.ReactNode },
   { hasError: boolean; error: Error | null }
 > {
-  constructor(props: { children: React.ReactNode }) {
+  constructor(props: { children: React.ReactNode; resetKey?: string; fallback?: React.ReactNode }) {
     super(props);
     this.state = { hasError: false, error: null };
   }
@@ -242,12 +242,21 @@ class ErrorBoundary extends React.Component<
     return { hasError: true, error };
   }
 
+  componentDidUpdate(prevProps: { resetKey?: string }) {
+    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ hasError: false, error: null });
+    }
+  }
+
   componentDidCatch(error: Error, errorInfo: any) {
     console.error("Uncaught UI Error:", error, errorInfo);
   }
 
   render() {
     if (this.state.hasError) {
+      if (this.props.fallback !== undefined) {
+        return this.props.fallback;
+      }
       return (
         <div className="p-8 max-w-xl mx-auto my-12 bg-[var(--bg-card)] border border-[var(--status-error)]/30 rounded-3xl text-center space-y-4 shadow-[var(--shadow-card)]">
           <div className="w-14 h-14 mx-auto rounded-2xl bg-[var(--status-error-bg)] border border-[var(--status-error)]/25 text-[var(--status-error)] flex items-center justify-center font-bold text-xl">
@@ -427,24 +436,30 @@ function AppContent() {
         {/* Core Shell Structure */}
         <div className="flex">
           {/* Sidebar */}
-          <Sidebar />
+          <ErrorBoundary resetKey={location.pathname} fallback={null}>
+            <Sidebar />
+          </ErrorBoundary>
 
           {/* Content Wrapper */}
           <div 
             className={`flex-1 flex flex-col ${isMessagesPage ? 'h-[100dvh] max-h-[100dvh] overflow-hidden overscroll-none' : 'min-h-screen overflow-x-hidden'} max-w-full transition-[padding] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${sidebarExpanded ? 'lg:pl-[286px]' : 'lg:pl-[88px]'} pl-0 print:p-0 print:m-0 print:pl-0`}
           >
             {/* Header Frosted Navbar */}
-            <Navbar />
+            <ErrorBoundary resetKey={location.pathname} fallback={null}>
+              <Navbar />
+            </ErrorBoundary>
 
             {/* Mobile Bottom Navigation Dock */}
-            <MobileBottomNav />
+            <ErrorBoundary resetKey={location.pathname} fallback={null}>
+              <MobileBottomNav />
+            </ErrorBoundary>
 
             <main className={`flex-1 min-w-0 max-w-full print:p-0 print:m-0 print:pt-0 print:max-w-none ${
               isMessagesPage
                 ? 'w-full max-w-none flex flex-col h-[calc(100dvh-3.5rem)] max-h-[calc(100dvh-3.5rem)] mt-14 p-0 sm:p-2 overflow-hidden overscroll-none'
                 : 'main-workspace-frame overflow-x-hidden px-3 sm:px-6 md:px-8 pb-24 sm:pb-20 lg:pb-12 w-full max-w-7xl mx-auto'
             }`}>
-              <ErrorBoundary>
+              <ErrorBoundary resetKey={location.pathname}>
                 <motion.div
                   key={location.pathname}
                   initial={{ opacity: 0, y: isMessagesPage ? 0 : 6 }}
