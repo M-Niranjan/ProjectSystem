@@ -35,6 +35,7 @@ import {
   HeartPulse,
 } from 'lucide-react';
 import api from '../services/api';
+import { getNetworkErrorMessage } from '../utils/networkError';
 import { useAuthStore } from '../store/useAuthStore';
 import { useUIStore } from '../store/useUIStore';
 import { normalizeRole, formatRoleName, getDashboardPathForRole } from '../services/authRoles';
@@ -119,6 +120,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
 
   // Shared state
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [isRetrying, setIsRetrying] = useState(false);
   const [stats, setStats] = useState({
     totalProjects: 0,
     activeProjects: 0,
@@ -157,6 +159,8 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
   const [formError, setFormError] = useState('');
 
   const loadDashboardData = async () => {
+    if (isRetrying) return;
+    setIsRetrying(true);
     try {
       setLoadError(null);
       if (isEmployee) {
@@ -237,7 +241,9 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
       }
     } catch (err: any) {
       console.error('Error loading dashboard statistics:', err);
-      setLoadError(err?.response?.data?.message || err?.message || 'Unable to load dashboard metrics. Please try again.');
+      setLoadError(getNetworkErrorMessage(err));
+    } finally {
+      setIsRetrying(false);
     }
   };
 
@@ -936,13 +942,17 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
       {/* ========================================================================= */}
       {loadError && (
         <div className="p-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 text-rose-500 flex items-center justify-between gap-4">
-          <span className="text-xs font-bold">{loadError}</span>
+          <div className="space-y-0.5">
+            <p className="text-xs font-black uppercase tracking-wider">Data unavailable</p>
+            <p className="text-xs font-semibold">{loadError}</p>
+          </div>
           <button
             type="button"
+            disabled={isRetrying}
             onClick={() => loadDashboardData()}
-            className="px-3 py-1.5 rounded-xl bg-rose-500 text-white text-[11px] font-black cursor-pointer hover:bg-rose-600 transition-colors"
+            className="px-3 py-1.5 rounded-xl bg-rose-500 text-white text-[11px] font-black cursor-pointer hover:bg-rose-600 transition-colors disabled:opacity-50"
           >
-            Retry
+            {isRetrying ? 'Retrying...' : 'Retry'}
           </button>
         </div>
       )}

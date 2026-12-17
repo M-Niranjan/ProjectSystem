@@ -2,6 +2,14 @@
 
 All notable changes to this repository must be documented here with date, affected module, root cause, modified files, implemented solution, security/database impact, test results, and remaining limitations.
 
+## 2026-12-17 — Mobile Network Error Repair & Centralized Proxy Config
+- **Affected Module**: Frontend & Backend Networking (`frontend/src/config/network.ts`, `frontend/src/utils/networkError.ts`, `.env`, `.env.development`, `.env.production`, `api.ts`, `socketService.ts`, `vite.config.ts`, `Dashboard.tsx`, `server.ts`, `cors.ts`, `MOBILE_NETWORK_FIX_REPORT.md`).
+- **Implemented Solution**:
+  - Removed hardcoded `VITE_API_BASE_URL=http://192.168.29.230:8080` from `frontend/.env`; created `frontend/src/config/network.ts` (`API_BASE_URL`, `SOCKET_BASE_URL`, `NETWORK_CONFIG`) and `frontend/.env.development` (`VITE_API_URL=/api`) so desktop and Android Chrome dev sessions share the Vite proxy origin.
+  - Updated `vite.config.ts` (`host: '0.0.0.0'`, `port: 5174`, `strictPort: true`, `http://127.0.0.1:8080` targets), `api.ts` (trusted origin & `/api` prefix normalization), `socketService.ts` (`autoConnect: false`, bounded 8-attempt backoff), and `Dashboard.tsx` (`getNetworkErrorMessage` + `isRetrying` guard).
+  - Hardened `backend-node/src/server.ts` (`PORT` validation, `HOST` env, `Cache-Control: no-store` on `/api/health`) and `cors.ts` (`ALLOWED_ORIGINS`).
+- **Test Results**: Backend `tsc` `PASSED`; Frontend `tsc -b && vite build` `PASSED`; `test-communication-runtime.mjs`, `test-unread-sync-e2e.mjs`, `test-multi-org-security.mjs`, and `test-data-integrity.mjs` `PASSED`. Live Android Chrome mobile data connectivity `NOT VERIFIED` in offline sandbox.
+
 ## 2026-12-17 — Android Network Connectivity & API Synchronization Repair
 - **Affected Module**: Networking & Android Configuration (`networkConfig.ts`, `api.ts`, `socketService.ts`, `AdminViews.tsx`, `frontend/android/app/src/debug/res/xml/network_security_config.xml`, `ANDROID_NETWORK_FIX_REPORT.md`).
 - **Implemented Solution**:

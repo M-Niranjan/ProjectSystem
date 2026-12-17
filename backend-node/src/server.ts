@@ -33,7 +33,11 @@ import { DeletionJobService } from './services/deletionJobService';
 
 const app = express();
 app.set('trust proxy', 1);
-const PORT = process.env.PORT || 8080;
+const PORT = Number(process.env.PORT || 8080);
+if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
+  throw new Error(`Invalid backend PORT: ${process.env.PORT}`);
+}
+const HOST = process.env.HOST || '127.0.0.1';
 
 // Security headers & CORS restricted to approved origins
 app.use(securityHeaders);
@@ -46,8 +50,9 @@ app.use(
       return callback(new Error('Origin not allowed by CORS'));
     },
     credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin', 'X-Organization-Id', 'x-organization-id'],
+    maxAge: 600,
   })
 );
 
@@ -143,7 +148,8 @@ app.get('/', (_req, res) => {
   res.json({ message: 'Project Management Node.js API Backend is active and running', status: 'OK' });
 });
 app.get('/api/health', (_req, res) => {
-  res.json({ status: 'OK', timestamp: new Date().toISOString() });
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(200).json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
 // Centralized error handler
@@ -196,8 +202,8 @@ const initializeServer = async () => {
       console.error('HTTP server error:', err);
     });
 
-    httpServer.listen(Number(PORT), '0.0.0.0', () => {
-      console.log(`Node.js Express + Socket.IO Server running on http://0.0.0.0:${PORT}`);
+    httpServer.listen(PORT, HOST, () => {
+      console.info(`Node.js Express + Socket.IO Server running on http://${HOST}:${PORT}`);
     });
 
     // Run default organization Firestore check asynchronously so slow/offline Firestore never blocks server startup

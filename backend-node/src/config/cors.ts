@@ -4,6 +4,7 @@
  */
 export function getAllowedOrigins(): string[] {
   const raw = [
+    process.env.ALLOWED_ORIGINS || '',
     process.env.CORS_ALLOWED_ORIGINS || '',
     process.env.FRONTEND_URL || '',
     process.env.APP_URL || '',

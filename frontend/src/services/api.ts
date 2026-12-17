@@ -1,5 +1,6 @@
 import axios from 'axios';
-import { resolveApiBaseUrl, classifyNetworkError, validateApiConfiguration } from './networkConfig';
+import { NETWORK_CONFIG } from '../config/network';
+import { classifyNetworkError, isNativeCapacitor, validateApiConfiguration } from './networkConfig';
 
 // Force-clear stale mock data when the mock version changes
 const MOCK_VERSION = 'v13-pure-user-data-zero-defaults';
@@ -620,25 +621,45 @@ const mockAdapter = async (config: any) => {
 };
 
 export const getApiBaseUrl = (): string => {
-  return resolveApiBaseUrl();
+  if (isNativeCapacitor()) {
+    return validateApiConfiguration().baseUrl;
+  }
+  return NETWORK_CONFIG.apiUrl.replace(/\/api$/i, '');
 };
 
 const api = axios.create({
-  baseURL: getApiBaseUrl(),
-  timeout: 15000,
+  baseURL: NETWORK_CONFIG.apiUrl,
+  timeout: NETWORK_CONFIG.timeout,
+  headers: {
+    Accept: 'application/json',
+  },
 });
 
-// Interceptor to append JWT token and ensure dynamic baseURL
+// Interceptor to append JWT token and ensure trusted baseURL without double /api prefix
 api.interceptors.request.use(
   (config) => {
-    const validation = validateApiConfiguration();
-    if (!validation.valid) {
-      const cfgErr: any = new Error(validation.reason || 'Invalid API configuration');
-      cfgErr.code = 'ERR_INVALID_API_CONFIG';
-      cfgErr.classifiedError = classifyNetworkError(cfgErr);
-      return Promise.reject(cfgErr);
+    if (isNativeCapacitor()) {
+      const validation = validateApiConfiguration();
+      if (!validation.valid) {
+        const cfgErr: any = new Error(validation.reason || 'Invalid API configuration');
+        cfgErr.code = 'ERR_INVALID_API_CONFIG';
+        cfgErr.classifiedError = classifyNetworkError(cfgErr);
+        return Promise.reject(cfgErr);
+      }
+      config.baseURL = validation.baseUrl;
+    } else {
+      config.baseURL = NETWORK_CONFIG.apiUrl;
+      if (typeof config.url === 'string' && /^https?:\/\//i.test(config.url)) {
+        const targetOrigin = new URL(config.url).origin;
+        const trustedOrigin = new URL(NETWORK_CONFIG.apiUrl, window.location.origin).origin;
+        if (targetOrigin !== trustedOrigin) {
+          return Promise.reject(new Error('Blocked request to untrusted external origin'));
+        }
+      } else if (typeof config.url === 'string' && NETWORK_CONFIG.apiUrl.endsWith('/api')) {
+        if (config.url === '/api') config.url = '';
+        else if (config.url.startsWith('/api/')) config.url = config.url.slice(4);
+      }
     }
-    config.baseURL = validation.baseUrl;
     const token = localStorage.getItem('token') || sessionStorage.getItem('token');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;

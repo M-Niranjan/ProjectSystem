@@ -1,13 +1,14 @@
 import { io, Socket } from 'socket.io-client';
 import api from './api';
-import { resolveSocketUrl, validateApiConfiguration } from './networkConfig';
+import { SOCKET_BASE_URL } from '../config/network';
+import { isNativeCapacitor, resolveSocketUrl, validateApiConfiguration } from './networkConfig';
 
 let socketInstance: Socket | null = null;
 let currentAuthKey = '';
 let onlineListenerAttached = false;
 
 export function resolveSocketServerUrl(): string {
-  return resolveSocketUrl();
+  return isNativeCapacitor() ? resolveSocketUrl() : SOCKET_BASE_URL;
 }
 
 export function getSocket(): Socket | null {
@@ -39,15 +40,17 @@ export function connectSocket(token: string, organizationId: string): Socket | n
   currentAuthKey = authKey;
   const url = resolveSocketServerUrl();
   socketInstance = io(url, {
+    autoConnect: false,
     auth: { token, organizationId: organizationId || 'org_default' },
-    transports: ['websocket', 'polling'],
+    transports: ['polling', 'websocket'],
     reconnection: true,
-    reconnectionAttempts: 12,
-    reconnectionDelay: 1500,
+    reconnectionAttempts: 8,
+    reconnectionDelay: 1000,
     reconnectionDelayMax: 15000,
     randomizationFactor: 0.5,
-    timeout: 12000,
+    timeout: 15000,
   });
+  socketInstance.connect();
 
   if (typeof window !== 'undefined' && !onlineListenerAttached) {
     onlineListenerAttached = true;
