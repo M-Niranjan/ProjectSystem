@@ -105,7 +105,10 @@ CommConversationMeta.init(
       defaultValue: 0,
     },
     readPositions: DataTypes.TEXT,
-    directKey: DataTypes.STRING,
+    directKey: {
+      type: DataTypes.STRING,
+      allowNull: true,
+    },
     mutedBy: DataTypes.TEXT,
     archivedBy: DataTypes.TEXT,
     pinnedBy: DataTypes.TEXT,
@@ -115,7 +118,7 @@ CommConversationMeta.init(
     tableName: 'comm_conversations',
     indexes: [
       { fields: ['organizationId', 'lastMessageAt'] },
-      { unique: true, fields: ['directKey'] },
+      { name: 'comm_conversations_direct_key', unique: true, fields: ['directKey'] },
     ],
   }
 );

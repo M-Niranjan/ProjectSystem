@@ -30,6 +30,7 @@ import { verifyUploadSignature } from './utils/signedUrls';
 
 import { seedInitialAdmin } from './scripts/seedAdmin';
 import { DeletionJobService } from './services/deletionJobService';
+import { ensureCommunicationSchema } from './migrations/ensureCommunicationSchema';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -159,14 +160,16 @@ app.use(errorHandler);
 const initializeServer = async () => {
   try {
     await connectDB();
-    await sequelize.sync();
+    await ensureCommunicationSchema(sequelize);
 
-    // Ensure all model columns exist non-destructively in SQLite tables
+    // Ensure all remaining model columns exist non-destructively in SQLite tables before index sync
     try {
       const models = sequelize.models;
       for (const [_, model] of Object.entries(models)) {
         if ((model as any).tableName) {
           const tableName = (model as any).tableName;
+          const [tables] = await sequelize.query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = '${tableName}';`);
+          if (!Array.isArray(tables) || tables.length === 0) continue;
           const [cols] = await sequelize.query(`PRAGMA table_info(${tableName});`);
           const existing = (cols as any[]).map((c: any) => c.name);
           const modelCols = Object.keys((model as any).rawAttributes);
@@ -186,6 +189,9 @@ const initializeServer = async () => {
         }
       }
     } catch (_syncErr) {}
+
+    await sequelize.sync();
+    console.info('Database schema initialized successfully.');
 
     await seedInitialAdmin();
     console.log('Database synced cleanly and initial Admin provisioned.');

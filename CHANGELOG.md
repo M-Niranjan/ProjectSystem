@@ -2,6 +2,14 @@
 
 All notable changes to this repository must be documented here with date, affected module, root cause, modified files, implemented solution, security/database impact, test results, and remaining limitations.
 
+## 2026-12-18 — Critical SQLite Schema Migration & Backend Startup Repair
+- **Affected Module**: Database Schema & Backend Startup (`backend-node/src/migrations/ensureCommunicationSchema.ts`, `backend-node/src/models/CommConversationMeta.ts`, `backend-node/src/server.ts`, `DATABASE_MIGRATION_FIX_REPORT.md`).
+- **Root Cause**: `backend-node/src/server.ts` called `await sequelize.sync()` before adding missing columns to legacy SQLite tables, causing `CommConversationMeta.sync()` to fail with `SQLITE_ERROR: no such column: directKey` during `CREATE UNIQUE INDEX comm_conversations_direct_key ON comm_conversations (directKey)`.
+- **Implemented Solution**:
+  - Created offline database backup `backend-node/database.sqlite.pre_migration.bak` (`581632` bytes) and preserved all existing rows (`users: 30`, `comm_conversations: 3`, `comm_messages: 6`, `projects: 5`, `tasks: 9`).
+  - Created idempotent, mutex-guarded `ensureCommunicationSchema(sequelize)` in `backend-node/src/migrations/ensureCommunicationSchema.ts` with safe non-duplicate `directKey` backfill, declared `directKey` & `comm_conversations_direct_key` in `CommConversationMeta.ts`, and moved schema migration before `await sequelize.sync()` in `server.ts`.
+- **Test Results**: Backend `tsc` `PASSED`; `PRAGMA integrity_check` (`ok`), `table_info`, `index_list`, idempotency, and legacy disposable DB migration `PASSED`; backend startup + `/api/health` on test port `18080` `PASSED` (port `8080` `BLOCKED` by existing `EADDRINUSE` process); `test-communication-runtime.mjs`, `test-unread-sync-e2e.mjs`, `test-presence-auth.mjs`, `test-multi-org-security.mjs`, and `test-data-integrity.mjs` `PASSED`; Frontend `tsc -b && vite build` `PASSED`. Live Vite proxy (`localhost:5174/api/health`), Firebase Emulator, and Android APK `NOT VERIFIED`.
+
 ## 2026-12-18 — Complete Communication Architecture, Security & Runtime Repair
 - **Affected Module**: Communication & Security (`CommMessage.ts`, `commService.ts`, `messageController.ts`, `useCommunicationStore.ts`, `GlobalCommunicationSyncProvider.tsx`, `Messages.tsx`, `socketService.ts`, `network.ts`, `firestore.rules`, `COMMUNICATION_COMPLETE_FIX_REPORT.md`).
 - **Implemented Solution**:
