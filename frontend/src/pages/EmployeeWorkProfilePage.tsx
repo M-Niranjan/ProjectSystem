@@ -224,7 +224,7 @@ export default function EmployeeWorkProfilePage() {
                 />
                 <path
                   className="text-emerald-500 transition-all duration-700 ease-out"
-                  strokeDasharray={`${profile.completionRate}, 100`}
+                  strokeDasharray={`${profile.assignedTasksCount > 0 ? profile.completionRate : 0}, 100`}
                   d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
                   fill="none"
                   stroke="currentColor"
@@ -232,7 +232,9 @@ export default function EmployeeWorkProfilePage() {
                   strokeLinecap="round"
                 />
               </svg>
-              <span className="absolute text-[11px] font-black text-slate-900 dark:text-white">{profile.completionRate}%</span>
+              <span className="absolute text-[11px] font-black text-slate-900 dark:text-white">
+                {profile.assignedTasksCount > 0 ? `${profile.completionRate}%` : 'N/A'}
+              </span>
             </div>
           </div>
         </div>

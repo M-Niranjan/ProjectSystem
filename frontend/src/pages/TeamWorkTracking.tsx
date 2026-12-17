@@ -1,5 +1,5 @@
 import { getAvatarByName, resolveAvatar } from '../services/avatar';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -105,6 +105,7 @@ export default function TeamWorkTracking() {
 
   // Data states
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [employees, setEmployees] = useState<EmployeeProfileData[]>([]);
   const [tasks, setTasks] = useState<any[]>([]);
   const [projects, setProjects] = useState<any[]>([]);
@@ -139,6 +140,7 @@ export default function TeamWorkTracking() {
   const loadData = async (silent = false) => {
     if (!silent) setLoading(true);
     const data = await getTrackingOverviewData();
+    setLoadError((data as any).error || null);
     setEmployees(data.employees || []);
     setTasks(data.tasks || []);
     setProjects(data.projects || []);
@@ -161,9 +163,13 @@ export default function TeamWorkTracking() {
   const isEmployeeRole = user?.role === 'ROLE_EMPLOYEE';
 
   // Role-scoped tasks: Team leaders track ALL employee tasks; Employees track ONLY their own assigned tasks.
-  const scopedTasks = isEmployeeRole
+  const roleScopedTasks = isEmployeeRole
     ? tasks.filter((t) => t.assignee && (t.assignee.id === user?.id || t.assignee.name === user?.name))
     : tasks;
+
+  const scopedTasks = selectedProjectId
+    ? roleScopedTasks.filter((t) => String(t.project?.id || t.projectId || '') === String(selectedProjectId))
+    : roleScopedTasks;
 
   // Role-scoped employee list: Team leaders track ALL employees; Employees see ONLY their own record.
   const scopedEmployees = isEmployeeRole
@@ -195,21 +201,66 @@ export default function TeamWorkTracking() {
     return true;
   }).length;
 
-  const overallProgress =
-    scopedTasks.length > 0 ? Math.round((totalCompletedTasks / scopedTasks.length) * 100) : 100;
+  const overallProgress: number | null =
+    scopedTasks.length > 0 ? Math.round((totalCompletedTasks / scopedTasks.length) * 100) : null;
 
-  // Recharts Data Transformation
-  const weeklyCompletionData = [
-    { day: 'Mon', completed: 4, assigned: 6, velocity: 85 },
-    { day: 'Tue', completed: 7, assigned: 8, velocity: 90 },
-    { day: 'Wed', completed: 5, assigned: 7, velocity: 88 },
-    { day: 'Thu', completed: 9, assigned: 9, velocity: 96 },
-    { day: 'Fri', completed: 6, assigned: 8, velocity: 92 },
-    { day: 'Sat', completed: 3, assigned: 4, velocity: 94 },
-    { day: 'Sun', completed: 2, assigned: 2, velocity: 100 },
-  ];
+  const avgVelocityLabel =
+    scopedTasks.length > 0 ? `${Math.round((totalCompletedTasks / scopedTasks.length) * 100)}%` : 'N/A';
 
-  const workloadDistributionData = employees.map((emp) => ({
+  // Real-time Recharts Data Transformation from actual task timestamps & local timezone calendar days
+  const weeklyCompletionData = useMemo(() => {
+    const rangeDays = dateRange === '90D' ? 90 : dateRange === '30D' ? 30 : 7;
+    const bucketCount = 7;
+    const bucketSpan = Math.max(1, Math.ceil(rangeDays / bucketCount));
+    const now = new Date();
+    const todayLocal = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+    const buckets: { label: string; startMs: number; endMs: number; completed: number; assigned: number }[] = [];
+    for (let i = bucketCount - 1; i >= 0; i--) {
+      const endDay = new Date(todayLocal);
+      endDay.setDate(todayLocal.getDate() - i * bucketSpan);
+      const startDay = new Date(endDay);
+      startDay.setDate(endDay.getDate() - (bucketSpan - 1));
+      const endMs = endDay.getTime() + 86400000 - 1;
+      const label =
+        bucketSpan === 1
+          ? endDay.toLocaleDateString(undefined, { weekday: 'short' })
+          : `${startDay.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
+      buckets.push({
+        label,
+        startMs: startDay.getTime(),
+        endMs,
+        completed: 0,
+        assigned: 0,
+      });
+    }
+
+    scopedTasks.forEach((t) => {
+      const assignedDate = t.createdAt ? new Date(t.createdAt) : null;
+      if (assignedDate && !isNaN(assignedDate.getTime())) {
+        const ms = assignedDate.getTime();
+        const b = buckets.find((bk) => ms >= bk.startMs && ms <= bk.endMs);
+        if (b) b.assigned += 1;
+      }
+      if (t.status === 'COMPLETED') {
+        const compRaw = t.completedAt || t.updatedAt || t.createdAt;
+        const compDate = compRaw ? new Date(compRaw) : null;
+        if (compDate && !isNaN(compDate.getTime())) {
+          const ms = compDate.getTime();
+          const b = buckets.find((bk) => ms >= bk.startMs && ms <= bk.endMs);
+          if (b) b.completed += 1;
+        }
+      }
+    });
+
+    return buckets.map((b) => ({
+      day: b.label,
+      completed: b.completed,
+      assigned: b.assigned,
+    }));
+  }, [scopedTasks, dateRange]);
+
+  const workloadDistributionData = scopedEmployees.map((emp) => ({
     name: emp.name,
     assigned: emp.assignedTasksCount,
     inProgress: emp.inProgressTasksCount,
@@ -217,12 +268,13 @@ export default function TeamWorkTracking() {
     overdue: emp.overdueTasksCount,
   }));
 
+  const hasPieActivity = totalCompletedTasks + totalActiveTasks + overdueTasksCount + activeBlockersCount > 0;
   const overduePieData = [
-    { name: 'On-Time Completed', value: Math.max(totalCompletedTasks, 1) },
-    { name: 'In-Progress Active', value: Math.max(totalActiveTasks, 1) },
-    { name: 'Overdue Items', value: Math.max(overdueTasksCount, 0) },
-    { name: 'Active Blockers', value: Math.max(activeBlockersCount, 0) },
-  ];
+    { name: 'On-Time Completed', value: totalCompletedTasks },
+    { name: 'In-Progress Active', value: totalActiveTasks },
+    { name: 'Overdue Items', value: overdueTasksCount },
+    { name: 'Active Blockers', value: activeBlockersCount },
+  ].filter((d) => d.value > 0);
 
   // Blocker Submission Handler
   const handleBlockerSubmit = async (e: React.FormEvent) => {
@@ -405,6 +457,21 @@ export default function TeamWorkTracking() {
         </div>
       </div>
 
+      {loadError && (
+        <div className="p-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 text-rose-500 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2 text-xs font-bold">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{loadError}</span>
+          </div>
+          <button
+            onClick={() => loadData()}
+            className="px-3 py-1.5 rounded-xl bg-rose-500 text-white text-[11px] font-black cursor-pointer hover:bg-rose-600 transition-colors"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       {/* ========================================================================= */}
       {/* TAB 1: OVERVIEW DASHBOARD */}
       {/* ========================================================================= */}
@@ -453,9 +520,11 @@ export default function TeamWorkTracking() {
                 <span className="text-[10px] font-black uppercase tracking-wider">Overall Progress</span>
                 <Sparkles className="w-4 h-4 text-purple-500" />
               </div>
-              <p className="text-2xl font-black text-slate-900 dark:text-white">{overallProgress}%</p>
+              <p className="text-2xl font-black text-slate-900 dark:text-white">
+                {overallProgress !== null ? `${overallProgress}%` : 'N/A'}
+              </p>
               <div className="w-full h-1.5 bg-slate-200 dark:bg-white/10 rounded-full overflow-hidden">
-                <div className="h-full bg-gradient-to-r from-blue-500 to-purple-500" style={{ width: `${overallProgress}%` }} />
+                <div className="h-full bg-gradient-to-r from-blue-500 to-purple-500" style={{ width: `${overallProgress ?? 0}%` }} />
               </div>
             </div>
 
@@ -483,12 +552,18 @@ export default function TeamWorkTracking() {
                   </p>
                 </div>
                 <span className="text-[10px] font-black px-2.5 py-1 bg-blue-500/10 text-blue-500 rounded-lg">
-                  Avg Velocity: 92%
+                  Completion Ratio: {avgVelocityLabel}
                 </span>
               </div>
 
               <div className="h-64 w-full">
-                <ResponsiveContainer width="100%" height="100%">
+                {scopedTasks.length === 0 ? (
+                  <div className="h-full flex flex-col items-center justify-center text-center text-slate-400 text-xs font-semibold border border-dashed border-slate-200 dark:border-white/10 rounded-2xl">
+                    <TrendingUp className="w-6 h-6 mb-2 opacity-40" />
+                    No task activity recorded.
+                  </div>
+                ) : (
+                  <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={weeklyCompletionData}>
                     <defs>
                       <linearGradient id="colorCompleted" x1="0" y1="0" x2="0" y2="1">
@@ -519,6 +594,7 @@ export default function TeamWorkTracking() {
                     <Area type="monotone" dataKey="assigned" stroke="#8B5CF6" strokeWidth={2} strokeDasharray="4 4" fillOpacity={1} fill="url(#colorAssigned)" name="Assigned Tasks" />
                   </AreaChart>
                 </ResponsiveContainer>
+                )}
               </div>
             </div>
 
@@ -534,32 +610,41 @@ export default function TeamWorkTracking() {
               </div>
 
               <div className="h-56 w-full relative flex items-center justify-center">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie data={overduePieData} cx="50%" cy="50%" innerRadius={55} outerRadius={80} paddingAngle={4} dataKey="value">
-                      {overduePieData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={CHART_COLORS.pieColors[index % CHART_COLORS.pieColors.length]} />
-                      ))}
-                    </Pie>
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: 'var(--chart-tooltip-bg)',
-                        borderColor: 'var(--chart-tooltip-border)',
-                        borderRadius: '12px',
-                        color: 'var(--chart-tooltip-text)',
-                        fontSize: '12px',
-                        fontWeight: 'bold',
-                        boxShadow: 'var(--shadow-elevated)',
-                      }}
-                      itemStyle={{ color: 'var(--chart-tooltip-text)' }}
-                    />
-                  </PieChart>
-                </ResponsiveContainer>
+                {!hasPieActivity ? (
+                  <div className="h-full w-full flex flex-col items-center justify-center text-center text-slate-400 text-xs font-semibold border border-dashed border-slate-200 dark:border-white/10 rounded-2xl">
+                    <BarChart3 className="w-6 h-6 mb-2 opacity-40" />
+                    No task activity recorded.
+                  </div>
+                ) : (
+                  <>
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie data={overduePieData} cx="50%" cy="50%" innerRadius={55} outerRadius={80} paddingAngle={4} dataKey="value">
+                          {overduePieData.map((entry, index) => (
+                            <Cell key={`cell-${index}`} fill={CHART_COLORS.pieColors[index % CHART_COLORS.pieColors.length]} />
+                          ))}
+                        </Pie>
+                        <Tooltip
+                          contentStyle={{
+                            backgroundColor: 'var(--chart-tooltip-bg)',
+                            borderColor: 'var(--chart-tooltip-border)',
+                            borderRadius: '12px',
+                            color: 'var(--chart-tooltip-text)',
+                            fontSize: '12px',
+                            fontWeight: 'bold',
+                            boxShadow: 'var(--shadow-elevated)',
+                          }}
+                          itemStyle={{ color: 'var(--chart-tooltip-text)' }}
+                        />
+                      </PieChart>
+                    </ResponsiveContainer>
 
-                <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                  <span className="text-xl font-black text-slate-900 dark:text-white">{scopedTasks.length}</span>
-                  <span className="text-[9px] font-bold text-slate-400 uppercase">Total Tasks</span>
-                </div>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                      <span className="text-xl font-black text-slate-900 dark:text-white">{scopedTasks.length}</span>
+                      <span className="text-[9px] font-bold text-slate-400 uppercase">Total Tasks</span>
+                    </div>
+                  </>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-2 text-[10px] font-bold pt-2 border-t border-slate-200/30 dark:border-white/5">
@@ -714,9 +799,11 @@ export default function TeamWorkTracking() {
                         <td className="p-3 text-center">
                           <div className="flex items-center justify-center gap-2">
                             <div className="w-16 h-1.5 bg-slate-200 dark:bg-white/10 rounded-full overflow-hidden">
-                              <div className="h-full bg-emerald-500" style={{ width: `${emp.completionRate}%` }} />
+                              <div className="h-full bg-emerald-500" style={{ width: `${emp.assignedTasksCount > 0 ? emp.completionRate : 0}%` }} />
                             </div>
-                            <span className="text-[10px] font-black">{emp.completionRate}%</span>
+                            <span className="text-[10px] font-black">
+                              {emp.assignedTasksCount > 0 ? `${emp.completionRate}%` : 'N/A'}
+                            </span>
                           </div>
                         </td>
 
@@ -1177,7 +1264,9 @@ function EmployeeWorkProfileModal({
         <div className="space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 border-b border-[var(--border-color)] pb-2">
             <span className="text-xs font-black uppercase text-[var(--text-muted)] tracking-wider">Active Assigned Tasks ({(profile.tasksList || []).length})</span>
-            <span className="text-[11px] font-bold text-[var(--accent-primary)]">Completion Rate: {profile.completionRate}%</span>
+            <span className="text-[11px] font-bold text-[var(--accent-primary)]">
+              Completion Rate: {profile.assignedTasksCount > 0 ? `${profile.completionRate}%` : 'N/A'}
+            </span>
           </div>
           <div className="space-y-2 max-h-44 overflow-y-auto pr-1">
             {(profile.tasksList || []).length > 0 ? (

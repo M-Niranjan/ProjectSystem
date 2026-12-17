@@ -1,11 +1,32 @@
 import { Response } from 'express';
-import { ChatMessage, User, Project } from '../models';
+import { ChatMessage, User, Project, Role } from '../models';
 import { AuthRequest } from '../middleware/auth';
 
 export class ChatController {
+  private static async verifyProjectAccess(req: AuthRequest, projectId: number): Promise<{ project?: Project; errorStatus?: number; errorMessage?: string }> {
+    const project = await Project.findByPk(projectId, {
+      include: [{ model: User, as: 'members', attributes: ['id'], through: { attributes: [] } }],
+    });
+    if (!project) return { errorStatus: 404, errorMessage: 'Project not found' };
+    if (!req.organizationId || (project.organizationId && project.organizationId !== req.organizationId)) {
+      return { errorStatus: 403, errorMessage: 'Forbidden: Project belongs to another organization.' };
+    }
+    const isOwner = project.ownerId === req.user?.id;
+    const isMember = (project as any).members?.some((m: any) => m.id === req.user?.id);
+    if (!isOwner && !isMember && req.user?.role !== Role.ROLE_ADMIN) {
+      return { errorStatus: 403, errorMessage: 'Forbidden: You are not a member of this project.' };
+    }
+    return { project };
+  }
+
   public static async getProjectMessages(req: AuthRequest, res: Response) {
     try {
+      if (!req.user) return res.status(401).send('Unauthorized');
       const projectId = parseInt(req.params.projectId);
+      const access = await ChatController.verifyProjectAccess(req, projectId);
+      if (access.errorStatus) {
+        return res.status(access.errorStatus).send(access.errorMessage);
+      }
       const messages = await ChatMessage.findAll({
         where: { projectId },
         include: [
@@ -30,6 +51,11 @@ export class ChatController {
 
       if (!targetProjectId) {
         return res.status(400).send('Project ID is required');
+      }
+
+      const access = await ChatController.verifyProjectAccess(req, Number(targetProjectId));
+      if (access.errorStatus) {
+        return res.status(access.errorStatus).send(access.errorMessage);
       }
 
       const msg = await ChatMessage.create({

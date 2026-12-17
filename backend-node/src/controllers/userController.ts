@@ -1,8 +1,9 @@
 import { Response } from 'express';
+import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { User } from '../models/User';
 import { AuthRequest } from '../middleware/auth';
-import { FirebaseAdminService, firebaseFirestore, FieldValue } from '../config/firebaseAdmin';
+import { FirebaseAdminService, firebaseFirestore, FieldValue, firebaseAdminAuth } from '../config/firebaseAdmin';
 
 export class UserController {
   public static async getCurrentUserProfile(req: AuthRequest, res: Response) {
@@ -39,6 +40,24 @@ export class UserController {
         return res.status(404).json({ message: `User not found: ${id}` });
       }
 
+      if (
+        req.organizationId &&
+        user.organizationId &&
+        user.organizationId !== req.organizationId &&
+        !req.user?.platformAdmin
+      ) {
+        let sameOrgViaFirestore = false;
+        try {
+          const mList = await FirebaseAdminService.getUserOrgMemberships(String(user.id), user.email);
+          sameOrgViaFirestore = mList.some(
+            m => m.organizationId === req.organizationId && String(m.status || 'active').toLowerCase() === 'active'
+          );
+        } catch {}
+        if (!sameOrgViaFirestore) {
+          return res.status(403).json({ message: 'Forbidden: User belongs to another organization.' });
+        }
+      }
+
       const obj: any = user.toJSON();
       if (typeof obj.preferences === 'string') {
         try {
@@ -68,8 +87,9 @@ export class UserController {
           email: req.user.email.toLowerCase(),
           name: req.user.name || 'User',
           role: (req.user.role as any) || 'ROLE_EMPLOYEE',
-          password: await bcrypt.hash(Math.random().toString(36), 10),
+          password: await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10),
           status: 'active',
+          organizationId: req.organizationId || req.user.organizationId || 'org_default',
         });
       }
       if (!user) {
@@ -111,7 +131,27 @@ export class UserController {
       }
 
       if (profileDetails.password && profileDetails.password.trim()) {
-        user.password = await bcrypt.hash(profileDetails.password.trim(), 10);
+        const currentPwd = String(profileDetails.currentPassword || '').trim();
+        if (!currentPwd) {
+          return res.status(400).json({ message: 'Current password is required to set a new password.' });
+        }
+        const isValid = await bcrypt.compare(currentPwd, user.password);
+        if (!isValid) {
+          return res.status(403).json({ message: 'Current password is incorrect.' });
+        }
+        const nextPwd = profileDetails.password.trim();
+        if (nextPwd.length < 6) {
+          return res.status(400).json({ message: 'New password must be at least 6 characters long.' });
+        }
+        if (firebaseAdminAuth) {
+          const fbAuthUser = await FirebaseAdminService.getAuthUserByEmail(user.email).catch(() => null);
+          if (fbAuthUser?.uid) {
+            await FirebaseAdminService.updateAuthUserPassword(fbAuthUser.uid, nextPwd);
+            await firebaseAdminAuth.revokeRefreshTokens(fbAuthUser.uid).catch(() => {});
+          }
+        }
+        user.password = await bcrypt.hash(nextPwd, 10);
+        user.tokenVersion = (user.tokenVersion ?? 0) + 1;
       }
 
       await user.save();

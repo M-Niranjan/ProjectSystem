@@ -7,13 +7,14 @@ import { useLiveRefresh } from '../hooks/useLiveRefresh';
 
 export default function MyPerformance() {
   const { user } = useAuthStore();
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [stats, setStats] = useState({
     completed: 0,
     pending: 0,
     overdue: 0,
     completionRate: 0,
     totalHours: 0,
-    avgCompletionTime: '0 hrs',
+    avgCompletionTime: 'N/A',
   });
 
   const [weeklyData, setWeeklyData] = useState([
@@ -27,6 +28,7 @@ export default function MyPerformance() {
 
   const fetchEmployeeStats = async () => {
     try {
+      setLoadError(null);
       const res = await api.get('/api/tasks');
       const tasks = res.data || [];
         const my = tasks.filter((t: any) => t.assignee && (t.assignee.id === user?.id || t.assignee.name === user?.name));
@@ -35,7 +37,7 @@ export default function MyPerformance() {
         const now = new Date();
         const overdue = my.filter((t: any) => t.status !== 'COMPLETED' && t.dueDate && new Date(t.dueDate) < now).length;
         const totalHours = my.reduce((acc: number, t: any) => acc + (t.actualTime || t.estimatedTime || 0), 0);
-        const avgTime = done > 0 ? `${(totalHours / done).toFixed(1)} hrs` : '0 hrs';
+        const avgTime = done > 0 ? `${(totalHours / done).toFixed(1)} hrs` : 'N/A';
 
         setStats({
           completed: done,
@@ -79,14 +81,15 @@ export default function MyPerformance() {
           { day: 'Fri', hours: Number(dayMap.Fri.hours.toFixed(1)), completed: dayMap.Fri.completed },
           { day: 'Sat', hours: Number(dayMap.Sat.hours.toFixed(1)), completed: dayMap.Sat.completed },
         ]);
-      } catch (err) {
+      } catch (err: any) {
+        setLoadError(err?.response?.data?.message || err?.message || 'Unable to load performance metrics.');
         setStats({
           completed: 0,
           pending: 0,
           overdue: 0,
           completionRate: 0,
           totalHours: 0,
-          avgCompletionTime: '0 hrs',
+          avgCompletionTime: 'N/A',
         });
       }
     };
@@ -111,12 +114,26 @@ export default function MyPerformance() {
       </div>
 
       {/* Top Metric Cards */}
+      {loadError && (
+        <div className="p-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 text-rose-500 flex items-center justify-between gap-4">
+          <span className="text-xs font-bold">{loadError}</span>
+          <button
+            type="button"
+            onClick={() => fetchEmployeeStats()}
+            className="px-3 py-1.5 rounded-xl bg-rose-500 text-white text-[11px] font-black cursor-pointer hover:bg-rose-600 transition-colors"
+          >
+            Retry
+          </button>
+        </div>
+      )}
       <div className="grid grid-cols-1 xs:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-6">
         <div className="glass-card-dashboard group p-4 sm:p-5 relative overflow-hidden flex flex-col justify-between cursor-pointer">
           <div className="flex justify-between items-start gap-2">
             <div className="min-w-0">
               <p className="text-[10px] font-black uppercase text-slate-400 truncate">Completion Rate</p>
-              <h3 className="text-xl sm:text-2xl font-black text-slate-800 dark:text-white mt-1">{stats.completionRate}%</h3>
+              <h3 className="text-xl sm:text-2xl font-black text-slate-800 dark:text-white mt-1">
+                {stats.completed + stats.pending > 0 ? `${stats.completionRate}%` : 'N/A'}
+              </h3>
             </div>
             <div className="hd-icon-container bg-emerald-500/10 text-emerald-500 border-emerald-500/20 shrink-0">
               <TrendingUp className="w-5 h-5 hd-icon-badge text-emerald-500" />

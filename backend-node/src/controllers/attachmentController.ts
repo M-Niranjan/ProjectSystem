@@ -1,6 +1,9 @@
 import { Response } from 'express';
+import fs from 'fs';
 import { Attachment, User, Task, Project } from '../models';
 import { AuthRequest } from '../middleware/auth';
+import { validateFileSignature } from '../middleware/upload';
+import { signUploadPath } from '../utils/signedUrls';
 
 export class AttachmentController {
   public static async uploadFile(req: AuthRequest, res: Response) {
@@ -10,46 +13,70 @@ export class AttachmentController {
 
       const { taskId, projectId } = req.body;
       const file = req.file;
+      const targetOrgId = req.organizationId || 'org_default';
 
-      const host = req.get('host') || 'localhost:8080';
-      const protocol = req.protocol === 'https' || req.get('x-forwarded-proto') === 'https' ? 'https' : 'http';
-      const fileUrl = `${protocol}://${host}/uploads/${file.filename}`;
-
-      let resolvedUploadedById = req.user.id;
-      let sqlUser = null;
-      if (req.user.email) {
-        sqlUser = await User.findOne({ where: { email: req.user.email.toLowerCase() } }).catch(() => null);
+      if (!validateFileSignature(file.path, file.originalname)) {
+        try { fs.unlinkSync(file.path); } catch {}
+        return res.status(400).json({ message: 'Invalid file signature: file contents do not match its extension.' });
       }
-      if (sqlUser) {
-        resolvedUploadedById = sqlUser.id;
-      } else if (typeof resolvedUploadedById !== 'number' || resolvedUploadedById === 900000) {
-        // Fallback to first existing user in DB so foreign key constraint does not fail
-        const fallbackUser = await User.findOne().catch(() => null);
-        if (fallbackUser) {
-          resolvedUploadedById = fallbackUser.id;
-        } else {
-          resolvedUploadedById = 1;
+
+      if (projectId) {
+        const proj = await Project.findByPk(Number(projectId));
+        if (!proj) {
+          try { fs.unlinkSync(file.path); } catch {}
+          return res.status(404).json({ message: 'Project not found' });
+        }
+        if (proj.organizationId && proj.organizationId !== targetOrgId) {
+          try { fs.unlinkSync(file.path); } catch {}
+          return res.status(403).json({ message: 'Forbidden: Project belongs to another organization' });
+        }
+      }
+
+      if (taskId) {
+        const task: any = await Task.findByPk(Number(taskId), {
+          include: [{ model: Project, as: 'project' }],
+        });
+        if (!task) {
+          try { fs.unlinkSync(file.path); } catch {}
+          return res.status(404).json({ message: 'Task not found' });
+        }
+        if (task.project?.organizationId && task.project.organizationId !== targetOrgId) {
+          try { fs.unlinkSync(file.path); } catch {}
+          return res.status(403).json({ message: 'Forbidden: Task belongs to another organization' });
+        }
+      }
+
+      const signedRelativeUrl = signUploadPath(file.filename, targetOrgId);
+      const fileUrl = signedRelativeUrl;
+
+      let resolvedUploadedById: number | null = typeof req.user.id === 'number' && req.user.id !== 900000 ? req.user.id : null;
+      if (req.user.email) {
+        const sqlUser = await User.findOne({ where: { email: req.user.email.toLowerCase() } }).catch(() => null);
+        if (sqlUser) {
+          resolvedUploadedById = sqlUser.id;
         }
       }
 
       let fullAttachment = null;
-      try {
-        const attachment = await Attachment.create({
-          fileName: file.originalname,
-          fileUrl,
-          fileType: file.mimetype,
-          taskId: taskId ? Number(taskId) : null,
-          projectId: projectId ? Number(projectId) : null,
-          uploadedById: resolvedUploadedById,
-        });
+      if (resolvedUploadedById) {
+        try {
+          const attachment = await Attachment.create({
+            fileName: file.originalname,
+            fileUrl,
+            fileType: file.mimetype,
+            taskId: taskId ? Number(taskId) : null,
+            projectId: projectId ? Number(projectId) : null,
+            uploadedById: resolvedUploadedById,
+          });
 
-        fullAttachment = await Attachment.findByPk(attachment.id, {
-          include: [
-            { model: User, as: 'uploadedBy', attributes: { exclude: ['password'] } },
-          ],
-        });
-      } catch (dbErr) {
-        console.warn('Attachment table insertion notice (file is saved safely on disk):', dbErr);
+          fullAttachment = await Attachment.findByPk(attachment.id, {
+            include: [
+              { model: User, as: 'uploadedBy', attributes: { exclude: ['password'] } },
+            ],
+          });
+        } catch (dbErr) {
+          console.warn('Attachment table insertion notice (file is saved safely on disk):', dbErr);
+        }
       }
 
       return res.json({
@@ -57,7 +84,7 @@ export class AttachmentController {
         fileName: file.originalname,
         fileUrl,
         url: fileUrl,
-        relativeUrl: `/uploads/${file.filename}`,
+        relativeUrl: signedRelativeUrl,
         fileType: file.mimetype,
         size: file.size,
         ...(fullAttachment ? fullAttachment.toJSON() : {}),

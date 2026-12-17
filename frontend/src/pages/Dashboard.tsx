@@ -118,6 +118,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
   const isEmployee = effectiveRole === 'ROLE_EMPLOYEE';
 
   // Shared state
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [stats, setStats] = useState({
     totalProjects: 0,
     activeProjects: 0,
@@ -125,7 +126,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
     totalTasks: 0,
     completedTasks: 0,
     pendingTasks: 0,
-    productivityScore: 98,
+    productivityScore: 0,
   });
 
   // Employee specific state
@@ -157,6 +158,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
 
   const loadDashboardData = async () => {
     try {
+      setLoadError(null);
       if (isEmployee) {
         const tasksRes = await api.get('/api/tasks');
         const allTasksList = tasksRes.data || [];
@@ -192,7 +194,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
         // 1. Report Analytics
         const reportsRes = await api.get('/api/reports/analytics');
         if (reportsRes.data) {
-          setStats(prev => ({ ...prev, ...reportsRes.data, productivityScore: prev.productivityScore || 100 }));
+          setStats(prev => ({ ...prev, ...reportsRes.data }));
         }
 
         // 2. Organization Team Members from Firestore
@@ -233,8 +235,9 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
           setAuditLogs([]);
         }
       }
-    } catch (err) {
-      console.log('Error loading dashboard statistics, running mock values.');
+    } catch (err: any) {
+      console.error('Error loading dashboard statistics:', err);
+      setLoadError(err?.response?.data?.message || err?.message || 'Unable to load dashboard metrics. Please try again.');
     }
   };
 
@@ -931,6 +934,19 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
       {/* ========================================================================= */}
       {/* 2. TEAM LEAD DASHBOARD VIEW (OPTION 2 EXACT REPRODUCTION) */}
       {/* ========================================================================= */}
+      {loadError && (
+        <div className="p-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 text-rose-500 flex items-center justify-between gap-4">
+          <span className="text-xs font-bold">{loadError}</span>
+          <button
+            type="button"
+            onClick={() => loadDashboardData()}
+            className="px-3 py-1.5 rounded-xl bg-rose-500 text-white text-[11px] font-black cursor-pointer hover:bg-rose-600 transition-colors"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       {isTeamLead && (
         <div className="space-y-6 w-full min-w-0">
           {/* Row 1: Paired Split-Card Dual Capsules (Exact Match to Design Mockup) */}
@@ -1044,7 +1060,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                   {/* Center Number & Optimal Health Pill Stacked */}
                   <div className="my-auto py-1 text-center flex flex-col items-center justify-center">
                     <div className="text-4xl sm:text-5xl font-black text-[var(--text-primary)] tracking-tight leading-none">
-                      {stats.totalTasks > 0 ? (stats.productivityScore ?? 0) : 0}%
+                      {stats.totalTasks > 0 ? `${stats.productivityScore ?? 0}%` : 'N/A'}
                     </div>
                     <div className="mt-1">
                       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[var(--status-success-bg)] text-[var(--status-success)] border border-[var(--status-success)]/25">
@@ -1126,8 +1142,19 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                   <div className="p-8 text-center text-slate-400 text-xs font-semibold rounded-2xl border border-dashed border-slate-200 dark:border-white/10">
                     No team members added yet. Click &quot;Invite Teammate&quot; above to add members to your workspace.
                   </div>
-                ) : displayTeammates.map((emp, idx) => {
-                  const workloadPct = idx === 0 ? 65 : idx === 1 ? 45 : idx === 2 ? 80 : 50;
+                ) : displayTeammates.map((emp) => {
+                  const empEmailLower = emp.email ? String(emp.email).trim().toLowerCase() : '';
+                  const empNameLower = emp.name ? String(emp.name).trim().toLowerCase() : '';
+                  const activeEmpTasks = tasksList.filter((t: any) => {
+                    if (!['TO_DO', 'IN_PROGRESS', 'TESTING', 'REVIEW', 'CODE_REVIEW', 'ACCEPTED'].includes(t.status)) return false;
+                    if (!t.assignee) return false;
+                    return (
+                      t.assignee.id === emp.id ||
+                      (empEmailLower && t.assignee.email && String(t.assignee.email).trim().toLowerCase() === empEmailLower) ||
+                      (empNameLower && t.assignee.name && String(t.assignee.name).trim().toLowerCase() === empNameLower)
+                    );
+                  }).length;
+                  const workloadPct = Math.min(100, activeEmpTasks * 20);
                   const workloadGradient = workloadPct >= 80 
                     ? 'from-amber-500 to-rose-500' 
                     : workloadPct >= 60 
@@ -1423,7 +1450,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
                   {/* Center Number & Optimal Health Pill Stacked */}
                   <div className="my-auto py-1 text-center flex flex-col items-center justify-center">
                     <div className="text-4xl sm:text-5xl font-black text-[var(--text-primary)] tracking-tight leading-none">
-                      {(myTasks.length > 0 || stats.totalTasks > 0) ? (stats.productivityScore ?? 0) : 0}%
+                      {(myTasks.length > 0 || stats.totalTasks > 0) ? `${stats.productivityScore ?? 0}%` : 'N/A'}
                     </div>
                     <div className="mt-1">
                       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[var(--status-success-bg)] text-[var(--status-success)] border border-[var(--status-success)]/25">

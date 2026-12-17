@@ -28,6 +28,8 @@ export interface UserAttributes {
   resumeBase64?: string;
   resumeFileName?: string;
   preferences?: string | null;
+  organizationId?: string;
+  tokenVersion?: number;
   otp?: string | null;
   otpExpiresAt?: Date | null;
   createdAt?: Date;
@@ -57,6 +59,8 @@ export class User extends Model<UserAttributes, UserCreationAttributes> implemen
   declare resumeBase64: string;
   declare resumeFileName: string;
   declare preferences: string | null;
+  declare organizationId: string;
+  declare tokenVersion: number;
   declare otp: string | null;
   declare otpExpiresAt: Date | null;
 
@@ -108,6 +112,16 @@ User.init(
     resumeBase64: DataTypes.TEXT,
     resumeFileName: DataTypes.STRING,
     preferences: DataTypes.TEXT,
+    organizationId: {
+      type: DataTypes.STRING,
+      allowNull: false,
+      defaultValue: 'org_default',
+    },
+    tokenVersion: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      defaultValue: 0,
+    },
     otp: DataTypes.STRING,
     otpExpiresAt: DataTypes.DATE,
   },

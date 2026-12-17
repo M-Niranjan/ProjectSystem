@@ -58,13 +58,19 @@ service cloud.firestore {
         (resource.data.organizationId != null && isMemberOfOrg(resource.data.organizationId) && isAdmin()) ||
         request.auth.token.admin == true
       );
-      allow delete: if isAuthenticated() && (isAdmin() || request.auth.token.admin == true);
+      allow delete: if isAuthenticated() && (
+        (resource.data.organizationId != null && isMemberOfOrg(resource.data.organizationId) && isAdmin()) ||
+        request.auth.token.admin == true
+      );
     }
 
     // Rules for 'organizations' collection
     match /organizations/{orgId} {
       allow read: if isAuthenticated() && isMemberOfOrg(orgId);
-      allow create: if isAuthenticated();
+      allow create: if isAuthenticated() && (
+        request.resource.data.ownerId == request.auth.uid ||
+        request.auth.token.admin == true
+      );
       allow update, delete: if isAuthenticated() && isMemberOfOrg(orgId) && isAdmin();
     }
 
@@ -76,8 +82,8 @@ service cloud.firestore {
         (resource.data.organizationId != null && isMemberOfOrg(resource.data.organizationId))
       );
       allow create, update, delete: if isAuthenticated() && (
-        (request.resource.data.organizationId != null && isMemberOfOrg(request.resource.data.organizationId) && (isAdmin() || isManager())) ||
-        (resource != null && resource.data.organizationId != null && isMemberOfOrg(resource.data.organizationId) && (isAdmin() || isManager()))
+        (request.resource.data.organizationId != null && isMemberOfOrg(request.resource.data.organizationId) && isAdmin()) ||
+        (resource != null && resource.data.organizationId != null && isMemberOfOrg(resource.data.organizationId) && isAdmin())
       );
     }
 
@@ -95,7 +101,14 @@ service cloud.firestore {
 
     // Rules for 'team_invitations' collection
     match /team_invitations/{invId} {
-      allow read, write: if isAuthenticated() && (isAdmin() || isManager());
+      allow read: if isAuthenticated() && (
+        resource.data.email == request.auth.token.email ||
+        (resource.data.organizationId != null && isMemberOfOrg(resource.data.organizationId) && (isAdmin() || isManager()))
+      );
+      allow create, update, delete: if isAuthenticated() && (
+        (request.resource.data.organizationId != null && isMemberOfOrg(request.resource.data.organizationId) && (isAdmin() || isManager())) ||
+        (resource != null && resource.data.organizationId != null && isMemberOfOrg(resource.data.organizationId) && (isAdmin() || isManager()))
+      );
     }
 
     // Rules for 'projects' collection
@@ -108,8 +121,12 @@ service cloud.firestore {
     // Rules for 'tasks' collection
     match /tasks/{taskId} {
       allow read: if isAuthenticated() && resource.data.organizationId != null && isMemberOfOrg(resource.data.organizationId);
-      allow create: if isAuthenticated() && request.resource.data.organizationId != null && isMemberOfOrg(request.resource.data.organizationId);
-      allow update: if isAuthenticated() && resource.data.organizationId != null && isMemberOfOrg(resource.data.organizationId);
+      allow create: if isAuthenticated() && request.resource.data.organizationId != null && isMemberOfOrg(request.resource.data.organizationId) && (
+        isAdmin() || isManager() || request.resource.data.creatorId == request.auth.uid
+      );
+      allow update: if isAuthenticated() && resource.data.organizationId != null && isMemberOfOrg(resource.data.organizationId) && (
+        isAdmin() || isManager() || resource.data.assigneeId == request.auth.uid || resource.data.creatorId == request.auth.uid
+      );
       allow delete: if isAuthenticated() && resource.data.organizationId != null && isMemberOfOrg(resource.data.organizationId) && (isAdmin() || isManager());
     }
 
@@ -222,22 +239,25 @@ service cloud.firestore {
       );
     }
 
-    // Rules for 'typing' collection (Authenticated owner-only writes)
+    // Rules for 'typing' collection (Authenticated org-scoped owner-only writes)
     match /typing/{typingId} {
-      allow read: if isAuthenticated();
-      allow write: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow read: if isAuthenticated() && (resource.data.organizationId != null && isMemberOfOrg(resource.data.organizationId));
+      allow write: if isAuthenticated() && request.resource.data.userId == request.auth.uid && (request.resource.data.organizationId != null && isMemberOfOrg(request.resource.data.organizationId));
     }
 
     // Rules for 'taskSubmissions' collection (Assignee + Reviewer + Org isolation)
     match /taskSubmissions/{subId} {
       allow read: if isAuthenticated() &&
-        (resource.data.organizationId == null || isMemberOfOrg(resource.data.organizationId)) &&
+        resource.data.organizationId != null &&
+        isMemberOfOrg(resource.data.organizationId) &&
         (resource.data.submittedBy == request.auth.uid || isAdmin() || isManager());
       allow create: if isAuthenticated() &&
-        (request.resource.data.organizationId == null || isMemberOfOrg(request.resource.data.organizationId)) &&
+        request.resource.data.organizationId != null &&
+        isMemberOfOrg(request.resource.data.organizationId) &&
         request.resource.data.submittedBy == request.auth.uid;
       allow update, delete: if isAuthenticated() &&
-        (resource.data.organizationId == null || isMemberOfOrg(resource.data.organizationId)) &&
+        resource.data.organizationId != null &&
+        isMemberOfOrg(resource.data.organizationId) &&
         (isAdmin() || isManager());
     }
 

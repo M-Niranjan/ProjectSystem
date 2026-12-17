@@ -143,6 +143,7 @@ export class OrganizationController {
           password: hashedPassword,
           role: Role.ROLE_ADMIN,
           status: 'active',
+          organizationId: orgId,
           designation: 'Organization Administrator',
           department: 'Executive',
           experience: 5,
@@ -160,6 +161,7 @@ export class OrganizationController {
           role: Role.ROLE_ADMIN,
           name: cleanAdminName,
           organizationId: orgId,
+          tokenVersion: 0,
         },
         JWT_SECRET,
         { expiresIn: `${parseInt(JWT_EXPIRATION) / 1000}s` }
@@ -587,13 +589,24 @@ export class OrganizationController {
 
       const uid = req.user.uid || String(req.user.id);
       const email = req.user.email;
-      const isPlatformAdmin = normalizeRole(req.user.role) === 'ROLE_ADMIN';
+      const isPlatformAdmin = req.user.platformAdmin === true;
 
       const memberships = await FirebaseAdminService.getUserOrgMemberships(uid, email);
-      const membership = memberships.find(m => m.organizationId === organizationId);
+      const membership = memberships.find(
+        m => m.organizationId === organizationId && String(m.status || 'active').toLowerCase() === 'active'
+      );
 
-      if (!membership && !isPlatformAdmin) {
-        return res.status(403).json({ message: `You are not a member of organization '${organizationId}'.` });
+      let sqlUser = null;
+      try {
+        if (email) {
+          sqlUser = await User.findOne({ where: { email: email.toLowerCase() } });
+        }
+      } catch {}
+
+      const matchesSqlOrg = Boolean(sqlUser && sqlUser.organizationId === organizationId && sqlUser.status?.toLowerCase() === 'active');
+
+      if (!membership && !matchesSqlOrg && !isPlatformAdmin) {
+        return res.status(403).json({ message: `You are not an active member of organization '${organizationId}'.` });
       }
 
       const activeOrgRole = normalizeRole(membership?.roleCode || membership?.role || req.user.role);
@@ -602,11 +615,12 @@ export class OrganizationController {
       // Sign a refreshed token with the chosen organizationId embedded
       const token = jwt.sign(
         {
-          id: uid,
+          id: sqlUser ? sqlUser.id : uid,
           email,
           role: activeOrgRole,
           name: req.user.name,
           organizationId,
+          tokenVersion: sqlUser ? (sqlUser.tokenVersion ?? 0) : 0,
         },
         JWT_SECRET,
         { expiresIn: `${parseInt(JWT_EXPIRATION) / 1000}s` }

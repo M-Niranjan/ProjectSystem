@@ -12,17 +12,20 @@ export default function Reports() {
   const [tasks, setTasks] = useState<any[]>([]);
   const [teamMembers, setTeamMembers] = useState<any[]>([]);
   const [downloading, setDownloading] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const fetchProjects = async () => {
     try {
+      setLoadError(null);
       const res = await api.get('/api/projects');
       const data = res.data || [];
       setProjectsList(data);
       if (!activeProjectId && data.length > 0) {
         setActiveProjectId(data[0].id);
       }
-    } catch (err) {
+    } catch (err: any) {
       setProjectsList([]);
+      setLoadError(err?.response?.data?.message || err?.message || 'Failed to load workspace projects.');
     }
   };
 
@@ -30,13 +33,14 @@ export default function Reports() {
     try {
       const [tasksRes, teamsRes] = await Promise.all([
         projId ? api.get(`/api/tasks/project/${projId}`).catch(() => api.get('/api/tasks')) : api.get('/api/tasks'),
-        api.get('/api/teams').catch(() => ({ data: [] })),
+        api.get('/api/teams'),
       ]);
       setTasks(tasksRes.data || []);
       setTeamMembers(teamsRes.data || []);
-    } catch (err) {
+    } catch (err: any) {
       setTasks([]);
       setTeamMembers([]);
+      setLoadError(err?.response?.data?.message || err?.message || 'Failed to load report analytics.');
     }
   };
 
@@ -241,6 +245,18 @@ startxref
 
   return (
     <div className="space-y-4 sm:space-y-6 pb-20 lg:pb-12 print:p-0 print:space-y-4 w-full min-w-0">
+      {loadError && (
+        <div className="p-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 text-rose-500 flex items-center justify-between gap-4 print:hidden">
+          <span className="text-xs font-bold">{loadError}</span>
+          <button
+            type="button"
+            onClick={() => { fetchProjects(); fetchProjectData(activeProjectId); }}
+            className="px-3 py-1.5 rounded-xl bg-rose-500 text-white text-[11px] font-black cursor-pointer hover:bg-rose-600 transition-colors"
+          >
+            Retry
+          </button>
+        </div>
+      )}
       {/* Title */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 print:hidden">
         <div>
@@ -457,12 +473,12 @@ startxref
                 const memberTasks = tasks.filter(t => t.assignee && (t.assignee.id === member.id || t.assignee.name === member.name));
                 const completedTasks = memberTasks.filter(t => t.status === 'COMPLETED');
                 const totalHours = memberTasks.reduce((acc: number, t: any) => acc + (t.actualTime || t.estimatedTime || 0), 0);
-                const completionRate = memberTasks.length > 0 ? Math.round((completedTasks.length / memberTasks.length) * 100) : 100;
+                const completionRateLabel = memberTasks.length > 0 ? `${Math.round((completedTasks.length / memberTasks.length) * 100)}%` : 'N/A';
                 return (
                   <div key={member.id || member.name} className="border border-slate-300 p-2.5 rounded-lg bg-slate-50">
                     <p className="font-black text-slate-900 text-xs">{member.name}</p>
                     <p className="text-slate-600 font-medium">{memberTasks.length} {memberTasks.length === 1 ? 'Task' : 'Tasks'} • {totalHours} Hours Logged</p>
-                    <p className="font-extrabold text-emerald-700 mt-1">✓ {completionRate}% Productivity</p>
+                    <p className="font-extrabold text-emerald-700 mt-1">✓ {completionRateLabel} Productivity</p>
                   </div>
                 );
               })}

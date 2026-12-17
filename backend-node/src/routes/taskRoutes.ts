@@ -2,13 +2,14 @@ import { Router } from 'express';
 import { TaskController } from '../controllers/taskController';
 import { AttachmentController } from '../controllers/attachmentController';
 import { authenticateToken } from '../middleware/auth';
-import { resolveOrganization } from '../middleware/orgContext';
+import { resolveOrganization, requireOrganization } from '../middleware/orgContext';
 import { uploadPdf } from '../middleware/upload';
 
 const router = Router();
 
 router.use(authenticateToken);
 router.use(resolveOrganization);
+router.use(requireOrganization);
 
 router.post('/ai/predict-priority', TaskController.predictPriority);
 router.post('/ai/estimate-duration', TaskController.estimateDuration);

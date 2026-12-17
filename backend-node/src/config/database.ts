@@ -14,6 +14,8 @@ export const sequelize = new Sequelize({
 export const connectDB = async () => {
   try {
     await sequelize.authenticate();
+    await sequelize.query('PRAGMA journal_mode = WAL;').catch(() => {});
+    await sequelize.query('PRAGMA busy_timeout = 5000;').catch(() => {});
     console.log('SQLite Database connected successfully.');
   } catch (error) {
     console.error('Unable to connect to database:', error);

@@ -20,9 +20,17 @@ Thumbs.db
 .idea/
 .vscode/
 
-# Uploads
+# Uploads & Databases & APKs & Signing Keys
 uploads/
 **/uploads/
 frontend/public/uploads/
 *.pdf
 backend-node/uploads/
+*.sqlite
+*.sqlite3
+*.sqlite-shm
+*.sqlite-wal
+*.db
+apk/*.apk
+*.jks
+*.keystore

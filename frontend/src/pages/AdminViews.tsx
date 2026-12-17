@@ -5,7 +5,7 @@ import api from '../services/api';
 import { getAvatarByName, resolveAvatar, MEN_AVATAR, WOMEN_AVATAR } from '../services/avatar';
 
 import { normalizeRole } from '../services/authRoles';
-import { upsertFirestoreUserDoc, deleteFirestoreUserDoc, fetchAllFirestoreUserDocs } from '../services/firebase';
+import { upsertFirestoreUserDoc, fetchAllFirestoreUserDocs } from '../services/firebase';
 import { useScrollLock } from '../hooks/useScrollLock';
 import LuxurySelect from '../components/common/LuxurySelect';
 import { useAuthStore } from '../store/useAuthStore';
@@ -37,6 +37,8 @@ export function UserManagementView() {
 
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleteStage, setDeleteStage] = useState<'idle' | 'verifying' | 'deleting' | 'cleanup' | 'completed' | 'failed'>('idle');
+  const [deleteCorrelationId, setDeleteCorrelationId] = useState<string | null>(null);
 
   // Lock background scrolling when create/edit user modal or delete confirmation popup is open
   useScrollLock(isModalOpen || (usersToDelete !== null && usersToDelete.length > 0));
@@ -268,6 +270,8 @@ export function UserManagementView() {
       : users.find(u => String(u.id) === String(target) || String(u.uid) === String(target) || u.email === target);
     if (targetUser) {
       setDeleteError(null);
+      setDeleteStage('idle');
+      setDeleteCorrelationId(null);
       setUsersToDelete([targetUser]);
     }
   };
@@ -276,56 +280,122 @@ export function UserManagementView() {
     const targets = filteredUsers.filter(u => selectedUserKeys.has(getUserKey(u)));
     if (targets.length > 0) {
       setDeleteError(null);
+      setDeleteStage('idle');
+      setDeleteCorrelationId(null);
       setUsersToDelete(targets);
     }
   };
 
   const handleConfirmDelete = async () => {
-    if (!usersToDelete || usersToDelete.length === 0) return;
+    if (!usersToDelete || usersToDelete.length === 0 || isDeleting) return;
     setIsDeleting(true);
     setDeleteError(null);
+    setDeleteStage('verifying');
+    setDeleteCorrelationId(null);
+
+    const formatDeleteError = (err: any): string => {
+      const refId = err?.response?.data?.correlationId || deleteCorrelationId;
+      const refSuffix = refId ? ` (Ref: ${refId})` : '';
+      const serverMsg = err?.response?.data?.message || err?.response?.data?.error;
+      if (serverMsg && typeof serverMsg === 'string') return `${serverMsg}${refSuffix}`;
+      const status = err?.response?.status;
+      if (status === 502 || status === 503 || status === 504) {
+        return `The server encountered a temporary upstream timeout during cleanup. Please retry safely.${refSuffix}`;
+      }
+      if (status === 403) {
+        return `You do not have permission to delete this account.${refSuffix}`;
+      }
+      if (err?.code === 'ECONNABORTED' || err?.message?.includes('Network Error')) {
+        return `Network connection interrupted while deleting the account. Please retry.${refSuffix}`;
+      }
+      return `Unable to delete the selected account(s). Please try again.${refSuffix}`;
+    };
 
     try {
-      // 1. Delete on the backend (SQL + Firestore + Firebase Auth) for all selected users
-      await Promise.all(
-        usersToDelete.map(async (targetUser) => {
-          const targetUid = String(targetUser?.uid || targetUser?.id || '');
-          const userEmail = targetUser?.email || '';
-          const queryParam = userEmail ? `?email=${encodeURIComponent(userEmail)}` : '';
-          await api.delete(`/api/teams/${encodeURIComponent(targetUid)}${queryParam}`);
+      const confirmedDeletedKeys = new Set<string>();
+      setDeleteStage('deleting');
 
-          // Direct client Firestore delete safety net
-          try {
-            if (targetUser?.uid) {
-              await deleteFirestoreUserDoc(targetUser.uid);
+      if (usersToDelete.length === 1) {
+        const targetUser = usersToDelete[0];
+        const targetUid = String(targetUser?.uid || targetUser?.id || '');
+        const userEmail = targetUser?.email || '';
+        const queryParam = userEmail ? `?email=${encodeURIComponent(userEmail)}` : '';
+        const res = await api.delete(`/api/teams/${encodeURIComponent(targetUid)}${queryParam}`);
+        if (res.data?.correlationId) setDeleteCorrelationId(res.data.correlationId);
+
+        if (res.status === 202 && res.data?.jobId) {
+          setDeleteStage('cleanup');
+          let finalStatus = res.data.status;
+          for (let i = 0; i < 6; i++) {
+            await new Promise((r) => setTimeout(r, 1500));
+            const jobRes = await api.get(`/api/teams/deletion-jobs/${encodeURIComponent(res.data.jobId)}`);
+            finalStatus = jobRes.data?.status;
+            if (finalStatus === 'COMPLETED' || finalStatus === 'FAILED') {
+              if (finalStatus === 'FAILED') {
+                throw new Error(jobRes.data?.lastError || 'Background cloud cleanup failed.');
+              }
+              break;
             }
-            if (targetUser?.id && targetUser.id !== targetUser.uid) {
-              await deleteFirestoreUserDoc(String(targetUser.id));
-            }
-          } catch (_e) {}
-        })
-      );
+          }
+        }
+        confirmedDeletedKeys.add(getUserKey(targetUser));
+      } else {
+        const payloadUsers = usersToDelete.map((u) => ({
+          id: String(u?.uid || u?.id || ''),
+          email: u?.email || '',
+        }));
+        const bulkRes = await api.post('/api/teams/bulk-delete', { users: payloadUsers }, {
+          validateStatus: (s) => (s >= 200 && s < 300) || s === 207,
+        });
+        const results: Array<{ id: string; success: boolean; message?: string }> = bulkRes.data?.results || [];
+        const failedMessages: string[] = [];
 
-      // 2. ONLY once all deletions are completely confirmed from server:
-      // Remove from table list, clear selection, close modal, and refresh
-      const deletedKeySet = new Set(usersToDelete.map(u => getUserKey(u)));
-      setUsers(prev => prev.filter(u => !deletedKeySet.has(getUserKey(u))));
+        usersToDelete.forEach((u, idx) => {
+          const itemId = String(u?.uid || u?.id || '');
+          const matched = results[idx] || results.find((r) => String(r.id) === itemId);
+          if (matched?.success) {
+            confirmedDeletedKeys.add(getUserKey(u));
+          } else {
+            failedMessages.push(`${u.name || u.email || itemId}: ${matched?.message || 'Deletion failed'}`);
+          }
+        });
 
-      setSelectedUserKeys(prev => {
+        if (failedMessages.length > 0) {
+          if (confirmedDeletedKeys.size > 0) {
+            setUsers((prev) => prev.filter((u) => !confirmedDeletedKeys.has(getUserKey(u))));
+            setSelectedUserKeys((prev) => {
+              const next = new Set(prev);
+              confirmedDeletedKeys.forEach((k) => next.delete(k));
+              return next;
+            });
+            setUsersToDelete((prev) => (prev ? prev.filter((u) => !confirmedDeletedKeys.has(getUserKey(u))) : null));
+            await fetchUsers();
+          }
+          setDeleteStage('failed');
+          setDeleteError(failedMessages.join(' | '));
+          setIsDeleting(false);
+          return;
+        }
+      }
+
+      setDeleteStage('completed');
+      // ONLY once all deletions are confirmed from the server: remove from list & close modal
+      setUsers((prev) => prev.filter((u) => !confirmedDeletedKeys.has(getUserKey(u))));
+      setSelectedUserKeys((prev) => {
         const next = new Set(prev);
-        deletedKeySet.forEach(k => next.delete(k));
+        confirmedDeletedKeys.forEach((k) => next.delete(k));
         return next;
       });
 
       setIsDeleting(false);
       setUsersToDelete(null);
+      setDeleteStage('idle');
       await fetchUsers();
     } catch (err: any) {
       console.error('Delete user(s) failed:', err);
-      const errorMsg = err.response?.data?.message || err.response?.data?.error || err.message || 'Failed to delete selected user account(s).';
-      setDeleteError(errorMsg);
+      setDeleteStage('failed');
+      setDeleteError(formatDeleteError(err));
       setIsDeleting(false);
-      // Notice: Users remain completely intact in the background table!
     }
   };
 
@@ -389,8 +459,9 @@ export function UserManagementView() {
         const res = await api.post(endpoint, payload);
         const createdUid = res.data?.uid || res.data?.id;
         if (createdUid) {
+          const { password: _omittedPwd, ...safeFirestoreProfile } = payload;
           await upsertFirestoreUserDoc(createdUid, {
-            ...payload,
+            ...safeFirestoreProfile,
             uid: createdUid,
             organizationId: currentOrgId,
             role: canonicalRole,
@@ -1110,6 +1181,29 @@ export function UserManagementView() {
                       </div>
                     ))}
                   </div>
+                </div>
+              )}
+
+              {deleteStage !== 'idle' && (
+                <div
+                  className={`p-3 rounded-xl text-xs font-bold flex items-center justify-between gap-2 border ${
+                    deleteStage === 'failed'
+                      ? 'bg-rose-500/10 border-rose-500/20 text-rose-500'
+                      : deleteStage === 'completed'
+                      ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-500'
+                      : 'bg-blue-500/10 border-blue-500/20 text-blue-500'
+                  }`}
+                >
+                  <span>
+                    {deleteStage === 'verifying' && 'Verifying permissions...'}
+                    {deleteStage === 'deleting' && 'Deleting account...'}
+                    {deleteStage === 'cleanup' && 'Cleanup in progress...'}
+                    {deleteStage === 'completed' && 'Deletion completed.'}
+                    {deleteStage === 'failed' && 'Deletion failed.'}
+                  </span>
+                  {deleteCorrelationId && (
+                    <span className="text-[10px] font-mono opacity-80">{deleteCorrelationId}</span>
+                  )}
                 </div>
               )}
 

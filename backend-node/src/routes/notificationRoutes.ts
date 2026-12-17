@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import { NotificationController } from '../controllers/notificationController';
 import { authenticateToken } from '../middleware/auth';
-import { resolveOrganization } from '../middleware/orgContext';
+import { resolveOrganization, requireOrganization } from '../middleware/orgContext';
 
 const router = Router();
 
 router.use(authenticateToken);
 router.use(resolveOrganization);
+router.use(requireOrganization);
 
 router.get('/', NotificationController.getNotifications);
 router.get('/unread', NotificationController.getUnreadNotifications);

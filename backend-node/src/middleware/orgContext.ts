@@ -32,9 +32,9 @@ export const resolveOrganization = async (req: OrgAuthRequest, res: Response, ne
       memberships = [];
     }
 
-    // If no memberships found, only auto-assign to default organization if user is a System Administrator
+    // If no memberships found, only auto-assign to default organization if user is a System Administrator in org_default
     if (!memberships || memberships.length === 0) {
-      const isSystemAdmin = normalizeRole(req.user.role) === 'ROLE_ADMIN';
+      const isSystemAdmin = normalizeRole(req.user.role) === 'ROLE_ADMIN' && (!req.user.organizationId || req.user.organizationId === 'org_default');
       if (isSystemAdmin) {
         try {
           const defaultOrg = await FirebaseAdminService.ensureDefaultOrganization();
@@ -78,8 +78,10 @@ export const resolveOrganization = async (req: OrgAuthRequest, res: Response, ne
     const requestedOrgId = typeof rawHeader === 'string' ? rawHeader.trim() : Array.isArray(rawHeader) ? rawHeader[0].trim() : '';
 
     if (requestedOrgId) {
-      const isPlatformAdmin = normalizeRole(req.user.role) === 'ROLE_ADMIN';
-      const userMembership = memberships.find(m => m.organizationId === requestedOrgId && m.status !== 'disabled');
+      const isPlatformAdmin = req.user.platformAdmin === true;
+      const userMembership = memberships.find(
+        m => m.organizationId === requestedOrgId && String(m.status || 'active').toLowerCase() === 'active'
+      );
 
       if (userMembership) {
         req.organizationId = requestedOrgId;
@@ -88,7 +90,14 @@ export const resolveOrganization = async (req: OrgAuthRequest, res: Response, ne
         return next();
       }
 
-      // Platform admins have full access across organizations
+      // Offline/SQLite fallback ONLY when the user has no Firestore memberships and their DB record matches the requested org
+      if (memberships.length === 0 && req.user.organizationId && requestedOrgId === req.user.organizationId) {
+        req.organizationId = requestedOrgId;
+        req.orgRole = normalizeRole(req.user.role);
+        return next();
+      }
+
+      // True Platform Super-Admins (explicit platformAdmin claim) may inspect other organizations
       if (isPlatformAdmin) {
         let orgDoc = null;
         try {
@@ -113,11 +122,18 @@ export const resolveOrganization = async (req: OrgAuthRequest, res: Response, ne
       });
     }
 
-    // If no header provided and user has exactly one organization membership, auto-resolve it
-    if (memberships.length === 1 && memberships[0].status !== 'disabled') {
-      req.organizationId = memberships[0].organizationId;
-      req.orgRole = normalizeRole(memberships[0].roleCode || memberships[0].role || req.user.role);
-      req.orgMembership = memberships[0];
+    // If no header provided and user has exactly one active organization membership, auto-resolve it
+    const activeMemberships = memberships.filter(m => String(m.status || 'active').toLowerCase() === 'active');
+    if (activeMemberships.length === 1) {
+      req.organizationId = activeMemberships[0].organizationId;
+      req.orgRole = normalizeRole(activeMemberships[0].roleCode || activeMemberships[0].role || req.user.role);
+      req.orgMembership = activeMemberships[0];
+      return next();
+    }
+
+    if (memberships.length === 0 && req.user.organizationId) {
+      req.organizationId = req.user.organizationId;
+      req.orgRole = normalizeRole(req.user.role);
       return next();
     }
 

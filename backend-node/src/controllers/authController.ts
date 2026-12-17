@@ -6,7 +6,7 @@ import { User, Role, PasswordResetOtp } from '../models';
 import { Op } from 'sequelize';
 import { AuthRequest, normalizeRole } from '../middleware/auth';
 import { EmailService } from '../services/emailService';
-import { FirebaseAdminService, FieldValue, firebaseFirestore } from '../config/firebaseAdmin';
+import { FirebaseAdminService, FieldValue, firebaseFirestore, firebaseAdminAuth } from '../config/firebaseAdmin';
 
 import { getJwtSecret } from '../config/secrets';
 
@@ -25,7 +25,7 @@ const OTP_RESEND_COOLDOWN_MS = 60 * 1000; // 60 seconds
 const OTP_MAX_ATTEMPTS = 5;
 
 const hashOtp = (email: string, otp: string): string =>
-  crypto.createHash('sha256').update(`${email.trim().toLowerCase()}:${otp.trim()}`).digest('hex');
+  crypto.createHmac('sha256', JWT_SECRET).update(`${email.trim().toLowerCase()}:${otp.trim()}`).digest('hex');
 
 const timingSafeEqualHex = (a: string, b: string): boolean => {
   try {
@@ -76,6 +76,11 @@ export class AuthController {
         }
       }
 
+      if (user.organizationId !== targetOrgId) {
+        user.organizationId = targetOrgId;
+        await user.save();
+      }
+
       // Sync Firestore user doc
       try {
         await FirebaseAdminService.setFirestoreUserDoc(String(user.id), {
@@ -96,7 +101,7 @@ export class AuthController {
       const activeOrg = memberships.find(m => m.organizationId === targetOrgId) || memberships[0];
 
       const token = jwt.sign(
-        { id: user.id, email: user.email, role: 'ROLE_EMPLOYEE', name: user.name, organizationId: activeOrg?.organizationId },
+        { id: user.id, email: user.email, role: 'ROLE_EMPLOYEE', name: user.name, organizationId: activeOrg?.organizationId || targetOrgId, tokenVersion: user.tokenVersion ?? 0 },
         JWT_SECRET,
         { expiresIn: `${parseInt(JWT_EXPIRATION) / 1000}s` }
       );
@@ -256,7 +261,7 @@ export class AuthController {
       }
 
       const token = jwt.sign(
-        { id: user.id, uid: resolvedUid, email: user.email, role: activeOrgRole || user.role, name: user.name, organizationId: activeOrgId },
+        { id: user.id, uid: resolvedUid, email: user.email, role: activeOrgRole || user.role, name: user.name, organizationId: activeOrgId || user.organizationId || 'org_default', tokenVersion: user.tokenVersion ?? 0 },
         JWT_SECRET,
         { expiresIn: resolveJwtExpiresIn(JWT_EXPIRATION) as any }
       );
@@ -488,13 +493,22 @@ export class AuthController {
         });
       }
 
+      let sqlFbUser = null;
+      try {
+        const fbEmail = String(decoded.email || profile?.email || '').trim().toLowerCase();
+        if (fbEmail) {
+          sqlFbUser = await User.findOne({ where: { email: fbEmail } });
+        }
+      } catch {}
+
       const token = jwt.sign(
         {
-          id: decoded.uid,
+          id: sqlFbUser ? sqlFbUser.id : decoded.uid,
           email: decoded.email || profile?.email,
           role: resolvedRole,
           name: profile?.name || decoded.name,
-          organizationId: activeOrgId,
+          organizationId: activeOrgId || sqlFbUser?.organizationId || 'org_default',
+          tokenVersion: sqlFbUser ? (sqlFbUser.tokenVersion ?? 0) : 0,
         },
         JWT_SECRET,
         { expiresIn: `${parseInt(JWT_EXPIRATION) / 1000}s` }
@@ -929,25 +943,44 @@ export class AuthController {
         return res.status(404).json({ message: 'Account not found.' });
       }
 
-      // Sync new password to Firebase Authentication so old Firebase passwords are also rejected
-      try {
-        const fbAuthUser = await FirebaseAdminService.getAuthUserByEmail(cleanEmail);
-        if (fbAuthUser?.uid) {
-          await FirebaseAdminService.updateAuthUserPassword(fbAuthUser.uid, cleanPassword);
-        }
-      } catch (fbErr: any) {
-        console.warn('Notice: Firebase Auth password update skipped/failed:', fbErr?.message || fbErr);
+      // Atomically consume the OTP so concurrent requests cannot reuse the same code
+      const [consumedCount] = await PasswordResetOtp.update(
+        { usedAt: new Date() },
+        { where: { id: otpRecord.id, usedAt: { [Op.is]: null } } }
+      );
+      if (consumedCount !== 1) {
+        return res.status(400).json({ message: 'Invalid or already used OTP code!' });
       }
 
-      // Hash new password in SQLite and mark OTP single-use
+      // Sync new password to Firebase Authentication so old Firebase passwords are also rejected
+      if (firebaseAdminAuth) {
+        let fbAuthUser = null;
+        try {
+          fbAuthUser = await FirebaseAdminService.getAuthUserByEmail(cleanEmail);
+        } catch (lookupErr: any) {
+          console.error('Firebase Auth user lookup failed during password reset:', lookupErr?.message || lookupErr);
+          return res.status(502).json({ message: 'Unable to synchronize password with authentication provider. Please try again.' });
+        }
+        if (fbAuthUser?.uid) {
+          try {
+            await FirebaseAdminService.updateAuthUserPassword(fbAuthUser.uid, cleanPassword);
+            await firebaseAdminAuth.revokeRefreshTokens(fbAuthUser.uid).catch(() => {});
+          } catch (fbErr: any) {
+            console.error('Firebase Auth password update failed:', fbErr?.message || fbErr);
+            return res.status(502).json({ message: 'Failed to synchronize new password with Firebase Authentication. Please try again.' });
+          }
+        }
+      }
+
+      // Hash new password in SQLite, clear legacy OTP fields, and increment tokenVersion to revoke prior sessions
       user.password = await bcrypt.hash(cleanPassword, 10);
       if (user.status === 'invited') {
         user.status = 'active';
       }
+      user.tokenVersion = (user.tokenVersion ?? 0) + 1;
       user.otp = null;
       user.otpExpiresAt = null;
       await user.save();
-      await otpRecord.update({ usedAt: new Date() });
 
       return res.json({ message: 'Password reset successfully! Please log in with your new password.' });
     } catch (err: any) {

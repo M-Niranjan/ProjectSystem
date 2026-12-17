@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { TeamController } from '../controllers/teamController';
 import { authenticateToken, requireRole } from '../middleware/auth';
-import { resolveOrganization } from '../middleware/orgContext';
+import { resolveOrganization, requireOrganization } from '../middleware/orgContext';
 import { createRateLimiter } from '../middleware/security';
 import { Role } from '../models/User';
 
@@ -35,6 +35,8 @@ router.put('/:id/role', roleChangeLimiter, requireRole(Role.ROLE_ADMIN), TeamCon
 router.put('/:id/status', requireRole(Role.ROLE_ADMIN, Role.ROLE_MANAGER), TeamController.updateMemberStatus);
 router.post('/:id/deactivate', requireRole(Role.ROLE_ADMIN, Role.ROLE_MANAGER), TeamController.deactivateMember);
 router.put('/:id', requireRole(Role.ROLE_ADMIN, Role.ROLE_MANAGER), TeamController.updateMemberDetails);
-router.delete('/:id', requireRole(Role.ROLE_ADMIN), TeamController.deleteMember);
+router.get('/deletion-jobs/:jobId', requireOrganization, requireRole(Role.ROLE_ADMIN), TeamController.getDeletionJobStatus);
+router.post('/bulk-delete', requireOrganization, requireRole(Role.ROLE_ADMIN), TeamController.bulkDeleteMembers);
+router.delete('/:id', requireOrganization, requireRole(Role.ROLE_ADMIN), TeamController.deleteMember);
 
 export default router;

@@ -1,7 +1,24 @@
 import { Response } from 'express';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
-import { User, Role, ActivityLog } from '../models';
+import { Op } from 'sequelize';
+import { sequelize } from '../config/database';
+import {
+  User,
+  Role,
+  ActivityLog,
+  Project,
+  Task,
+  Comment,
+  Attachment,
+  Notification,
+  DirectMessage,
+  ChatMessage,
+  UserPresence,
+  PasswordResetOtp,
+  DeletionJob,
+} from '../models';
+import { DeletionJobService, DeletionStageTiming } from '../services/deletionJobService';
 import { AuthRequest, normalizeRole } from '../middleware/auth';
 import { FirebaseAdminService, FieldValue, firebaseFirestore, firebaseAdminAuth } from '../config/firebaseAdmin';
 import { EmailService } from '../services/emailService';
@@ -447,7 +464,7 @@ export class TeamController {
 
       const callerUid = req.firebaseUid || String(req.user.uid || req.user.id || '');
       const requesterRoleNorm = normalizeRole(String(req.user.role));
-      const targetOrgId = req.organizationId || (req.headers['x-organization-id'] as string) || (req.user as any)?.organizationId || 'org_default';
+      const targetOrgId = req.organizationId || (req.user as any)?.organizationId || 'org_default';
 
       let firestoreUsers: any[] = [];
       if (targetOrgId) {
@@ -463,7 +480,10 @@ export class TeamController {
 
       // SQLite Fallback if firestoreUsers is empty
       if (!firestoreUsers || firestoreUsers.length === 0) {
-        const sqlUsers = await User.findAll({ attributes: { exclude: ['password'] } });
+        const sqlUsers = await User.findAll({
+          where: { organizationId: targetOrgId },
+          attributes: { exclude: ['password', 'otp', 'otpExpiresAt'] },
+        });
         firestoreUsers = sqlUsers.map(u => ({
           id: u.id,
           uid: String(u.id),
@@ -481,7 +501,13 @@ export class TeamController {
         }));
       }
 
-      return res.json(firestoreUsers);
+      const safeUsers = (firestoreUsers || []).map((u: any) => {
+        if (!u || typeof u !== 'object') return u;
+        const { password: _p, rawPassword: _rp, plainPassword: _pp, otp: _o, otpExpiresAt: _oe, ...rest } = u;
+        return rest;
+      });
+
+      return res.json(safeUsers);
     } catch (err: any) {
       console.error('Error in getAllMembers:', err);
       return res.status(500).json({ error: err.message });
@@ -623,9 +649,10 @@ export class TeamController {
         }
       }
 
-      // 1. Update SQLite User record (preserving ID, credentials, tasks, projects, messages)
+      // 1. Update SQLite User record (preserving ID, credentials, tasks, projects, messages) and revoke prior sessions
       if (sqlUser) {
         sqlUser.role = roleCode;
+        sqlUser.tokenVersion = (sqlUser.tokenVersion ?? 0) + 1;
         await sqlUser.save();
       }
 
@@ -677,13 +704,14 @@ export class TeamController {
         await batch.commit();
       }
 
-      // 3. Synchronize Firebase Auth Custom Claims (non-blocking if Admin Auth unavailable)
+      // 3. Synchronize Firebase Auth Custom Claims & revoke prior refresh tokens
       if (firebaseAdminAuth && resolvedUid && isNaN(Number(resolvedUid))) {
         try {
           await firebaseAdminAuth.setCustomUserClaims(resolvedUid, {
             role: canonicalRole,
             roleCode,
           });
+          await firebaseAdminAuth.revokeRefreshTokens(resolvedUid).catch(() => {});
         } catch (claimsErr) {
           console.warn('Notice: Custom claims sync skipped:', (claimsErr as any)?.message || claimsErr);
         }
@@ -997,6 +1025,12 @@ export class TeamController {
         return res.status(404).json({ message: 'Member not found.' });
       }
 
+      const callerOrgId = req.organizationId || 'org_default';
+      const targetOrgId = targetDoc.organizationId || callerOrgId;
+      if (callerOrgId !== 'org_default' && targetOrgId !== callerOrgId) {
+        return res.status(403).json({ message: 'Forbidden: Cannot modify member status across organizations.' });
+      }
+
       const targetRoleNorm = normalizeRole(String(targetDoc.role || targetDoc.roleCode || ''));
       if (requesterRoleNorm === 'ROLE_MANAGER') {
         if (targetRoleNorm === 'ROLE_ADMIN' || targetRoleNorm === 'ROLE_MANAGER') {
@@ -1017,11 +1051,14 @@ export class TeamController {
         updateData.activatedAt = FieldValue.serverTimestamp();
       }
 
-      // 1. Update Firestore users collection
-      await FirebaseAdminService.setFirestoreUserDoc(targetId, updateData);
+      // 1. Update Firestore users collection (when Firestore is available)
+      if (firebaseFirestore) {
+        try {
+          await FirebaseAdminService.setFirestoreUserDoc(targetId, updateData);
+        } catch (_fsErr) {}
+      }
 
       // 2. Update Firestore organizationMembers collection
-      const targetOrgId = targetDoc.organizationId || req.organizationId || 'org_default';
       const memberDocId = `${targetOrgId}_${targetId}`;
       if (firebaseFirestore) {
         try {
@@ -1032,12 +1069,15 @@ export class TeamController {
         } catch (_mErr) {}
       }
 
-      // 3. Update SQLite if present
+      // 3. Update SQLite if present and revoke sessions on non-active status
       try {
         if (!isNaN(Number(targetId))) {
           const sqlUser = await User.findByPk(Number(targetId));
           if (sqlUser) {
             sqlUser.status = newStatus;
+            if (newStatus !== 'active') {
+              sqlUser.tokenVersion = (sqlUser.tokenVersion ?? 0) + 1;
+            }
             await sqlUser.save();
           }
         }
@@ -1045,10 +1085,17 @@ export class TeamController {
           const sqlUserByEmail = await User.findOne({ where: { email: targetDoc.email.toLowerCase().trim() } });
           if (sqlUserByEmail) {
             sqlUserByEmail.status = newStatus;
+            if (newStatus !== 'active') {
+              sqlUserByEmail.tokenVersion = (sqlUserByEmail.tokenVersion ?? 0) + 1;
+            }
             await sqlUserByEmail.save();
           }
         }
       } catch (_sErr) {}
+
+      if (newStatus !== 'active' && firebaseAdminAuth && isNaN(Number(targetId))) {
+        await firebaseAdminAuth.revokeRefreshTokens(targetId).catch(() => {});
+      }
 
       // Log organizational activity
       try {
@@ -1083,83 +1130,406 @@ export class TeamController {
     return TeamController.updateMemberStatus(req, res);
   }
 
+  private static async executeMemberDeletion(
+    req: AuthRequest,
+    rawTargetId: string,
+    clientEmailHint?: string
+  ): Promise<{ status: number; payload: any }> {
+    const correlationId = `del_${crypto.randomBytes(6).toString('hex')}`;
+    const stages: DeletionStageTiming[] = [];
+    const totalStartMs = Date.now();
+    const recordStage = (stage: string, startMs: number, status: 'ok' | 'skipped' | 'timeout' | 'error', detail?: string) => {
+      const durationMs = Date.now() - startMs;
+      stages.push({ stage, durationMs, status, ...(detail ? { detail } : {}) });
+      console.log(`[DELETE:${correlationId}] stage=${stage} status=${status} durationMs=${durationMs}${detail ? ` detail=${detail}` : ''}`);
+    };
+
+    const withBound = <T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> =>
+      Promise.race([
+        promise.catch(() => fallback),
+        new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms)),
+      ]);
+
+    const tVerify = Date.now();
+    if (!req.user || normalizeRole(String(req.user.role)) !== 'ROLE_ADMIN') {
+      recordStage('verify_permissions', tVerify, 'error', 'Non-admin caller');
+      return { status: 403, payload: { correlationId, message: 'Forbidden: Only Administrators can delete members.' } };
+    }
+
+    const callerOrgId = req.organizationId;
+    if (!callerOrgId) {
+      recordStage('verify_permissions', tVerify, 'error', 'Missing organizationId');
+      return { status: 400, payload: { correlationId, message: 'Organization context required.' } };
+    }
+
+    const targetId = String(rawTargetId || '').trim();
+    if (!targetId) {
+      recordStage('verify_permissions', tVerify, 'error', 'Missing targetId');
+      return { status: 400, payload: { correlationId, message: 'Target user ID is required.' } };
+    }
+    recordStage('verify_permissions', tVerify, 'ok');
+
+    const callerUid = req.firebaseUid || String(req.user.uid || req.user.id || '');
+    const callerEmail = (req.user.email || '').toLowerCase().trim();
+    const primaryAdminEmail = (process.env.ADMIN_EMAIL || '').toLowerCase().trim();
+
+    // 1. Single parallel bounded identity resolution (no sequential hangs)
+    const tResolve = Date.now();
+    const isNumericTarget = !isNaN(Number(targetId));
+    const [sqlById, fsById, fbAuthById] = await Promise.all([
+      isNumericTarget ? User.findByPk(Number(targetId)) : Promise.resolve(null),
+      firebaseFirestore ? withBound(FirebaseAdminService.getFirestoreUserDoc(targetId), 3500, null) : Promise.resolve(null),
+      firebaseAdminAuth && !isNumericTarget
+        ? withBound(firebaseAdminAuth.getUser(targetId).catch(() => null), 3500, null)
+        : Promise.resolve(null),
+    ]);
+
+    let sqlUser: User | null = sqlById;
+    let fsUser: Record<string, any> | null = fsById;
+    let fbAuthUser: any = fbAuthById;
+
+    const cleanHint = clientEmailHint ? clientEmailHint.toLowerCase().trim() : '';
+    const lookupEmail = String(sqlUser?.email || fsUser?.email || fbAuthUser?.email || cleanHint || '').toLowerCase().trim();
+
+    if (lookupEmail && (!sqlUser || (!fsUser && firebaseFirestore) || (!fbAuthUser && firebaseAdminAuth))) {
+      const [sqlByEmail, fsByEmail, fbByEmail] = await Promise.all([
+        !sqlUser ? User.findOne({ where: { email: lookupEmail } }) : Promise.resolve(sqlUser),
+        !fsUser && firebaseFirestore ? withBound(FirebaseAdminService.getUserByEmailFromFirestore(lookupEmail), 3500, null) : Promise.resolve(fsUser),
+        !fbAuthUser && firebaseAdminAuth ? withBound(firebaseAdminAuth.getUserByEmail(lookupEmail).catch(() => null), 3500, null) : Promise.resolve(fbAuthUser),
+      ]);
+      // Only adopt email-matched SQL user if targetId wasn't a mismatched numeric SQL ID
+      if (!sqlUser && (!isNumericTarget || (sqlByEmail && String(sqlByEmail.id) === targetId))) {
+        sqlUser = sqlByEmail;
+      }
+      if (!fsUser) fsUser = fsByEmail;
+      if (!fbAuthUser) fbAuthUser = fbByEmail;
+    }
+
+    if (!sqlUser && !fsUser && !fbAuthUser) {
+      recordStage('resolve_identity', tResolve, 'ok', 'Already deleted');
+      return {
+        status: 200,
+        payload: {
+          success: true,
+          alreadyDeleted: true,
+          status: 'COMPLETED',
+          id: targetId,
+          correlationId,
+          stages,
+          totalDurationMs: Date.now() - totalStartMs,
+          message: 'Account was already deleted.',
+        },
+      };
+    }
+
+    const resolvedUid = String(fsUser?.uid || fbAuthUser?.uid || (isNumericTarget ? sqlUser?.id || targetId : targetId));
+    const finalEmail = String(sqlUser?.email || fsUser?.email || fbAuthUser?.email || '').toLowerCase().trim();
+    recordStage('resolve_identity', tResolve, 'ok', `uid=${resolvedUid}`);
+
+    // 2. Self-deletion & primary administrator protection
+    if (
+      (sqlUser && sqlUser.id === req.user.id) ||
+      (resolvedUid && resolvedUid === callerUid) ||
+      (finalEmail && finalEmail === callerEmail) ||
+      (finalEmail && primaryAdminEmail && finalEmail === primaryAdminEmail)
+    ) {
+      return {
+        status: 400,
+        payload: {
+          correlationId,
+          stages,
+          message: 'Cannot delete the primary administrator or your own active account.',
+        },
+      };
+    }
+
+    // 3. Enforce strict organization isolation
+    const tOrg = Date.now();
+    const targetOrgId = String(fsUser?.organizationId || sqlUser?.organizationId || '').trim();
+    if (callerOrgId !== 'org_default' && targetOrgId && targetOrgId !== callerOrgId) {
+      let isMemberOfCallerOrg = false;
+      if (firebaseFirestore) {
+        const memberships = await withBound(
+          FirebaseAdminService.getUserOrgMemberships(resolvedUid, finalEmail),
+          3500,
+          [] as any[]
+        );
+        isMemberOfCallerOrg = memberships.some((m) => String(m.organizationId) === callerOrgId);
+      }
+      if (!isMemberOfCallerOrg) {
+        recordStage('verify_org_isolation', tOrg, 'error', `targetOrg=${targetOrgId}`);
+        return {
+          status: 403,
+          payload: {
+            correlationId,
+            stages,
+            message: 'Forbidden: Cannot delete a member belonging to another organization.',
+          },
+        };
+      }
+    }
+    recordStage('verify_org_isolation', tOrg, 'ok');
+
+    // Create durable DeletionJob record
+    const jobId = crypto.randomUUID();
+    const job = await DeletionJob.create({
+      id: jobId,
+      correlationId,
+      organizationId: callerOrgId,
+      targetId,
+      targetUid: resolvedUid,
+      targetEmail: finalEmail || null,
+      requestedById: req.user.id,
+      status: 'DELETING_LOCAL',
+      attempts: 0,
+      stagesJson: JSON.stringify(stages),
+    });
+
+    // 4. Disable account and revoke active sessions BEFORE destructive cleanup
+    const tDisable = Date.now();
+    if (sqlUser) {
+      sqlUser.status = 'deactivated';
+      sqlUser.tokenVersion = (sqlUser.tokenVersion ?? 0) + 1;
+      await sqlUser.save();
+    }
+    if (firebaseAdminAuth && fbAuthUser?.uid) {
+      await withBound(
+        Promise.all([
+          firebaseAdminAuth.updateUser(fbAuthUser.uid, { disabled: true }).catch(() => {}),
+          firebaseAdminAuth.revokeRefreshTokens(fbAuthUser.uid).catch(() => {}),
+        ]),
+        2500,
+        undefined
+      );
+    }
+    recordStage('disable_and_revoke', tDisable, 'ok');
+
+    // 5. SQLite transactional cleanup preserving project history & audit logs
+    const tSql = Date.now();
+    if (sqlUser) {
+      try {
+        const sqlId = sqlUser.id;
+        await sequelize.transaction(async (t) => {
+          await Project.update({ ownerId: req.user!.id }, { where: { ownerId: sqlId }, transaction: t });
+          await sequelize.query('DELETE FROM project_members WHERE userId = :uid', {
+            replacements: { uid: sqlId },
+            transaction: t,
+          });
+          await Task.update({ assigneeId: null }, { where: { assigneeId: sqlId }, transaction: t });
+          await Task.update({ reviewerId: null }, { where: { reviewerId: sqlId }, transaction: t });
+          await Task.update({ creatorId: req.user!.id }, { where: { creatorId: sqlId }, transaction: t });
+          await Attachment.update({ uploadedById: req.user!.id }, { where: { uploadedById: sqlId }, transaction: t });
+          await ActivityLog.update({ userId: req.user!.id }, { where: { userId: sqlId }, transaction: t });
+          await Comment.destroy({ where: { userId: sqlId }, transaction: t });
+          await Notification.destroy({ where: { recipientId: sqlId }, transaction: t });
+          await DirectMessage.destroy({
+            where: { [Op.or]: [{ senderId: sqlId }, { recipientId: sqlId }] },
+            transaction: t,
+          });
+          await ChatMessage.destroy({ where: { senderId: sqlId }, transaction: t });
+          await UserPresence.destroy({ where: { userId: String(sqlId) }, transaction: t });
+          if (finalEmail) {
+            await PasswordResetOtp.destroy({ where: { email: finalEmail }, transaction: t });
+          }
+          await sqlUser!.destroy({ transaction: t });
+        });
+        recordStage('sqlite_cleanup', tSql, 'ok');
+      } catch (sqlErr: any) {
+        recordStage('sqlite_cleanup', tSql, 'error', sqlErr?.message || 'SQLite transaction failed');
+        await job.update({
+          status: 'FAILED',
+          stagesJson: JSON.stringify(stages),
+          lastError: sqlErr?.message || 'SQLite transaction failed',
+        });
+        return {
+          status: 500,
+          payload: {
+            success: false,
+            status: 'FAILED',
+            jobId,
+            correlationId,
+            stages,
+            message: 'Database cleanup failed safely. No partial deletion was committed.',
+          },
+        };
+      }
+    } else {
+      recordStage('sqlite_cleanup', tSql, 'skipped', 'No SQLite record');
+    }
+
+    // 6. Bounded fast-path Firebase cleanup; fall back to durable background retry (202) instead of 502 timeout
+    await job.update({
+      status: 'CLEANING_FIREBASE',
+      stagesJson: JSON.stringify(stages),
+    });
+
+    const fbAttempt = await DeletionJobService.executeCleanupAttempt(jobId);
+
+    // Record audit log & broadcast real-time deletion event
+    try {
+      await ActivityLog.create({
+        action: 'MEMBER_DELETED',
+        details: `${req.user.name || 'Administrator'} deleted member ${finalEmail || resolvedUid} (ref: ${correlationId})`,
+        userId: req.user.id,
+      });
+      if (firebaseFirestore) {
+        withBound(
+          FirebaseAdminService.createFirestoreAuditLog({
+            user: req.user.name || 'Administrator',
+            action: 'MEMBER_DELETED',
+            activity: `${req.user.name || 'Administrator'} deleted member ${finalEmail || resolvedUid}`,
+            status: 'VERIFIED',
+            organizationId: callerOrgId,
+            userId: req.user.id,
+          }),
+          2000,
+          null
+        ).catch(() => {});
+      }
+    } catch {}
+
+    getSocketServer()?.to(`org:${callerOrgId}`).emit('team:member_deleted', {
+      id: targetId,
+      uid: resolvedUid,
+      email: finalEmail,
+      organizationId: callerOrgId,
+      correlationId,
+    });
+
+    const updatedJob = await DeletionJob.findByPk(jobId);
+    const finalStages = updatedJob?.stagesJson ? JSON.parse(updatedJob.stagesJson) : stages;
+
+    if (fbAttempt.completed) {
+      return {
+        status: 200,
+        payload: {
+          success: true,
+          status: 'COMPLETED',
+          jobId,
+          correlationId,
+          id: targetId,
+          email: finalEmail,
+          stages: finalStages,
+          totalDurationMs: Date.now() - totalStartMs,
+          message: 'User permanently deleted across all databases and authentication providers.',
+        },
+      };
+    }
+
+    // Schedule durable exponential-backoff retry and return 202 Accepted (never HTTP 502!)
+    DeletionJobService.scheduleBackgroundRetry(jobId, updatedJob?.attempts || 1);
+    return {
+      status: 202,
+      payload: {
+        success: true,
+        status: 'CLEANING_FIREBASE',
+        jobId,
+        correlationId,
+        id: targetId,
+        email: finalEmail,
+        stages: finalStages,
+        totalDurationMs: Date.now() - totalStartMs,
+        message: 'Account disabled and removed from workspace. Cloud cleanup is continuing in the background.',
+      },
+    };
+  }
+
+  public static async getDeletionJobStatus(req: AuthRequest, res: Response) {
+    try {
+      if (!req.user || normalizeRole(String(req.user.role)) !== 'ROLE_ADMIN') {
+        return res.status(403).json({ message: 'Forbidden: Only Administrators can inspect deletion jobs.' });
+      }
+      const job = await DeletionJob.findByPk(String(req.params.jobId || ''));
+      if (!job) {
+        return res.status(404).json({ message: 'Deletion job not found.' });
+      }
+      if (req.organizationId && job.organizationId !== req.organizationId) {
+        return res.status(403).json({ message: 'Forbidden: Deletion job belongs to another organization.' });
+      }
+      let stages = [];
+      try {
+        stages = job.stagesJson ? JSON.parse(job.stagesJson) : [];
+      } catch {}
+      return res.json({
+        jobId: job.id,
+        correlationId: job.correlationId,
+        status: job.status,
+        attempts: job.attempts,
+        lastError: job.lastError,
+        stages,
+        completedAt: job.completedAt,
+      });
+    } catch (err: any) {
+      return res.status(500).json({ message: err?.message || 'Failed to retrieve deletion job status.' });
+    }
+  }
+
   public static async deleteMember(req: AuthRequest, res: Response) {
     try {
-      if (!req.user || req.user.role !== Role.ROLE_ADMIN) {
-        return res.status(403).json({ message: 'Forbidden: Only Administrators can delete members.' });
-      }
-
       const targetId = String(req.params.id || '');
-      const targetEmail = (req.query.email as string) || (req.body?.email as string) || '';
-
-      let userEmail = targetEmail ? targetEmail.toLowerCase().trim() : '';
-
-      // Check self-deletion or primary admin deletion protection
-      const primaryAdminEmail = (process.env.ADMIN_EMAIL || '').toLowerCase().trim();
-      const callerEmail = (req.user.email || '').toLowerCase().trim();
-      if ((userEmail && userEmail === primaryAdminEmail) || (userEmail && userEmail === callerEmail)) {
-        return res.status(400).json({ message: 'Cannot delete the primary administrator or your own active account.' });
-      }
-
-      // 1. Delete from SQL database if exists
-      try {
-        if (!isNaN(Number(targetId))) {
-          const sqlUser = await User.findByPk(Number(targetId));
-          if (sqlUser) {
-            if (!userEmail) userEmail = sqlUser.email.toLowerCase().trim();
-            await sqlUser.destroy();
-          }
-        }
-        if (userEmail) {
-          await User.destroy({ where: { email: userEmail } });
-        }
-      } catch (sqlErr) {
-        console.warn('SQL delete user notice:', sqlErr);
-      }
-
-      // 2. Delete from Firestore by document ID
-      if (targetId) {
-        try {
-          await FirebaseAdminService.deleteFirestoreUserDoc(targetId);
-        } catch (_e) {}
-      }
-
-      // 3. Delete from Firestore by email (in case doc ID was email or random)
-      if (userEmail && firebaseFirestore) {
-        try {
-          const snap = await firebaseFirestore.collection('users').where('email', '==', userEmail).get();
-          for (const d of snap.docs) {
-            await d.ref.delete();
-          }
-          const memberSnap = await firebaseFirestore.collection('organizationMembers').where('userEmail', '==', userEmail).get();
-          for (const d of memberSnap.docs) {
-            await d.ref.delete();
-          }
-        } catch (fsErr) {
-          console.warn('Firestore email-based delete notice:', fsErr);
-        }
-      }
-
-      // 4. Delete from Firebase Auth
-      if (targetId) {
-        try {
-          await FirebaseAdminService.deleteAuthUser(targetId);
-        } catch (_e) {}
-      }
-      if (userEmail && firebaseAdminAuth) {
-        try {
-          const authUser = await firebaseAdminAuth.getUserByEmail(userEmail);
-          if (authUser && authUser.uid) {
-            await FirebaseAdminService.deleteAuthUser(authUser.uid);
-            await FirebaseAdminService.deleteFirestoreUserDoc(authUser.uid);
-          }
-        } catch (_e) {}
-      }
-
-      return res.json({ success: true, message: 'User permanently deleted across all databases and authentication providers.' });
+      const clientEmail = (req.query.email as string) || (req.body?.email as string) || '';
+      const result = await TeamController.executeMemberDeletion(req, targetId, clientEmail);
+      return res.status(result.status).json(result.payload);
     } catch (err: any) {
       console.error('Error in deleteMember:', err);
-      return res.status(500).json({ error: err.message });
+      return res.status(500).json({ message: err.message || 'Failed to delete user account.' });
+    }
+  }
+
+  public static async bulkDeleteMembers(req: AuthRequest, res: Response) {
+    try {
+      const items: Array<{ id: string; email?: string }> = Array.isArray(req.body?.users)
+        ? req.body.users
+        : Array.isArray(req.body?.ids)
+        ? req.body.ids.map((id: any) => ({ id: String(id) }))
+        : [];
+
+      if (items.length === 0) {
+        return res.status(400).json({ message: 'At least one user ID is required for bulk deletion.' });
+      }
+      if (items.length > 50) {
+        return res.status(400).json({ message: 'Cannot delete more than 50 users in a single request.' });
+      }
+
+      const results: Array<{ id: string; email?: string; success: boolean; status: number; message: string }> = [];
+      for (const item of items) {
+        try {
+          const outcome = await TeamController.executeMemberDeletion(req, String(item.id || ''), item.email);
+          results.push({
+            id: String(item.id || ''),
+            email: item.email,
+            success: outcome.status >= 200 && outcome.status < 300,
+            status: outcome.status,
+            message: outcome.payload?.message || (outcome.status < 300 ? 'Deleted' : 'Failed'),
+          });
+        } catch (itemErr: any) {
+          results.push({
+            id: String(item.id || ''),
+            email: item.email,
+            success: false,
+            status: 500,
+            message: itemErr?.message || 'Unexpected deletion error',
+          });
+        }
+      }
+
+      const deletedCount = results.filter((r) => r.success).length;
+      const failedCount = results.length - deletedCount;
+      const overallStatus = failedCount === 0 ? 200 : deletedCount > 0 ? 207 : results[0]?.status || 500;
+
+      return res.status(overallStatus).json({
+        success: failedCount === 0,
+        deletedCount,
+        failedCount,
+        results,
+        message:
+          failedCount === 0
+            ? `${deletedCount} account(s) deleted successfully.`
+            : `${deletedCount} deleted, ${failedCount} failed.`,
+      });
+    } catch (err: any) {
+      console.error('Error in bulkDeleteMembers:', err);
+      return res.status(500).json({ message: err.message || 'Bulk deletion failed.' });
     }
   }
 
@@ -1186,7 +1556,7 @@ export class TeamController {
       }
 
       // Retrieve all users directly from Firestore scoped to active organization (Requirement 20)
-      const targetOrgId = req.organizationId || (req.headers['x-organization-id'] as string) || (req.user as any)?.organizationId || 'org_default';
+      const targetOrgId = req.organizationId || (req.user as any)?.organizationId || 'org_default';
       let allUsers = await FirebaseAdminService.getFirestoreUsersByOrganization(targetOrgId);
 
       // Fallback to SQLite if Firestore has no users

@@ -11,6 +11,7 @@ import { CommMessage, CommReceiptEntry } from './CommMessage';
 import { CommConversationMeta } from './CommConversationMeta';
 import { UserPresence } from './UserPresence';
 import { PasswordResetOtp } from './PasswordResetOtp';
+import { DeletionJob } from './DeletionJob';
 
 // User <-> Project (Owner)
 User.hasMany(Project, { foreignKey: 'ownerId', as: 'ownedProjects' });
@@ -79,5 +80,6 @@ export {
   CommConversationMeta,
   UserPresence,
   PasswordResetOtp,
+  DeletionJob,
 };
 export type { CommReceiptEntry };

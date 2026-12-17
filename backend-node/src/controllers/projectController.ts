@@ -16,11 +16,11 @@ export class ProjectController {
       if (!currentUser) return res.status(404).send('User not found');
 
       // Fetch projects scoped to active organization
-      const targetOrgId = req.organizationId || (req.headers['x-organization-id'] as string);
-      const whereClause: any = {};
-      if (targetOrgId) {
-        whereClause.organizationId = targetOrgId;
+      const targetOrgId = req.organizationId;
+      if (!targetOrgId) {
+        return res.status(400).json({ message: 'Organization context required.' });
       }
+      const whereClause: any = { organizationId: targetOrgId };
 
       const projects = await Project.findAll({
         where: whereClause,
@@ -61,8 +61,8 @@ export class ProjectController {
         return res.status(404).send('Project not found');
       }
 
-      const targetOrgId = req.organizationId || (req.headers['x-organization-id'] as string);
-      if (targetOrgId && project.organizationId && project.organizationId !== targetOrgId && req.user.role !== Role.ROLE_ADMIN) {
+      const targetOrgId = req.organizationId;
+      if (!targetOrgId || (project.organizationId && project.organizationId !== targetOrgId)) {
         return res.status(403).send('Forbidden: Project belongs to another organization.');
       }
 
@@ -88,7 +88,10 @@ export class ProjectController {
         return res.status(403).send('Employees cannot create projects');
       }
 
-      const targetOrgId = req.organizationId || (req.headers['x-organization-id'] as string) || 'org_default';
+      const targetOrgId = req.organizationId;
+      if (!targetOrgId) {
+        return res.status(400).json({ message: 'Organization context required.' });
+      }
       const { name, description, status, priority, budget, spent, deadline, colorLabel } = req.body;
 
       const project = await Project.create({
@@ -156,6 +159,9 @@ export class ProjectController {
       const project = await Project.findByPk(id);
 
       if (!project) return res.status(404).send('Project not found');
+      if (!req.organizationId || (project.organizationId && project.organizationId !== req.organizationId)) {
+        return res.status(403).send('Forbidden: Project belongs to another organization.');
+      }
 
       if (project.ownerId !== req.user.id && req.user.role !== Role.ROLE_ADMIN) {
         return res.status(403).send('Only owner can update project');
@@ -212,6 +218,9 @@ export class ProjectController {
       const project = await Project.findByPk(id);
 
       if (!project) return res.status(404).send('Project not found');
+      if (!req.organizationId || (project.organizationId && project.organizationId !== req.organizationId)) {
+        return res.status(403).send('Forbidden: Project belongs to another organization.');
+      }
 
       if (project.ownerId !== req.user.id && req.user.role !== Role.ROLE_ADMIN) {
         return res.status(403).send('Only owner can delete project');
@@ -239,10 +248,17 @@ export class ProjectController {
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) return res.status(400).send('Invalid project ID');
 
-      const project = await Project.findByPk(id);
+      const project = await Project.findByPk(id, {
+        include: [{ model: User, as: 'members', attributes: ['id'], through: { attributes: [] } }],
+      });
       if (!project) return res.status(404).send('Project not found');
-      if (req.organizationId && project.organizationId && project.organizationId !== req.organizationId) {
+      if (!req.organizationId || (project.organizationId && project.organizationId !== req.organizationId)) {
         return res.status(403).send('Forbidden: Project belongs to another organization');
+      }
+      const isOwner = project.ownerId === req.user.id;
+      const isMember = (project as any).members?.some((m: any) => m.id === req.user?.id);
+      if (!isOwner && !isMember && req.user.role !== Role.ROLE_ADMIN) {
+        return res.status(403).send('Forbidden');
       }
 
       project.isFavorite = !project.isFavorite;
@@ -299,6 +315,20 @@ export class ProjectController {
           }
           continue;
         }
+        // Prevent cross-organization user enumeration or membership injection
+        let belongsToOrg = userToAdd.organizationId === targetOrgId;
+        if (!belongsToOrg) {
+          try {
+            const mList = await FirebaseAdminService.getUserOrgMemberships(String(userToAdd.id), userToAdd.email);
+            belongsToOrg = mList.some(m => m.organizationId === targetOrgId && String(m.status || 'active').toLowerCase() === 'active');
+          } catch {}
+        }
+        if (!belongsToOrg) {
+          if (emailsToAdd.length === 1) {
+            return res.status(403).send('Forbidden: User does not belong to this organization.');
+          }
+          continue;
+        }
         await (project as any).addMember(userToAdd);
         addedCount++;
 
@@ -347,6 +377,9 @@ export class ProjectController {
 
       const project = await Project.findByPk(id);
       if (!project) return res.status(404).send('Project not found');
+      if (!req.organizationId || (project.organizationId && project.organizationId !== req.organizationId)) {
+        return res.status(403).send('Forbidden: Project belongs to another organization');
+      }
 
       if (project.ownerId !== req.user.id && req.user.role !== Role.ROLE_ADMIN) {
         return res.status(403).send('Only owner can remove members');

@@ -41,8 +41,9 @@ Every AI agent MUST follow this exact sequence:
 ## 5. Security Rules (Non-Negotiable)
 - **Never** expose secrets, `.env` values, `serviceAccountKey.json`, or OTP codes in code, logs, or docs.
 - **Never** hardcode passwords or JWT secrets (use `getJwtSecret()` from `backend-node/src/config/secrets.ts`).
-- **Never** deploy permissive Firestore rules (`if true`), weak CORS (`origin: true`), or unauthenticated `/uploads` access.
-- **Never** allow unauthorized role escalation (`users/{userId}` role fields, `teamController.updateMemberDetails`), cross-organization data access, or unauthorized private DM/message/call signaling access.
+- **Never** deploy permissive Firestore rules (`if true`), weak CORS (`origin: true`), or unauthenticated `/uploads` access (use `Authorization: Bearer <jwt>` or short-lived file-scoped HMAC signed URLs from `signUploadPath`, never reusable `?token=<jwt>`).
+- **Never** allow unauthorized role escalation (`users/{userId}` role fields, `teamController.updateMemberDetails`), cross-organization data access (`ROLE_ADMIN` must not cross organizations without explicit `platformAdmin === true`), or unauthorized private DM/message/call signaling access.
+- Enforce `tokenVersion` session revocation and active-status checks (`auth.ts`) upon password resets, role changes, and account deactivation.
 - **Never** weaken security rules to make a broken feature work. Follow OWASP standards.
 
 ## 6. Firebase Configuration Rules
@@ -61,7 +62,7 @@ Every AI agent MUST follow this exact sequence:
 - Keep `EMAIL_USER` and `EMAIL_PASS` strictly on the backend (`backend-node/.env`).
 - Send OTPs to the employee's actual registered email address — never to the admin/sender account and never log OTPs in production.
 - Never return fake OTP success responses when SMTP is unconfigured or fails (`EmailService.sendEmailAlert` must throw).
-- Use `crypto.randomInt`, SHA-256 hashed storage (`PasswordResetOtp`), 10-minute expiry, 60-second resend cooldown, max 5 failed attempts, single-use invalidation, and sync password resets to **both** Firebase Auth and SQLite.
+- Use `crypto.randomInt`, keyed HMAC-SHA256 hashed storage (`PasswordResetOtp`), atomic conditional consumption (`usedAt IS NULL`), 10-minute expiry, 60-second resend cooldown, max 5 failed attempts, single-use invalidation, fail-closed Firebase Auth + SQLite password sync, and `tokenVersion` session revocation.
 
 ## 9. UI/UX, Android APK & Database Rules
 - Preserve Obsidian Black & Pearl Platinum themes, glassmorphic surfaces, smooth transitions, and Windows + Android responsiveness.

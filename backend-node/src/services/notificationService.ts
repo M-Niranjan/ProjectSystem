@@ -241,15 +241,13 @@ export class NotificationService {
 
       // Step 8: Email Notification Dispatch
       if (allowEmail && resolvedEmail && resolvedEmail.includes('@')) {
-        try {
-          EmailService.sendEmailAlert(
-            resolvedEmail,
-            `[${organizationId.toUpperCase()}] ${title}`,
-            message
-          );
-        } catch (emailErr) {
-          console.warn('Email notification warning (non-fatal):', emailErr);
-        }
+        EmailService.sendEmailAlert(
+          resolvedEmail,
+          `[${organizationId.toUpperCase()}] ${title}`,
+          message
+        ).catch((emailErr: any) => {
+          console.warn('Email notification warning (non-fatal):', emailErr?.message || emailErr);
+        });
       }
 
       console.log(`🔔 [NotificationService] Notification dispatched:

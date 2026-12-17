@@ -26,10 +26,13 @@ import { initSocketServer } from './services/socketService';
 import { isOriginAllowed } from './config/cors';
 import { securityHeaders, createRateLimiter } from './middleware/security';
 import { verifyAuthToken } from './middleware/auth';
+import { verifyUploadSignature } from './utils/signedUrls';
 
 import { seedInitialAdmin } from './scripts/seedAdmin';
+import { DeletionJobService } from './services/deletionJobService';
 
 const app = express();
+app.set('trust proxy', 1);
 const PORT = process.env.PORT || 8080;
 
 // Security headers & CORS restricted to approved origins
@@ -59,7 +62,7 @@ app.use('/api', apiRateLimiter);
 app.use(express.json({ limit: '20mb' }));
 app.use(express.urlencoded({ extended: true, limit: '20mb' }));
 
-// Serve uploaded files strictly to authenticated users (supports Authorization header or ?token= for media tags)
+// Serve uploaded files strictly to authenticated users (Authorization header) or short-lived file-scoped HMAC signed URLs
 const uploadsDir = path.resolve(__dirname, '../uploads');
 if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
@@ -67,22 +70,30 @@ if (!fs.existsSync(uploadsDir)) {
 
 app.get('/uploads/:filename', async (req, res) => {
   try {
-    const authHeader = req.headers.authorization;
-    const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-    const queryToken = typeof req.query.token === 'string' ? req.query.token.trim() : '';
-    const token = bearerToken || queryToken;
-    if (!token) {
-      return res.status(401).json({ message: 'Authentication required to access uploaded files.' });
-    }
-    const verified = await verifyAuthToken(token);
-    if (!verified) {
-      return res.status(401).json({ message: 'Invalid or expired authentication token.' });
-    }
-
     const rawParam = decodeURIComponent(req.params.filename || '');
     const safeName = path.basename(rawParam);
     if (!safeName || safeName === '.' || safeName === '..' || rawParam !== safeName) {
       return res.status(400).json({ message: 'Invalid filename' });
+    }
+
+    const authHeader = req.headers.authorization;
+    const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const sigQuery = typeof req.query.sig === 'string' ? req.query.sig.trim() : '';
+    const expQuery = typeof req.query.exp === 'string' ? req.query.exp.trim() : '';
+    const orgQuery = typeof req.query.org === 'string' ? req.query.org.trim() : 'org_default';
+
+    let isAuthorized = false;
+    if (sigQuery && expQuery && verifyUploadSignature(safeName, orgQuery, expQuery, sigQuery)) {
+      isAuthorized = true;
+    } else if (bearerToken) {
+      const verified = await verifyAuthToken(bearerToken);
+      if (verified) {
+        isAuthorized = true;
+      }
+    }
+
+    if (!isAuthorized) {
+      return res.status(401).json({ message: 'Valid authorization or signed file URL required to access uploaded files.' });
     }
 
     const resolvedUploadsDir = path.resolve(uploadsDir);
@@ -153,7 +164,12 @@ const initializeServer = async () => {
           for (const col of modelCols) {
             if (!existing.includes(col)) {
               try {
-                await sequelize.query(`ALTER TABLE ${tableName} ADD COLUMN ${col} TEXT;`);
+                const colDef = col === 'tokenVersion'
+                  ? 'INTEGER NOT NULL DEFAULT 0'
+                  : col === 'organizationId'
+                  ? "TEXT NOT NULL DEFAULT 'org_default'"
+                  : 'TEXT';
+                await sequelize.query(`ALTER TABLE ${tableName} ADD COLUMN ${col} ${colDef};`);
                 console.log(`Non-destructive schema sync: Added missing column ${col} to table ${tableName}`);
               } catch (_alterErr) {}
             }
@@ -164,6 +180,7 @@ const initializeServer = async () => {
 
     await seedInitialAdmin();
     console.log('Database synced cleanly and initial Admin provisioned.');
+    await DeletionJobService.resumePendingJobs();
 
     const httpServer = http.createServer(app);
     initSocketServer(httpServer);

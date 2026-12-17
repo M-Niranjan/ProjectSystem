@@ -18,9 +18,61 @@ const storage = multer.diskStorage({
   },
 });
 
+const ALLOWED_EXTENSIONS = new Set([
+  '.pdf', '.png', '.jpg', '.jpeg', '.webp', '.gif',
+  '.doc', '.docx', '.xls', '.xlsx', '.txt', '.csv', '.zip',
+  '.mp3', '.wav', '.ogg', '.webm', '.m4a',
+]);
+
+const BLOCKED_EXTENSIONS = new Set([
+  '.html', '.htm', '.svg', '.js', '.mjs', '.cjs', '.exe', '.bat', '.cmd', '.sh', '.ps1', '.php', '.jsp', '.asp',
+]);
+
+export const validateFileSignature = (filePath: string, originalName: string): boolean => {
+  try {
+    const ext = path.extname(originalName || '').toLowerCase();
+    const fd = fs.openSync(filePath, 'r');
+    const buf = Buffer.alloc(12);
+    const bytesRead = fs.readSync(fd, buf, 0, 12, 0);
+    fs.closeSync(fd);
+    if (bytesRead === 0) return false;
+
+    if (ext === '.pdf') {
+      return buf.slice(0, 4).toString('ascii') === '%PDF';
+    }
+    if (ext === '.png') {
+      return buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+    }
+    if (ext === '.jpg' || ext === '.jpeg') {
+      return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+    }
+    if (ext === '.gif') {
+      return buf.slice(0, 4).toString('ascii') === 'GIF8';
+    }
+    if (ext === '.webp') {
+      return buf.slice(0, 4).toString('ascii') === 'RIFF' && buf.slice(8, 12).toString('ascii') === 'WEBP';
+    }
+    if (ext === '.zip' || ext === '.docx' || ext === '.xlsx') {
+      return buf[0] === 0x50 && buf[1] === 0x4b;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 export const upload = multer({
   storage,
   limits: { fileSize: 20 * 1024 * 1024 }, // 20 MB max file size
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    if (BLOCKED_EXTENSIONS.has(ext) || (ext && !ALLOWED_EXTENSIONS.has(ext))) {
+      const err: any = new Error(`File type '${ext || 'unknown'}' is not permitted.`);
+      err.status = 400;
+      return cb(err);
+    }
+    cb(null, true);
+  },
 });
 
 export const uploadPdf = multer({

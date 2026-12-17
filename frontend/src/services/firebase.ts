@@ -137,22 +137,14 @@ export const resolveMediaUrl = (url?: string): string => {
     }
   }
 
-  // If relative path /uploads/... append auth token for media tags
+  // If relative path /uploads/... resolve to configured API base without appending reusable JWTs
   if (url.startsWith('/uploads/')) {
     const apiBase = getApiBaseUrl();
-    const baseResolved = apiBase
+    return apiBase
       ? `${apiBase}${url}`
       : typeof window !== 'undefined'
         ? `${window.location.origin}${url}`
         : url;
-    if (typeof window !== 'undefined') {
-      const token = localStorage.getItem('token') || sessionStorage.getItem('token');
-      if (token && !baseResolved.includes('token=')) {
-        const sep = baseResolved.includes('?') ? '&' : '?';
-        return `${baseResolved}${sep}token=${encodeURIComponent(token)}`;
-      }
-    }
-    return baseResolved;
   }
 
   return url;
@@ -315,9 +307,14 @@ export const fetchFirestoreUserDoc = async (uid: string) => {
 
 export const upsertFirestoreUserDoc = async (uid: string, data: Record<string, any>) => {
   try {
+    const sanitized: Record<string, any> = { ...(data || {}) };
+    delete sanitized.password;
+    delete sanitized.confirmPassword;
+    delete sanitized.rawPassword;
+    delete sanitized.plainPassword;
     const userDocRef = doc(firebaseDb, 'users', uid);
     await setDoc(userDocRef, {
-      ...data,
+      ...sanitized,
       updatedAt: new Date().toISOString(),
     }, { merge: true });
     return true;

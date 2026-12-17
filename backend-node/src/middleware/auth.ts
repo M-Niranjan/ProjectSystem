@@ -9,6 +9,8 @@ export interface AuthenticatedUser {
   role: Role;
   name?: string;
   uid?: string;
+  organizationId?: string;
+  platformAdmin?: boolean;
 }
 
 export interface AuthRequest extends Request {
@@ -25,6 +27,21 @@ import { getJwtSecret } from '../config/secrets';
 const JWT_SECRET = getJwtSecret();
 
 import jwt from 'jsonwebtoken';
+
+const BLOCKED_ACCOUNT_STATUSES = new Set([
+  'deactivated',
+  'disabled',
+  'inactive',
+  'suspended',
+  'deleted',
+  'revoked',
+  'banned',
+]);
+
+const isBlockedAccountStatus = (status?: unknown): boolean => {
+  if (!status) return false;
+  return BLOCKED_ACCOUNT_STATUSES.has(String(status).trim().toLowerCase());
+};
 
 export interface VerifiedTokenResult {
   user: AuthenticatedUser;
@@ -45,6 +62,23 @@ export const verifyAuthToken = async (token: string): Promise<VerifiedTokenResul
           databaseUser = await User.findOne({ where: { email: decodedJwt.email.toLowerCase() } });
         }
       } catch (_dbErr) {}
+
+      if (!databaseUser && typeof decodedJwt.id === 'number') {
+        return null;
+      }
+
+      if (databaseUser) {
+        if (isBlockedAccountStatus(databaseUser.status) || String(databaseUser.status || '').toLowerCase() === 'invited') {
+          return null;
+        }
+        const dbTokenVersion = databaseUser.tokenVersion ?? 0;
+        if (
+          (typeof decodedJwt.tokenVersion === 'number' && decodedJwt.tokenVersion !== dbTokenVersion) ||
+          (dbTokenVersion > 0 && typeof decodedJwt.tokenVersion !== 'number')
+        ) {
+          return null;
+        }
+      }
 
       const rawRole = databaseUser?.role || decodedJwt.role;
       const role = normalizeRole(rawRole) as Role;
@@ -67,6 +101,8 @@ export const verifyAuthToken = async (token: string): Promise<VerifiedTokenResul
           role,
           name: databaseUser?.name || decodedJwt.name || (decodedJwt.email ? decodedJwt.email.split('@')[0] : 'User'),
           uid: resolvedUid || String(decodedJwt.id || ''),
+          organizationId: databaseUser?.organizationId || decodedJwt.organizationId,
+          platformAdmin: Boolean(decodedJwt.platformAdmin === true),
         },
       };
     }
@@ -88,7 +124,15 @@ export const verifyAuthToken = async (token: string): Promise<VerifiedTokenResul
     } catch (_dbErr) {}
 
     if (!profile && !databaseUser) return null;
-    if (databaseUser && databaseUser.status && databaseUser.status.toLowerCase() !== 'active') return null;
+    if (
+      profile?.active === false ||
+      isBlockedAccountStatus(databaseUser?.status) ||
+      isBlockedAccountStatus(profile?.status) ||
+      (String(databaseUser?.status || '').toLowerCase() === 'invited' && String(profile?.status || '').toLowerCase() !== 'active' && profile?.active !== true) ||
+      (!databaseUser && String(profile?.status || '').toLowerCase() === 'invited' && profile?.active !== true)
+    ) {
+      return null;
+    }
 
     const rawRole = profile?.role || profile?.roleCode || databaseUser?.role;
     const role = normalizeRole(String(rawRole || '')) as Role;
@@ -102,6 +146,8 @@ export const verifyAuthToken = async (token: string): Promise<VerifiedTokenResul
         role,
         name: String(profile?.name || decoded.name || databaseUser?.name || decoded.email?.split('@')[0] || 'User'),
         uid: decoded.uid,
+        organizationId: String(profile?.organizationId || databaseUser?.organizationId || ''),
+        platformAdmin: decoded?.platformAdmin === true || profile?.platformAdmin === true,
       },
     };
   } catch (_err) {
@@ -132,6 +178,29 @@ export const authenticateToken = async (req: AuthRequest, res: Response, next: N
         console.warn('Database user lookup warning for JWT user:', dbErr);
       }
 
+      if (!databaseUser && typeof decodedJwt.id === 'number') {
+        return res.status(401).json({
+          message: 'Account no longer exists or session has been revoked. Please sign in again.',
+        });
+      }
+
+      if (databaseUser) {
+        if (isBlockedAccountStatus(databaseUser.status) || String(databaseUser.status || '').toLowerCase() === 'invited') {
+          return res.status(403).json({
+            message: 'Access Denied: Your account is currently inactive or deactivated. Please contact your administrator.',
+          });
+        }
+        const dbTokenVersion = databaseUser.tokenVersion ?? 0;
+        if (
+          (typeof decodedJwt.tokenVersion === 'number' && decodedJwt.tokenVersion !== dbTokenVersion) ||
+          (dbTokenVersion > 0 && typeof decodedJwt.tokenVersion !== 'number')
+        ) {
+          return res.status(401).json({
+            message: 'Session has been revoked or expired. Please sign in again.',
+          });
+        }
+      }
+
       const rawRole = databaseUser?.role || decodedJwt.role;
       const role = normalizeRole(rawRole) as Role;
       if (!role) {
@@ -157,6 +226,8 @@ export const authenticateToken = async (req: AuthRequest, res: Response, next: N
         role,
         name: databaseUser?.name || decodedJwt.name || (decodedJwt.email ? decodedJwt.email.split('@')[0] : 'User'),
         uid: resolvedUid || String(decodedJwt.id || ''),
+        organizationId: databaseUser?.organizationId || decodedJwt.organizationId,
+        platformAdmin: Boolean(decodedJwt.platformAdmin === true),
       };
       return next();
     }
@@ -196,7 +267,13 @@ export const authenticateToken = async (req: AuthRequest, res: Response, next: N
       });
     }
 
-    if (databaseUser && databaseUser.status && databaseUser.status.toLowerCase() !== 'active') {
+    if (
+      profile?.active === false ||
+      isBlockedAccountStatus(databaseUser?.status) ||
+      isBlockedAccountStatus(profile?.status) ||
+      (String(databaseUser?.status || '').toLowerCase() === 'invited' && String(profile?.status || '').toLowerCase() !== 'active' && profile?.active !== true) ||
+      (!databaseUser && String(profile?.status || '').toLowerCase() === 'invited' && profile?.active !== true)
+    ) {
       return res.status(403).json({
         message: 'Access Denied: Your account is inactive or has been disabled. Please contact your administrator.'
       });
@@ -214,6 +291,8 @@ export const authenticateToken = async (req: AuthRequest, res: Response, next: N
       role: role as Role,
       name: String(profile?.name || decoded.name || databaseUser?.name || decoded.email?.split('@')[0] || 'User'),
       uid: decoded.uid,
+      organizationId: String(profile?.organizationId || databaseUser?.organizationId || ''),
+      platformAdmin: decoded?.platformAdmin === true || profile?.platformAdmin === true,
     };
     return next();
   } catch (err: any) {

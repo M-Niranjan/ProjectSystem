@@ -1,16 +1,16 @@
 import { Response } from 'express';
-import { Project, Task } from '../models';
+import { Project, Task, User, Role } from '../models';
 import { AuthRequest } from '../middleware/auth';
 import { ReportService } from '../services/reportService';
 
 export class ReportController {
   public static async getAnalytics(req: AuthRequest, res: Response) {
     try {
-      const targetOrgId = req.organizationId || (req.headers['x-organization-id'] as string);
-      const projectWhere: any = {};
-      if (targetOrgId) {
-        projectWhere.organizationId = targetOrgId;
+      const targetOrgId = req.organizationId;
+      if (!targetOrgId) {
+        return res.status(400).json({ message: 'Organization context required.' });
       }
+      const projectWhere: any = { organizationId: targetOrgId };
 
       const projects = await Project.findAll({ where: projectWhere });
       const projectIds = projects.map((p) => p.id);
@@ -42,7 +42,7 @@ export class ReportController {
         CRITICAL: tasks.filter((t) => t.priority === 'CRITICAL').length,
       };
 
-      const productivityScore = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 100;
+      const productivityScore = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
 
       return res.json({
         totalProjects,
@@ -63,10 +63,20 @@ export class ReportController {
 
   public static async downloadPdfReport(req: AuthRequest, res: Response) {
     try {
+      if (!req.user) return res.status(401).send('Unauthorized');
       const projectId = parseInt(req.params.projectId);
-      const project = await Project.findByPk(projectId);
+      const project = await Project.findByPk(projectId, {
+        include: [{ model: User, as: 'members', attributes: ['id'], through: { attributes: [] } }],
+      });
 
       if (!project) return res.status(404).send('Project not found');
+      if (!req.organizationId || (project.organizationId && project.organizationId !== req.organizationId)) {
+        return res.status(403).send('Forbidden: Project belongs to another organization.');
+      }
+      const isMember = (project as any).members?.some((m: any) => m.id === req.user?.id);
+      if (project.ownerId !== req.user.id && !isMember && req.user.role !== Role.ROLE_ADMIN && req.user.role !== Role.ROLE_MANAGER) {
+        return res.status(403).send('Forbidden');
+      }
 
       const pdfBuffer = await ReportService.generateProjectPDF(project);
 
@@ -81,10 +91,20 @@ export class ReportController {
 
   public static async downloadExcelReport(req: AuthRequest, res: Response) {
     try {
+      if (!req.user) return res.status(401).send('Unauthorized');
       const projectId = parseInt(req.params.projectId);
-      const project = await Project.findByPk(projectId);
+      const project = await Project.findByPk(projectId, {
+        include: [{ model: User, as: 'members', attributes: ['id'], through: { attributes: [] } }],
+      });
 
       if (!project) return res.status(404).send('Project not found');
+      if (!req.organizationId || (project.organizationId && project.organizationId !== req.organizationId)) {
+        return res.status(403).send('Forbidden: Project belongs to another organization.');
+      }
+      const isMember = (project as any).members?.some((m: any) => m.id === req.user?.id);
+      if (project.ownerId !== req.user.id && !isMember && req.user.role !== Role.ROLE_ADMIN && req.user.role !== Role.ROLE_MANAGER) {
+        return res.status(403).send('Forbidden');
+      }
 
       const csvContent = ReportService.generateProjectCSV(project);
 

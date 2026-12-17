@@ -1,5 +1,6 @@
 import { Response } from 'express';
-import { Task, Project, User, Comment, Notification, DirectMessage, Role, Attachment } from '../models';
+import { Task, Project, User, Comment, Notification, DirectMessage, Role, Attachment, ActivityLog } from '../models';
+import { sequelize } from '../config/database';
 import { AuthRequest } from '../middleware/auth';
 import { AIService } from '../services/aiService';
 import { Op } from 'sequelize';
@@ -9,10 +10,9 @@ import { NotificationService } from '../services/notificationService';
 export class TaskController {
   public static async getAllTasks(req: AuthRequest, res: Response) {
     try {
-      const targetOrgId = req.organizationId || (req.headers['x-organization-id'] as string);
-      const projectWhere: any = {};
-      if (targetOrgId) {
-        projectWhere.organizationId = targetOrgId;
+      const targetOrgId = req.organizationId;
+      if (!targetOrgId) {
+        return res.status(400).json({ message: 'Organization context required.' });
       }
 
       const tasks = await Task.findAll({
@@ -20,7 +20,8 @@ export class TaskController {
           {
             model: Project,
             as: 'project',
-            where: Object.keys(projectWhere).length ? projectWhere : undefined,
+            where: { organizationId: targetOrgId },
+            required: true,
           },
           { model: User, as: 'assignee', attributes: { exclude: ['password'] } },
           { model: User, as: 'creator', attributes: { exclude: ['password'] } },
@@ -38,6 +39,11 @@ export class TaskController {
   public static async getProjectTasks(req: AuthRequest, res: Response) {
     try {
       const projectId = parseInt(req.params.projectId);
+      const project = await Project.findByPk(projectId);
+      if (!project) return res.status(404).send('Project not found');
+      if (!req.organizationId || (project.organizationId && project.organizationId !== req.organizationId)) {
+        return res.status(403).json({ message: 'Forbidden: Project belongs to another organization.' });
+      }
       const tasks = await Task.findAll({
         where: { projectId },
         include: [
@@ -67,6 +73,10 @@ export class TaskController {
         ],
       });
       if (!task) return res.status(404).send('Task not found');
+      const taskProject = (task as any).project;
+      if (!req.organizationId || (taskProject?.organizationId && taskProject.organizationId !== req.organizationId)) {
+        return res.status(403).json({ message: 'Forbidden: Task belongs to another organization.' });
+      }
       return res.json(task);
     } catch (err: any) {
       console.error('Error in getTaskById:', err);
@@ -88,6 +98,9 @@ export class TaskController {
 
       const project = await Project.findByPk(resolvedProjectId);
       if (!project) return res.status(404).send('Project not found');
+      if (!req.organizationId || (project.organizationId && project.organizationId !== req.organizationId)) {
+        return res.status(403).json({ message: 'Forbidden: Cannot create task in another organization.' });
+      }
 
       let taskPriority = priority;
       if (!taskPriority) {
@@ -214,6 +227,11 @@ export class TaskController {
       const task = await Task.findByPk(id);
       if (!task) return res.status(404).send('Task not found');
 
+      const taskProject = await Project.findByPk(task.projectId);
+      if (taskProject && (!req.organizationId || (taskProject.organizationId && taskProject.organizationId !== req.organizationId))) {
+        return res.status(403).json({ message: 'Forbidden: Task belongs to another organization.' });
+      }
+
       const isTeamLeader = req.user.role === Role.ROLE_ADMIN || req.user.role === Role.ROLE_MANAGER;
 
       let isAssignee = task.assigneeId === req.user.id;
@@ -256,7 +274,7 @@ export class TaskController {
       }
 
       const resolvedAssigneeId = assigneeId !== undefined ? assigneeId : (assignee ? assignee.id : undefined);
-      const taskOrgId = req.organizationId || (req.headers['x-organization-id'] as string) || 'org_default';
+      const taskOrgId = req.organizationId || taskProject?.organizationId || 'org_default';
 
       if (resolvedAssigneeId !== undefined) {
         if (resolvedAssigneeId === null) {
@@ -432,9 +450,23 @@ export class TaskController {
       const task = await Task.findByPk(id);
       if (!task) return res.status(404).send('Task not found');
 
+      const taskProject = await Project.findByPk(task.projectId);
+      if (taskProject && (!req.organizationId || (taskProject.organizationId && taskProject.organizationId !== req.organizationId))) {
+        return res.status(403).json({ message: 'Forbidden: Task belongs to another organization.' });
+      }
+
       if (req.user.role !== Role.ROLE_ADMIN && req.user.role !== Role.ROLE_MANAGER) {
         return res.status(403).send('Only Team Leaders can delete tasks.');
       }
+
+      // Clean up dependent records referencing this task before deletion
+      await Comment.destroy({ where: { taskId: id } }).catch(() => {});
+      await Attachment.destroy({ where: { taskId: id } }).catch(() => {});
+      await Notification.update({ taskId: null }, { where: { taskId: id } }).catch(() => {});
+      await ActivityLog.update({ taskId: null }, { where: { taskId: id } }).catch(() => {});
+      await DirectMessage.update({ taskId: null }, { where: { taskId: id } }).catch(() => {});
+      await Task.update({ parentTaskId: null }, { where: { parentTaskId: id } }).catch(() => {});
+      await sequelize.query('DELETE FROM task_dependencies WHERE taskId = :id OR dependencyId = :id', { replacements: { id } }).catch(() => {});
 
       await task.destroy();
 
@@ -455,6 +487,12 @@ export class TaskController {
   public static async getComments(req: AuthRequest, res: Response) {
     try {
       const taskId = parseInt(req.params.id);
+      const task = await Task.findByPk(taskId);
+      if (!task) return res.status(404).send('Task not found');
+      const taskProject = await Project.findByPk(task.projectId);
+      if (taskProject && (!req.organizationId || (taskProject.organizationId && taskProject.organizationId !== req.organizationId))) {
+        return res.status(403).json({ message: 'Forbidden: Task belongs to another organization.' });
+      }
       const comments = await Comment.findAll({
         where: { taskId },
         include: [{ model: User, as: 'user', attributes: { exclude: ['password'] } }],
@@ -476,6 +514,10 @@ export class TaskController {
 
       const task = await Task.findByPk(taskId);
       if (!task) return res.status(404).send('Task not found');
+      const taskProject = await Project.findByPk(task.projectId);
+      if (taskProject && (!req.organizationId || (taskProject.organizationId && taskProject.organizationId !== req.organizationId))) {
+        return res.status(403).json({ message: 'Forbidden: Task belongs to another organization.' });
+      }
 
       const comment = await Comment.create({
         content: content || '',
@@ -483,7 +525,7 @@ export class TaskController {
         userId: req.user.id,
       });
 
-      const taskOrgId = req.organizationId || (req.headers['x-organization-id'] as string) || 'org_default';
+      const taskOrgId = req.organizationId || taskProject?.organizationId || 'org_default';
 
       // 1. Check for @mentions in comment
       const mentionMatches = (content || '').match(/@([\w.-]+)/g);
@@ -580,8 +622,12 @@ export class TaskController {
       if (!task) return res.status(404).send('Task not found');
 
       const project = await Project.findByPk(task.projectId);
-      if (project && req.organizationId && project.organizationId && project.organizationId !== req.organizationId) {
+      if (project && (!req.organizationId || (project.organizationId && project.organizationId !== req.organizationId))) {
         return res.status(403).json({ message: 'Forbidden: Task belongs to another organization' });
+      }
+      const isTeamLeader = req.user.role === Role.ROLE_ADMIN || req.user.role === Role.ROLE_MANAGER;
+      if (!isTeamLeader && task.assigneeId !== req.user.id) {
+        return res.status(403).json({ message: 'Forbidden: Only the assignee or Team Leader can log time on this task.' });
       }
 
       task.actualTime = Number(((task.actualTime || 0) + additionalHours).toFixed(2));
@@ -627,6 +673,10 @@ export class TaskController {
       }
       const task = await Task.findByPk(taskId);
       if (!task) return res.status(404).send('Task not found');
+      const taskProject = await Project.findByPk(task.projectId);
+      if (taskProject && (!req.organizationId || (taskProject.organizationId && taskProject.organizationId !== req.organizationId))) {
+        return res.status(403).json({ message: 'Forbidden: Task belongs to another organization.' });
+      }
 
       const suggestions = AIService.suggestSubtasks(task.title, task.description);
       return res.json(suggestions);
@@ -645,6 +695,17 @@ export class TaskController {
       const dependency = await Task.findByPk(depId);
 
       if (!task || !dependency) return res.status(404).send('Task or Dependency not found');
+      const taskProject = await Project.findByPk(task.projectId);
+      const depProject = await Project.findByPk(dependency.projectId);
+      if (
+        (taskProject && (!req.organizationId || (taskProject.organizationId && taskProject.organizationId !== req.organizationId))) ||
+        (depProject && (!req.organizationId || (depProject.organizationId && depProject.organizationId !== req.organizationId)))
+      ) {
+        return res.status(403).json({ message: 'Forbidden: Cross-organization dependency access denied.' });
+      }
+      if (req.user?.role !== Role.ROLE_ADMIN && req.user?.role !== Role.ROLE_MANAGER && task.assigneeId !== req.user?.id) {
+        return res.status(403).json({ message: 'Forbidden: Only the assignee or Team Leader can modify dependencies.' });
+      }
 
       await (task as any).addDependency(dependency);
 
@@ -668,6 +729,13 @@ export class TaskController {
       const dependency = await Task.findByPk(depId);
 
       if (!task || !dependency) return res.status(404).send('Task or Dependency not found');
+      const taskProject = await Project.findByPk(task.projectId);
+      if (taskProject && (!req.organizationId || (taskProject.organizationId && taskProject.organizationId !== req.organizationId))) {
+        return res.status(403).json({ message: 'Forbidden: Task belongs to another organization.' });
+      }
+      if (req.user?.role !== Role.ROLE_ADMIN && req.user?.role !== Role.ROLE_MANAGER && task.assigneeId !== req.user?.id) {
+        return res.status(403).json({ message: 'Forbidden: Only the assignee or Team Leader can modify dependencies.' });
+      }
 
       await (task as any).removeDependency(dependency);
 

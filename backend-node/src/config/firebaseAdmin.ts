@@ -87,12 +87,17 @@ export class FirebaseAdminService {
   }
 
   public static async deleteAuthUser(uid: string) {
-    if (!firebaseAdminAuth) return;
+    if (!firebaseAdminAuth) return { deleted: false, skipped: true };
     try {
       await firebaseAdminAuth.deleteUser(uid);
       console.log(`Successfully deleted Firebase Auth user: ${uid}`);
-    } catch (err) {
-      console.error('Error rolling back Firebase Auth user ' + uid, err);
+      return { deleted: true };
+    } catch (err: any) {
+      if (err?.code === 'auth/user-not-found') {
+        return { deleted: false, notFound: true };
+      }
+      console.error('Error deleting Firebase Auth user ' + uid, err);
+      throw err;
     }
   }
 
@@ -124,8 +129,13 @@ export class FirebaseAdminService {
   public static async setFirestoreUserDoc(uid: string, data: any) {
     if (!firebaseFirestore) throw new Error('Firestore DB instance is unavailable in Firebase Admin SDK');
     try {
+      const sanitized = { ...(data || {}) };
+      delete sanitized.password;
+      delete sanitized.confirmPassword;
+      delete sanitized.rawPassword;
+      delete sanitized.plainPassword;
       await firebaseFirestore.collection('users').doc(uid).set({
-        ...data,
+        ...sanitized,
         updatedAt: FieldValue.serverTimestamp(),
       }, { merge: true });
     } catch (err) {
@@ -135,12 +145,130 @@ export class FirebaseAdminService {
   }
 
   public static async deleteFirestoreUserDoc(uid: string) {
-    if (!firebaseFirestore) return;
+    if (!firebaseFirestore) return { deleted: false, skipped: true };
     try {
       await firebaseFirestore.collection('users').doc(uid).delete();
       console.log(`Successfully deleted Firestore doc users/${uid}`);
+      return { deleted: true };
     } catch (err) {
       console.error('Error deleting Firestore user document users/' + uid, err);
+      throw err;
+    }
+  }
+
+  /**
+   * Bounded, batch-optimized, idempotent deletion across Firestore and Firebase Auth.
+   */
+  public static async deleteUserFromFirebase(params: {
+    uid?: string;
+    email?: string;
+    organizationId: string;
+    timeoutMs?: number;
+  }) {
+    const { uid, email, organizationId, timeoutMs = 8000 } = params;
+    const cleanEmail = email ? email.trim().toLowerCase() : '';
+
+    const runWithTimeout = <T>(p: Promise<T>, label: string): Promise<T> =>
+      Promise.race([
+        p,
+        new Promise<T>((_, reject) =>
+          setTimeout(() => reject(new Error(`Firebase operation timed out (${label})`)), timeoutMs)
+        ),
+      ]);
+
+    const candidateUids = new Set<string>();
+    if (uid && isNaN(Number(uid))) {
+      candidateUids.add(uid);
+    }
+
+    // Resolve Firebase Auth UID once if needed
+    if (firebaseAdminAuth && cleanEmail) {
+      const authUser = await runWithTimeout(
+        firebaseAdminAuth.getUserByEmail(cleanEmail).catch((err: any) => {
+          if (err?.code === 'auth/user-not-found') return null;
+          throw err;
+        }),
+        'getUserByEmail'
+      );
+      if (authUser?.uid) {
+        candidateUids.add(authUser.uid);
+      }
+    }
+
+    // Firestore batch deletion (parallel queries, single batch commit)
+    if (firebaseFirestore) {
+      const [usersByEmailSnap, membersByEmailSnap, membersByUidSnaps] = await runWithTimeout(
+        Promise.all([
+          cleanEmail
+            ? firebaseFirestore.collection('users').where('email', '==', cleanEmail).get()
+            : Promise.resolve(null),
+          cleanEmail
+            ? firebaseFirestore.collection('organizationMembers').where('userEmail', '==', cleanEmail).get()
+            : Promise.resolve(null),
+          Promise.all(
+            Array.from(candidateUids).map((u) =>
+              firebaseFirestore!.collection('organizationMembers').where('userId', '==', u).get()
+            )
+          ),
+        ]),
+        'firestore-lookup'
+      );
+
+      const batch = firebaseFirestore.batch();
+      let ops = 0;
+
+      // Delete organizationMembers scoped to this organization (or matching docs)
+      const memberDocs = [
+        ...(membersByEmailSnap?.docs || []),
+        ...membersByUidSnaps.flatMap((s) => s.docs),
+      ];
+      const seenMemberPaths = new Set<string>();
+      let hasOtherOrgMemberships = false;
+      for (const docSnap of memberDocs) {
+        if (seenMemberPaths.has(docSnap.ref.path)) continue;
+        seenMemberPaths.add(docSnap.ref.path);
+        const docOrg = String(docSnap.data()?.organizationId || '');
+        if (!docOrg || docOrg === organizationId) {
+          batch.delete(docSnap.ref);
+          ops++;
+        } else {
+          hasOtherOrgMemberships = true;
+        }
+      }
+
+      // Only delete global users/{uid} & Firebase Auth if user has no active memberships in other organizations
+      if (!hasOtherOrgMemberships) {
+        if (uid) {
+          batch.delete(firebaseFirestore.collection('users').doc(uid));
+          ops++;
+        }
+        for (const u of candidateUids) {
+          if (u !== uid) {
+            batch.delete(firebaseFirestore.collection('users').doc(u));
+            ops++;
+          }
+        }
+        if (usersByEmailSnap) {
+          for (const docSnap of usersByEmailSnap.docs) {
+            batch.delete(docSnap.ref);
+            ops++;
+          }
+        }
+      }
+
+      if (ops > 0) {
+        await runWithTimeout(batch.commit(), 'firestore-batch-delete');
+      }
+
+      if (!hasOtherOrgMemberships && firebaseAdminAuth) {
+        for (const authUid of candidateUids) {
+          await runWithTimeout(FirebaseAdminService.deleteAuthUser(authUid), 'deleteAuthUser');
+        }
+      }
+    } else if (firebaseAdminAuth) {
+      for (const authUid of candidateUids) {
+        await runWithTimeout(FirebaseAdminService.deleteAuthUser(authUid), 'deleteAuthUser');
+      }
     }
   }
 

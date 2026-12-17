@@ -156,10 +156,13 @@ export class NotificationController {
           }
         }
       } else {
-        await Notification.update(
+        const [updatedCount] = await Notification.update(
           { isRead: true },
           { where: { notificationId: paramId, [Op.or]: [{ recipientUid: callerUid }, { recipientId: sqlUserId }] } }
         );
+        if (updatedCount === 0 && req.user.role !== 'ROLE_ADMIN') {
+          return res.status(403).json({ message: 'Forbidden: Notification not found or does not belong to you.' });
+        }
       }
 
       // Update in Firestore
@@ -201,10 +204,13 @@ export class NotificationController {
           }
         }
       } else {
-        await Notification.update(
+        const [updatedCount] = await Notification.update(
           { isRead: false },
           { where: { notificationId: paramId, [Op.or]: [{ recipientUid: callerUid }, { recipientId: sqlUserId }] } }
         );
+        if (updatedCount === 0 && req.user.role !== 'ROLE_ADMIN') {
+          return res.status(403).json({ message: 'Forbidden: Notification not found or does not belong to you.' });
+        }
       }
 
       try {
@@ -230,7 +236,7 @@ export class NotificationController {
 
       const callerUid = req.firebaseUid || req.user.uid || String(req.user.id);
       const sqlUserId = req.user.id;
-      const targetOrgId = req.organizationId || (req.headers['x-organization-id'] as string) || (req.user as any)?.organizationId || 'org_default';
+      const targetOrgId = req.organizationId || (req.user as any)?.organizationId || 'org_default';
 
       // Update in SQLite
       await Notification.update(
@@ -285,12 +291,15 @@ export class NotificationController {
           }
         }
       } else {
-        await Notification.destroy({
+        const deletedCount = await Notification.destroy({
           where: {
             notificationId: paramId,
             [Op.or]: [{ recipientUid: callerUid }, { recipientId: sqlUserId }],
           },
         });
+        if (deletedCount === 0 && req.user.role !== 'ROLE_ADMIN') {
+          return res.status(403).json({ message: 'Forbidden: Notification not found or does not belong to you.' });
+        }
       }
 
       try {
@@ -320,7 +329,7 @@ export class NotificationController {
       }
 
       const callerUid = req.firebaseUid || req.user.uid || String(req.user.id);
-      const targetOrgId = req.organizationId || (req.headers['x-organization-id'] as string) || (req.user as any)?.organizationId || 'org_default';
+      const targetOrgId = req.organizationId || (req.user as any)?.organizationId || 'org_default';
 
       const result = await FirebaseAdminService.saveUserDeviceToken(callerUid, {
         organizationId: targetOrgId,

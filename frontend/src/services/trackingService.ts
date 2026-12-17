@@ -45,9 +45,9 @@ export function calculateWorkloadLevel(activeTasksCount: number, overdueCount: n
 export async function getTrackingOverviewData() {
   try {
     const [teamsRes, tasksRes, projectsRes] = await Promise.all([
-      api.get('/api/teams').catch(() => ({ data: [] })),
-      api.get('/api/tasks').catch(() => ({ data: [] })),
-      api.get('/api/projects').catch(() => ({ data: [] })),
+      api.get('/api/teams'),
+      api.get('/api/tasks'),
+      api.get('/api/projects'),
     ]);
 
     let teammates = (teamsRes.data || []).filter(
@@ -57,9 +57,36 @@ export async function getTrackingOverviewData() {
     let tasks = tasksRes.data || [];
     let projects = projectsRes.data || [];
 
+    // Derive real activity events from actual task timestamps
+    const derivedActivities: ActivityEvent[] = tasks
+      .slice()
+      .sort((a: any, b: any) => {
+        const ta = new Date(a.updatedAt || a.createdAt || 0).getTime();
+        const tb = new Date(b.updatedAt || b.createdAt || 0).getTime();
+        return tb - ta;
+      })
+      .slice(0, 25)
+      .map((t: any) => ({
+        id: Number(t.id) || Date.now(),
+        type: t.status === 'COMPLETED' ? 'TASK_COMPLETED' : 'STATUS_CHANGED',
+        title: t.status === 'COMPLETED' ? `Completed: ${t.title}` : `Task Updated: ${t.title}`,
+        description: `Status: ${t.status || 'TO_DO'}${t.project?.name ? ` • Project: ${t.project.name}` : ''}`,
+        actorId: Number(t.assignee?.id || t.creator?.id || 0),
+        actorName: t.assignee?.name || t.creator?.name || 'Unassigned',
+        timestamp: t.completedAt || t.updatedAt || t.createdAt || new Date().toISOString(),
+        taskId: t.id,
+        taskTitle: t.title,
+      }));
+
     // Map employees to tracking metrics
     const employeeProfiles: EmployeeProfileData[] = teammates.map((emp: any) => {
-      const assignedTasks = tasks.filter((t: any) => t.assignee && (t.assignee.id == emp.id || t.assignee.name === emp.name));
+      const assignedTasks = tasks.filter(
+        (t: any) =>
+          t.assignee &&
+          (t.assignee.id == emp.id ||
+            (emp.email && t.assignee.email && t.assignee.email.toLowerCase() === emp.email.toLowerCase()) ||
+            t.assignee.name === emp.name)
+      );
       const completedTasks = assignedTasks.filter((t: any) => t.status === 'COMPLETED');
       const inProgressTasks = assignedTasks.filter((t: any) =>
         ['TO_DO', 'IN_PROGRESS', 'TESTING', 'REVIEW', 'CODE_REVIEW', 'ACCEPTED'].includes(t.status)
@@ -74,11 +101,11 @@ export async function getTrackingOverviewData() {
       });
 
       const total = assignedTasks.length;
-      const completionRate = total > 0 ? Math.round((completedTasks.length / total) * 100) : 100;
+      const completionRate = total > 0 ? Math.round((completedTasks.length / total) * 100) : 0;
       const workloadInfo = calculateWorkloadLevel(inProgressTasks.length, overdueTasks.length);
 
       const empBlockers = MOCK_BLOCKERS.filter((b) => b.reporterId == emp.id || b.reporterName === emp.name);
-      const empActivities = MOCK_ACTIVITIES.filter((a) => a.actorId == emp.id || a.actorName === emp.name);
+      const empActivities = derivedActivities.filter((a) => a.actorId == emp.id || a.actorName === emp.name);
 
       return {
         id: emp.id,
@@ -93,7 +120,7 @@ export async function getTrackingOverviewData() {
         overdueTasksCount: overdueTasks.length,
         completionRate,
         workloadLevel: workloadInfo.level,
-        currentProject: emp.currentProject || projects[0]?.name || 'Workspace',
+        currentProject: emp.currentProject || projects[0]?.name || 'Unassigned',
         currentStatus: emp.currentStatus || 'ONLINE',
         warningMessage: workloadInfo.warning,
         tasksList: assignedTasks,
@@ -107,15 +134,18 @@ export async function getTrackingOverviewData() {
       tasks,
       projects,
       blockers: MOCK_BLOCKERS,
-      activities: MOCK_ACTIVITIES,
+      activities: derivedActivities,
+      error: null as string | null,
     };
-  } catch (err) {
+  } catch (err: any) {
     console.error('Error fetching tracking overview data', err);
     return {
       employees: [],
       tasks: [],
       projects: [],
-      blockers: MOCK_BLOCKERS,
+      blockers: [],
+      activities: [],
+      error: err?.response?.data?.message || err?.message || 'Failed to load tracking metrics from server.',
     };
   }
 }
