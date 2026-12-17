@@ -2,6 +2,14 @@
 
 All notable changes to this repository must be documented here with date, affected module, root cause, modified files, implemented solution, security/database impact, test results, and remaining limitations.
 
+## 2026-12-17 — Recurring Unread Messages & Read Receipt Synchronization Fix
+- **Affected Module**: Read Receipts & Unread Revision Sync (`CommConversationMeta.ts`, `commService.ts`, `messageController.ts`, `socketService.ts`, `useCommunicationStore.ts`, `GlobalCommunicationSyncProvider.tsx`, `Messages.tsx`, `Navbar.tsx`, `Sidebar.tsx`, `MobileBottomNav.tsx`, `test-unread-sync-e2e.mjs`, `READ_RECEIPT_FIX_REPORT.md`).
+- **Implemented Solution**:
+  - Added `unreadRevision`, `readPositions`, and `directKey` to `CommConversationMeta`; added `resolveReadPosition` and `getDirectConversationKey` in `commService.ts`; made `markConversationMessagesRead` transactional with `lastReadMessageId` cutoff and `conversation:unread:update` emissions.
+  - Added `unreadRevisions`, `applyUnreadUpdate`, and `selectTotalUnread` to `useCommunicationStore.ts` (enforcing monotonic revision checks across `GlobalCommunicationSyncProvider.tsx`, `Navbar.tsx`, `Sidebar.tsx`, `MobileBottomNav.tsx`, and `Messages.tsx`).
+  - Fixed `GlobalCommunicationSyncProvider.tsx` re-subscribing to Firestore `conversations` on conversation switch and overwriting SQLite read states; added `AbortController` and server-confirmed `acknowledgeConversationRead` in `Messages.tsx`.
+- **Test Results**: Backend `tsc` `PASSED`; Frontend `tsc -b && vite build` `PASSED`; `test-unread-sync-e2e.mjs` `PASSED` (including 10-message Ram->Vinay read persistence across re-login); `test-communication-runtime.mjs` `PASSED`. Live Firebase Emulator and Android APK runtime `NOT VERIFIED` in offline sandbox.
+
 ## 2026-12-17 — Mobile Network Error Repair & Centralized Proxy Config
 - **Affected Module**: Frontend & Backend Networking (`frontend/src/config/network.ts`, `frontend/src/utils/networkError.ts`, `.env`, `.env.development`, `.env.production`, `api.ts`, `socketService.ts`, `vite.config.ts`, `Dashboard.tsx`, `server.ts`, `cors.ts`, `MOBILE_NETWORK_FIX_REPORT.md`).
 - **Implemented Solution**:

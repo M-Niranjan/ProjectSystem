@@ -1819,13 +1819,38 @@ export default function Messages() {
     if (!selectedConversationId || selectedConversationType === 'ai') return;
 
     let cancelled = false;
+    const controller = new AbortController();
     joinConversationRoom(selectedConversationId);
     setFirstUnreadMsgId(null);
 
+    const acknowledgeConversationRead = async (convId: string, lastReadMessageId?: string) => {
+      try {
+        const result = await markConversationReadRealtime(convId, lastReadMessageId);
+        if (
+          !cancelled &&
+          result &&
+          result.conversationId === convId &&
+          Number.isSafeInteger(result.revision)
+        ) {
+          useCommunicationStore.getState().applyUnreadUpdate({
+            conversationId: result.conversationId,
+            count: result.unreadCount,
+            revision: result.revision,
+          });
+          setUnreadMap((prev) => ({ ...prev, [convId]: result.unreadCount }));
+        }
+      } catch (err) {
+        console.error('Read acknowledgement failed:', err);
+      }
+    };
+
     const loadBackendMessages = async () => {
       try {
-        const res = await api.get(`/api/messages/conversations/${encodeURIComponent(selectedConversationId)}/messages?limit=60`);
-        if (cancelled || !Array.isArray(res.data)) return;
+        const res = await api.get(
+          `/api/messages/conversations/${encodeURIComponent(selectedConversationId)}/messages?limit=60`,
+          { signal: controller.signal }
+        );
+        if (cancelled || controller.signal.aborted || !Array.isArray(res.data)) return;
 
         const rows = res.data as ChatMessage[];
         const hdrHasMore = String(res.headers?.['x-has-more'] ?? '').toLowerCase();
@@ -1884,9 +1909,9 @@ export default function Messages() {
           });
         }
 
-        if (isAppTabActive()) {
-          markConversationReadRealtime(selectedConversationId);
-          useCommunicationStore.getState().clearUnread(selectedConversationId);
+        if (isAppTabActive() && rows.length > 0) {
+          const lastMsgId = String(rows[rows.length - 1].id);
+          await acknowledgeConversationRead(selectedConversationId, lastMsgId);
         }
       } catch { } finally {
         if (!cancelled) setIsLoadingMessages(false);
@@ -1947,7 +1972,7 @@ export default function Messages() {
       ].filter(Boolean);
       const isOwn = myIds.includes(sId);
       if (!isOwn && isAppTabActive()) {
-        markConversationReadRealtime(selectedConversationId);
+        void acknowledgeConversationRead(selectedConversationId, String(incoming.id));
       }
     };
 
@@ -2037,6 +2062,7 @@ export default function Messages() {
 
     return () => {
       cancelled = true;
+      controller.abort();
       leaveConversationRoom(selectedConversationId);
       sock?.off('message:new', onMessageNew);
       sock?.off('message:status', onMessageStatus);
@@ -2899,14 +2925,31 @@ export default function Messages() {
     }
   };
 
-  // Forward Message (Requirement 14)
-  const handleForwardMessage = (targetConvType: 'channel' | 'dm' | 'team', targetId: string | number) => {
+  // Forward Message (Requirement 14: direct targeted send without stale closure)
+  const handleForwardMessage = async (targetConvType: 'channel' | 'dm' | 'team', targetId: string | number) => {
     const textToForward = forwardModalData.messageText;
     setForwardModalData({ isOpen: false, messageText: '' });
+    if (!textToForward.trim()) return;
+    const targetConvId = getConversationId(targetConvType, orgId, targetId, currentUid);
     handleSelectConversation(targetConvType, targetId);
-    setTimeout(() => {
-      handleSendMessage(`↳ [Forwarded]: ${textToForward}`);
-    }, 200);
+    const forwardedContent = `↳ [Forwarded]: ${textToForward}`;
+    const res = await sendRealtimeMessage({
+      clientTempId: `fwd_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      conversationId: targetConvId,
+      conversationType: targetConvType,
+      recipientId: targetConvType === 'dm' ? String(targetId) : null,
+      participantIds: targetConvType === 'dm' ? [String(currentUid), String(targetId)] : [],
+      content: forwardedContent,
+      messageType: 'text',
+    });
+    if (res.ok && res.message) {
+      setMessages((prev) =>
+        prev.some((m) => String(m.id) === String(res.message.id)) ? prev : [...prev, res.message]
+      );
+      showToast('Message forwarded');
+    } else {
+      showToast(res.error || 'Failed to forward message');
+    }
   };
 
   // Copy Message Content (Requirement 15)

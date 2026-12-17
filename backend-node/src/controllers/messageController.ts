@@ -478,6 +478,17 @@ export class MessageController {
           if (conversationType !== 'dm') {
             getSocketServer()?.to(`org:${orgId}`).emit('conversation:update', serializedConv);
           }
+          // Emit revision-aware unread update to non-sender recipients
+          const recipientNotifyIds = notifyIds.filter((id) => !callerIds.includes(String(id)));
+          if (recipientNotifyIds.length > 0) {
+            const firstRecip = recipientNotifyIds[0];
+            const recipUnread = Number(serializedConv.unreadCounts?.[firstRecip] ?? 1);
+            emitToUser(recipientNotifyIds, 'conversation:unread:update', {
+              conversationId: String(conversationId),
+              count: recipUnread,
+              revision: Number(serializedConv.revision || 0),
+            });
+          }
         }
       }
 
@@ -505,12 +516,14 @@ export class MessageController {
       if (existingMeta && !hasConversationMetaAccess(existingMeta, callerIds, orgId)) {
         return res.status(403).json({ message: 'Access denied' });
       }
+      const lastReadMessageId = typeof req.body?.lastReadMessageId === 'string' ? req.body.lastReadMessageId : undefined;
       const privacy = await getUserPrivacyPreferences(req.user.id, req.user.email);
-      const { updated, conversation } = await markConversationMessagesRead(
+      const { updated, conversation, unreadCount, revision, lastReadSequence } = await markConversationMessagesRead(
         conversationId,
         callerIds,
         req.user.name || 'User',
-        privacy.readReceipts
+        privacy.readReceipts,
+        lastReadMessageId
       );
 
       for (const upd of updated) {
@@ -524,8 +537,21 @@ export class MessageController {
         emitToUser(notifyIds, 'conversation:update', conversation);
         emitToConversation(conversationId, 'conversation:update', conversation);
       }
+      emitToUser(callerIds, 'conversation:unread:update', {
+        conversationId,
+        count: unreadCount,
+        revision,
+      });
 
-      return res.json({ ok: true, updatedCount: updated.length, conversation });
+      return res.json({
+        ok: true,
+        conversationId,
+        unreadCount,
+        revision,
+        lastReadSequence,
+        updatedCount: updated.length,
+        conversation,
+      });
     } catch (err: any) {
       return res.status(500).json({ error: err.message });
     }
@@ -944,9 +970,18 @@ export class MessageController {
       }
 
       const unreadMap = safeJsonParse<Record<string, number>>(meta.unreadCounts, {});
-      unreadMap[callerUid] = Math.max(1, Number(unreadMap[callerUid] || 0));
-      await meta.update({ unreadCounts: JSON.stringify(unreadMap) });
-      return res.json({ ok: true, conversationId, unreadCount: unreadMap[callerUid] });
+      const nextCount = Math.max(1, Number(unreadMap[callerUid] || 0));
+      callerIds.forEach((id) => {
+        unreadMap[id] = nextCount;
+      });
+      const nextRev = Number(meta.unreadRevision || 0) + 1;
+      await meta.update({ unreadCounts: JSON.stringify(unreadMap), unreadRevision: nextRev });
+      emitToUser(callerIds, 'conversation:unread:update', {
+        conversationId,
+        count: nextCount,
+        revision: nextRev,
+      });
+      return res.json({ ok: true, conversationId, unreadCount: nextCount, revision: nextRev });
     } catch (err: any) {
       return res.status(500).json({ error: err.message });
     }

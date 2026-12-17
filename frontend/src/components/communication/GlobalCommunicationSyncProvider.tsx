@@ -136,18 +136,23 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
             if (!convId) return;
             authorizedConversationIds.add(convId);
 
-            let unread = 0;
-            if (conv.unreadCounts && typeof conv.unreadCounts === 'object') {
+            let unread = typeof conv.unreadCount === 'number' ? conv.unreadCount : 0;
+            if (unread === 0 && conv.unreadCounts && typeof conv.unreadCounts === 'object') {
               myIds.forEach((id) => {
                 if (typeof conv.unreadCounts[id] === 'number') {
                   unread = Math.max(unread, conv.unreadCounts[id]);
                 }
               });
             }
-            if (openConvRef.current === convId && isAppTabActive()) {
-              unread = 0;
-            }
             unreadUpdates[convId] = unread;
+
+            if (typeof conv.revision === 'number') {
+              useCommunicationStore.getState().applyUnreadUpdate({
+                conversationId: convId,
+                count: unread,
+                revision: conv.revision,
+              });
+            }
 
             if (Array.isArray(conv.mutedBy) && conv.mutedBy.some((id: string) => myIds.includes(String(id)))) {
               mutedKeys.push(convId);
@@ -173,7 +178,14 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
                 count > 0
             )
           );
-          useCommunicationStore.getState().setUnreadCounts(verifiedCounts);
+          // Only seed unversioned counts when no revision watermark exists yet
+          const currentRevs = useCommunicationStore.getState().unreadRevisions;
+          const unversionedOnly = Object.fromEntries(
+            Object.entries(verifiedCounts).filter(([cid]) => currentRevs[cid] === undefined)
+          );
+          if (Object.keys(unversionedOnly).length > 0 || Object.keys(currentRevs).length === 0) {
+            useCommunicationStore.getState().updateUnreadCounts(verifiedCounts);
+          }
           if (mutedKeys.length) useCommunicationStore.getState().setMutedConversations(mutedKeys);
           if (archivedKeys.length) useCommunicationStore.getState().setArchivedConversations(archivedKeys);
         }
@@ -247,18 +259,36 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
       const convId = String(conv.conversationId || conv.id || '');
       if (!convId) return;
 
-      let unread = 0;
-      if (conv.unreadCounts && typeof conv.unreadCounts === 'object') {
+      let unread = typeof conv.unreadCount === 'number' ? conv.unreadCount : 0;
+      if (unread === 0 && conv.unreadCounts && typeof conv.unreadCounts === 'object') {
         myIds.forEach((id) => {
           if (typeof conv.unreadCounts[id] === 'number') {
             unread = Math.max(unread, conv.unreadCounts[id]);
           }
         });
       }
-      if (openConvRef.current === convId && isAppTabActive()) {
-        unread = 0;
+      if (typeof conv.revision === 'number') {
+        useCommunicationStore.getState().applyUnreadUpdate({
+          conversationId: convId,
+          count: unread,
+          revision: conv.revision,
+        });
+      } else {
+        useCommunicationStore.getState().updateUnreadCounts({ [convId]: unread });
       }
-      useCommunicationStore.getState().updateUnreadCounts({ [convId]: unread });
+    };
+
+    const handleUnreadUpdate = (payload: { conversationId: string; count: number; revision: number }) => {
+      if (
+        !payload ||
+        !payload.conversationId ||
+        !Number.isSafeInteger(payload.count) ||
+        payload.count < 0 ||
+        !Number.isSafeInteger(payload.revision)
+      ) {
+        return;
+      }
+      useCommunicationStore.getState().applyUnreadUpdate(payload);
     };
 
     const onActivityUpdate = (payload: any) => {
@@ -302,6 +332,7 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
     socket.on('presence:update', onPresenceUpdate);
     socket.on('message:new', onMessageNew);
     socket.on('conversation:update', onConversationUpdate);
+    socket.on('conversation:unread:update', handleUnreadUpdate);
     socket.on('activity:update', onActivityUpdate);
     socket.on('role:updated', onRoleUpdated);
     socket.on('team:member_updated', onTeamMemberUpdated);
@@ -351,6 +382,7 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
       socket.off('presence:update', onPresenceUpdate);
       socket.off('message:new', onMessageNew);
       socket.off('conversation:update', onConversationUpdate);
+      socket.off('conversation:unread:update', handleUnreadUpdate);
       socket.off('activity:update', onActivityUpdate);
       socket.off('role:updated', onRoleUpdated);
       socket.off('team:member_updated', onTeamMemberUpdated);
@@ -578,15 +610,20 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
               unreadForMe = 1;
             }
 
-            if (currentOpenConversationId && currentOpenConversationId === docSnap.id && isAppTabActive()) {
+            if (openConvRef.current && openConvRef.current === docSnap.id && isAppTabActive()) {
               unreadForMe = 0;
             }
 
             distinctUnreads[docSnap.id] = unreadForMe;
           });
 
-          if (Object.keys(distinctUnreads).length > 0) {
-            useCommunicationStore.getState().updateUnreadCounts(distinctUnreads);
+          // Never overwrite revision-tracked authoritative SQLite unread counts with stale Firestore snapshots
+          const currentRevs = useCommunicationStore.getState().unreadRevisions;
+          const unversioned = Object.fromEntries(
+            Object.entries(distinctUnreads).filter(([cid]) => currentRevs[cid] === undefined)
+          );
+          if (Object.keys(unversioned).length > 0) {
+            useCommunicationStore.getState().updateUnreadCounts(unversioned);
           }
         },
         (err) => {
@@ -596,7 +633,7 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
 
       return () => unsubscribe();
     } catch {}
-  }, [currentUid, fbAuthUid, myIdsKey, orgId, token, currentOpenConversationId]);
+  }, [currentUid, fbAuthUid, myIdsKey, orgId, token]);
 
   return <>{children}</>;
 };

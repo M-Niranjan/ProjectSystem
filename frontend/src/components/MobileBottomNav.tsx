@@ -13,7 +13,7 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import { useUIStore } from '../store/useUIStore';
 import { useAuthStore } from '../store/useAuthStore';
-import { useCommunicationStore } from '../store/useCommunicationStore';
+import { useCommunicationStore, selectTotalUnread } from '../store/useCommunicationStore';
 import { ChatNotificationBadge } from './communication/ChatNotificationBadge';
 import { getDashboardPathForRole } from '../services/authRoles';
 
@@ -24,7 +24,7 @@ function MobileBottomNav() {
   const setProjectModalOpen = useUIStore((s) => s.setProjectModalOpen);
   const setTaskModalOpen = useUIStore((s) => s.setTaskModalOpen);
   const setPomodoroTimer = useUIStore((s) => s.setPomodoroTimer);
-  const unreadCounts = useCommunicationStore((s) => s.unreadCounts);
+  const totalUnreadMessages = useCommunicationStore(selectTotalUnread);
   const [showCreateSheet, setShowCreateSheet] = useState(false);
   const sheetRef = useRef<HTMLDivElement>(null);
 
@@ -40,8 +40,6 @@ function MobileBottomNav() {
     }
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [showCreateSheet]);
-
-  const totalUnreadMessages = Object.values(unreadCounts || {}).reduce((sum, count) => sum + count, 0);
 
   // Active tab detection
   const isDashboardActive = location.pathname === '/' || location.pathname.includes('/dashboard');

@@ -272,6 +272,90 @@ const run = async () => {
     assert.ok(Array.isArray(histA.json) && histA.json.length >= 3);
     console.log('PASS Case 16: Historical messages from deleted employee preserved (200)');
 
+    // Case 17 (Ram -> Vinay 10-message persistent read-receipt & re-login scenario)
+    const ram = await User.create({
+      email: 'ram.read@test.local',
+      password: pwdHash,
+      name: 'Ram',
+      role: Role.ROLE_EMPLOYEE,
+      status: 'active',
+      organizationId: 'org_unread',
+      tokenVersion: 0,
+    });
+    const vinay = await User.create({
+      email: 'vinay.read@test.local',
+      password: pwdHash,
+      name: 'Vinay',
+      role: Role.ROLE_EMPLOYEE,
+      status: 'active',
+      organizationId: 'org_unread',
+      tokenVersion: 0,
+    });
+    const tokenRam = await login('ram.read@test.local');
+    let tokenVinay = await login('vinay.read@test.local');
+    const ramVinayConv = `dm_${Math.min(ram.id, vinay.id)}_${Math.max(ram.id, vinay.id)}`;
+
+    let lastRamMsgId = '';
+    for (let i = 1; i <= 10; i++) {
+      const r = await api(
+        'POST',
+        '/api/messages/send',
+        tokenRam,
+        {
+          clientTempId: `ram_msg_${i}`,
+          conversationId: ramVinayConv,
+          conversationType: 'dm',
+          recipientId: String(vinay.id),
+          content: `Ram message #${i}`,
+        },
+        { 'X-Organization-Id': 'org_unread' }
+      );
+      assert.equal(r.status, 201);
+      lastRamMsgId = r.json.message.id;
+    }
+
+    let vinayState = await getTotalUnreadForUser(tokenVinay, 'org_unread');
+    assert.equal(vinayState.map[ramVinayConv], 10);
+    const revBeforeRead = vinayState.convs.find((c) => c.conversationId === ramVinayConv)?.revision;
+    assert.ok(Number.isSafeInteger(revBeforeRead) && revBeforeRead >= 10);
+
+    const vinayReadRes = await api(
+      'POST',
+      `/api/messages/conversations/${encodeURIComponent(ramVinayConv)}/read`,
+      tokenVinay,
+      { lastReadMessageId: lastRamMsgId },
+      { 'X-Organization-Id': 'org_unread' }
+    );
+    assert.equal(vinayReadRes.status, 200);
+    assert.equal(vinayReadRes.json.unreadCount, 0);
+    assert.ok(vinayReadRes.json.revision > revBeforeRead);
+
+    // Switch conversation / refresh / re-login -> unread stays 0
+    vinayState = await getTotalUnreadForUser(tokenVinay, 'org_unread');
+    assert.equal(vinayState.map[ramVinayConv] || 0, 0);
+    tokenVinay = await login('vinay.read@test.local');
+    vinayState = await getTotalUnreadForUser(tokenVinay, 'org_unread');
+    assert.equal(vinayState.map[ramVinayConv] || 0, 0);
+
+    // Ram sends 1 new message -> unread becomes exactly 1
+    const rNew = await api(
+      'POST',
+      '/api/messages/send',
+      tokenRam,
+      {
+        clientTempId: 'ram_msg_11',
+        conversationId: ramVinayConv,
+        conversationType: 'dm',
+        recipientId: String(vinay.id),
+        content: 'Ram message #11',
+      },
+      { 'X-Organization-Id': 'org_unread' }
+    );
+    assert.equal(rNew.status, 201);
+    vinayState = await getTotalUnreadForUser(tokenVinay, 'org_unread');
+    assert.equal(vinayState.map[ramVinayConv], 1);
+    console.log('PASS Case 17: Ram->Vinay 10-message read persistence, re-login, and +1 new message verified');
+
     console.log('ALL UNREAD SYNC E2E TESTS PASSED');
     await sequelize.close();
   } finally {

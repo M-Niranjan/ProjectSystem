@@ -440,7 +440,7 @@ export function initSocketServer(httpServer: HttpServer): SocketIOServer {
         if (!allowed) return;
 
         const privacy = await getUserPrivacyPreferences(ctx.sqlUserId, ctx.email);
-        const { updated, conversation } = await markConversationMessagesRead(
+        const { updated, conversation, unreadCount, revision } = await markConversationMessagesRead(
           conversationId,
           ctx.allIds,
           ctx.name,
@@ -458,6 +458,11 @@ export function initSocketServer(httpServer: HttpServer): SocketIOServer {
           emitToUser(notifyIds, 'conversation:update', conversation);
           emitToConversation(conversationId, 'conversation:update', conversation);
         }
+        emitToUser(ctx.allIds, 'conversation:unread:update', {
+          conversationId,
+          count: unreadCount,
+          revision,
+        });
       } catch (err) {
         console.warn('conversation:read warning:', err);
       }

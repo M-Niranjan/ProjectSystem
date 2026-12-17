@@ -36,7 +36,7 @@ import {
 import { useUIStore } from '../store/useUIStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { useNotificationStore } from '../store/useNotificationStore';
-import { useCommunicationStore } from '../store/useCommunicationStore';
+import { useCommunicationStore, selectTotalUnread } from '../store/useCommunicationStore';
 import { ChatNotificationBadge } from './communication/ChatNotificationBadge';
 import { AppNotification } from '../services/notificationService';
 import api from '../services/api';
@@ -109,10 +109,7 @@ export default function Navbar() {
     deleteNotification,
   } = useNotificationStore();
 
-  const { unreadCounts: chatUnreadCounts } = useCommunicationStore();
-  const totalChatUnreads = Object.values(chatUnreadCounts || {}).reduce((sum, count) => {
-    return sum + (Number.isSafeInteger(count) && count > 0 ? count : 0);
-  }, 0);
+  const totalChatUnreads = useCommunicationStore(selectTotalUnread);
   const totalNavbarBadge = Number.isSafeInteger(unreadCount) && unreadCount > 0 ? unreadCount : 0;
 
   const [showOrgDropdown, setShowOrgDropdown] = useState(false);

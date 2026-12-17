@@ -31,7 +31,7 @@ import {
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useUIStore } from '../store/useUIStore';
 import { useAuthStore } from '../store/useAuthStore';
-import { useCommunicationStore } from '../store/useCommunicationStore';
+import { useCommunicationStore, selectTotalUnread } from '../store/useCommunicationStore';
 import { ChatNotificationBadge } from './communication/ChatNotificationBadge';
 import { useScrollLock } from '../hooks/useScrollLock';
 import { MOTION_SPRINGS } from '../config/motion';
@@ -86,10 +86,7 @@ function Sidebar() {
   const toggleSidebar = useUIStore((s) => s.toggleSidebar);
   const activeView = useUIStore((s) => s.activeView);
   const setView = useUIStore((s) => s.setView);
-  const unreadCounts = useCommunicationStore((s) => s.unreadCounts);
-  const totalChatUnreads = React.useMemo(() => {
-    return Object.values(unreadCounts || {}).reduce((sum, count) => sum + (count || 0), 0);
-  }, [unreadCounts]);
+  const totalChatUnreads = useCommunicationStore(selectTotalUnread);
   const [isMobileOrTablet, setIsMobileOrTablet] = useState(() => typeof window !== 'undefined' && window.innerWidth < 1024);
 
   useEffect(() => {

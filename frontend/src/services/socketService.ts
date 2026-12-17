@@ -100,14 +100,39 @@ export function isAppTabActive(): boolean {
   return document.visibilityState === 'visible';
 }
 
-export async function markConversationReadRealtime(conversationId: string): Promise<void> {
-  if (!conversationId || !isAppTabActive()) return;
-  if (socketInstance?.connected) {
-    socketInstance.emit('conversation:read', { conversationId });
-  } else {
-    try {
-      await api.post(`/api/messages/conversations/${encodeURIComponent(conversationId)}/read`);
-    } catch {}
+export interface ReadAcknowledgement {
+  conversationId: string;
+  unreadCount: number;
+  revision: number;
+  lastReadSequence: number;
+}
+
+export async function markConversationAsRead(
+  conversationId: string,
+  lastReadMessageId?: string
+): Promise<ReadAcknowledgement> {
+  if (!conversationId) {
+    throw new Error('Invalid read acknowledgement');
+  }
+  const response = await api.post<ReadAcknowledgement>(
+    `/api/messages/conversations/${encodeURIComponent(conversationId)}/read`,
+    lastReadMessageId ? { lastReadMessageId } : {}
+  );
+  return response.data;
+}
+
+export async function markConversationReadRealtime(
+  conversationId: string,
+  lastReadMessageId?: string
+): Promise<ReadAcknowledgement | null> {
+  if (!conversationId || !isAppTabActive()) return null;
+  try {
+    return await markConversationAsRead(conversationId, lastReadMessageId);
+  } catch {
+    if (socketInstance?.connected) {
+      socketInstance.emit('conversation:read', { conversationId });
+    }
+    return null;
   }
 }
 

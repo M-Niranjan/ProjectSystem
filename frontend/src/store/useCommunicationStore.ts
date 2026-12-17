@@ -98,6 +98,8 @@ interface CommunicationState {
   presenceMap: Record<string, PresenceInfo>;
   typingUsers: Record<string, { userId: number | string; userName: string; activity?: 'typing' | 'recording' | 'uploading' }>;
   unreadCounts: Record<string, number>; // key: "ch_1" or "dm_101"
+  unreadRevisions: Record<string, number>;
+  applyUnreadUpdate: (update: { conversationId: string; count: number; revision: number }) => void;
   mutedConversations: Set<string>;
   archivedConversations: Set<string>;
   socketConnected: boolean;
@@ -154,6 +156,7 @@ export const useCommunicationStore = create<CommunicationState>((set, get) => ({
   presenceMap: {},
   typingUsers: {},
   unreadCounts: {},
+  unreadRevisions: {},
   mutedConversations: new Set<string>(),
   archivedConversations: new Set<string>(),
   socketConnected: false,
@@ -277,7 +280,41 @@ export const useCommunicationStore = create<CommunicationState>((set, get) => ({
     }),
 
   resetUnreadCounts: () =>
-    set({ unreadCounts: {} }),
+    set({ unreadCounts: {}, unreadRevisions: {} }),
+
+  applyUnreadUpdate: (update) =>
+    set((state) => {
+      const { conversationId, count, revision } = update;
+      if (
+        !conversationId ||
+        !Number.isSafeInteger(count) ||
+        count < 0 ||
+        !Number.isSafeInteger(revision) ||
+        revision < 0
+      ) {
+        return state;
+      }
+
+      const previousRevision = state.unreadRevisions[conversationId] ?? -1;
+      if (revision <= previousRevision) {
+        return state;
+      }
+
+      const unreadCounts = { ...state.unreadCounts };
+      if (count === 0) {
+        delete unreadCounts[conversationId];
+      } else {
+        unreadCounts[conversationId] = count;
+      }
+
+      return {
+        unreadCounts,
+        unreadRevisions: {
+          ...state.unreadRevisions,
+          [conversationId]: revision,
+        },
+      };
+    }),
 
   toggleMuteConversation: (key) =>
     set((state) => {
@@ -332,8 +369,15 @@ export const useCommunicationStore = create<CommunicationState>((set, get) => ({
       onlineUsers: new Set<number | string>(),
       typingUsers: {},
       unreadCounts: {},
+      unreadRevisions: {},
       replyToMessage: null,
       editingMessage: null,
       pinnedMessagesMap: {},
     }),
 }));
+
+export const selectTotalUnread = (state: { unreadCounts: Record<string, number> }): number => {
+  return Object.values(state.unreadCounts || {}).reduce((total, count) => {
+    return total + (Number.isSafeInteger(count) && count > 0 ? count : 0);
+  }, 0);
+};

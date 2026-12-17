@@ -14,6 +14,9 @@ export interface CommConversationMetaAttributes {
   lastSenderName?: string | null;
   lastMessageStatus?: string | null;
   unreadCounts?: string | null; // JSON Record<string, number>
+  unreadRevision?: number;
+  readPositions?: string | null; // JSON Record<string, number>
+  directKey?: string | null;
   mutedBy?: string | null; // JSON string[]
   archivedBy?: string | null; // JSON string[]
   pinnedBy?: string | null; // JSON string[]
@@ -33,6 +36,9 @@ export interface CommConversationMetaCreationAttributes
     | 'lastSenderName'
     | 'lastMessageStatus'
     | 'unreadCounts'
+    | 'unreadRevision'
+    | 'readPositions'
+    | 'directKey'
     | 'mutedBy'
     | 'archivedBy'
     | 'pinnedBy'
@@ -54,6 +60,9 @@ export class CommConversationMeta
   declare lastSenderName: string | null;
   declare lastMessageStatus: string | null;
   declare unreadCounts: string | null;
+  declare unreadRevision: number;
+  declare readPositions: string | null;
+  declare directKey: string | null;
   declare mutedBy: string | null;
   declare archivedBy: string | null;
   declare pinnedBy: string | null;
@@ -90,6 +99,13 @@ CommConversationMeta.init(
       defaultValue: 'sent',
     },
     unreadCounts: DataTypes.TEXT,
+    unreadRevision: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      defaultValue: 0,
+    },
+    readPositions: DataTypes.TEXT,
+    directKey: DataTypes.STRING,
     mutedBy: DataTypes.TEXT,
     archivedBy: DataTypes.TEXT,
     pinnedBy: DataTypes.TEXT,
@@ -99,6 +115,7 @@ CommConversationMeta.init(
     tableName: 'comm_conversations',
     indexes: [
       { fields: ['organizationId', 'lastMessageAt'] },
+      { unique: true, fields: ['directKey'] },
     ],
   }
 );
