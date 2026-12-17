@@ -2,6 +2,14 @@
 
 All notable changes to this repository must be documented here with date, affected module, root cause, modified files, implemented solution, security/database impact, test results, and remaining limitations.
 
+## 2026-12-17 — Android Network Connectivity & API Synchronization Repair
+- **Affected Module**: Networking & Android Configuration (`networkConfig.ts`, `api.ts`, `socketService.ts`, `AdminViews.tsx`, `frontend/android/app/src/debug/res/xml/network_security_config.xml`, `ANDROID_NETWORK_FIX_REPORT.md`).
+- **Implemented Solution**:
+  - Created `frontend/src/services/networkConfig.ts` centralizing `resolveApiBaseUrl()`, `resolveSocketUrl()`, `validateApiConfiguration()`, and `classifyNetworkError()` (`NO_INTERNET`, `INVALID_CONFIG`, `CLEARTEXT_BLOCKED`, `TLS_ERROR`, `TIMEOUT`, `AUTH_ERROR`, `PERMISSION_DENIED`, `BACKEND_UNAVAILABLE`).
+  - Wired `api.ts`, `socketService.ts`, and `AdminViews.tsx` to `networkConfig.ts`; removed hardcoded `192.168.29.230:8080` fallback text; bounded Socket.IO reconnection (`reconnectionAttempts: 12`, `1500ms`–`15000ms` backoff + `online` recovery).
+  - Added debug-only `frontend/android/app/src/debug/res/xml/network_security_config.xml` while preserving strict `cleartextTrafficPermitted="false"` in `main` release builds.
+- **Test Results**: Backend `tsc` `PASSED`; Frontend `tsc -b && vite build` `PASSED` (`1.12s`); `test-communication-runtime.mjs` `PASSED`; `test-unread-sync-e2e.mjs` `PASSED`; `test-multi-org-security.mjs` `PASSED`; `test-presence-auth.mjs` `PASSED`. Physical Android APK & production HTTPS connectivity `NOT VERIFIED` in offline sandbox.
+
 ## 2026-12-17 — WhatsApp-Inspired Chat Header, Three-Dot Menu & Clear Chat
 - **Affected Module**: Communication Header & Conversation Actions (`Messages.tsx`, `ConversationDetailsPanel.tsx`, `useCommunicationStore.ts`, `messageController.ts`, `messageRoutes.ts`, `test-communication-runtime.mjs`).
 - **Implemented Solution**:

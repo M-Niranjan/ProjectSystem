@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { Capacitor } from '@capacitor/core';
+import { resolveApiBaseUrl, classifyNetworkError, validateApiConfiguration } from './networkConfig';
 
 // Force-clear stale mock data when the mock version changes
 const MOCK_VERSION = 'v13-pure-user-data-zero-defaults';
@@ -620,28 +620,7 @@ const mockAdapter = async (config: any) => {
 };
 
 export const getApiBaseUrl = (): string => {
-  const customUrl = localStorage.getItem('custom_api_base_url');
-  if (customUrl && customUrl.trim()) {
-    const trimmed = customUrl.trim().replace(/\/+$/, '');
-    const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(trimmed);
-    if (import.meta.env.DEV || isLocal || trimmed.startsWith('https://')) {
-      return trimmed;
-    }
-  }
-
-  // In Capacitor native builds, require configured HTTPS backend URL (no hardcoded LAN IP in production)
-  if (Capacitor.isNativePlatform() || Capacitor.getPlatform() === 'android' || Capacitor.getPlatform() === 'ios') {
-    const envUrl = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
-    if (envUrl) return envUrl;
-    return import.meta.env.DEV ? 'http://localhost:8080' : '';
-  }
-
-  // If running in browser on localhost or 127.0.0.1, use relative URL so Vite dev proxy forwards /api cleanly without CORS/network errors
-  if (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
-    return '';
-  }
-
-  return (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
+  return resolveApiBaseUrl();
 };
 
 const api = axios.create({
@@ -652,7 +631,14 @@ const api = axios.create({
 // Interceptor to append JWT token and ensure dynamic baseURL
 api.interceptors.request.use(
   (config) => {
-    config.baseURL = getApiBaseUrl();
+    const validation = validateApiConfiguration();
+    if (!validation.valid) {
+      const cfgErr: any = new Error(validation.reason || 'Invalid API configuration');
+      cfgErr.code = 'ERR_INVALID_API_CONFIG';
+      cfgErr.classifiedError = classifyNetworkError(cfgErr);
+      return Promise.reject(cfgErr);
+    }
+    config.baseURL = validation.baseUrl;
     const token = localStorage.getItem('token') || sessionStorage.getItem('token');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
@@ -664,6 +650,7 @@ api.interceptors.request.use(
     return config;
   },
   (error) => {
+    error.classifiedError = classifyNetworkError(error);
     return Promise.reject(error);
   }
 );
@@ -681,7 +668,8 @@ api.interceptors.response.use(
       sessionStorage.removeItem('token');
       localStorage.removeItem('auth_user');
       window.dispatchEvent(new Event('auth-logout'));
-      return Promise.reject(error);
+      error.classifiedError = classifyNetworkError(error);
+    return Promise.reject(error);
     }
 
     // Optional mock fallback strictly for explicit opt-in dev mode (never enabled in production builds)
@@ -705,6 +693,7 @@ api.interceptors.response.use(
       }
     }
 
+    error.classifiedError = classifyNetworkError(error);
     return Promise.reject(error);
   }
 );

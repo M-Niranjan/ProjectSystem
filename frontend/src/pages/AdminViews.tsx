@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Users, Shield, FolderGit2, Sparkles, FileText, Search, Plus, Pencil, Trash2, CheckCircle2, XCircle, Filter, Eye, EyeOff, AlertCircle, Key, Lock, Settings, KeyRound, Building2, ScrollText, X, UserPlus, CheckSquare } from 'lucide-react';
 import api from '../services/api';
+import { classifyNetworkError } from '../services/networkConfig';
 import { getAvatarByName, resolveAvatar, MEN_AVATAR, WOMEN_AVATAR } from '../services/avatar';
 
 import { normalizeRole } from '../services/authRoles';
@@ -470,10 +471,8 @@ export function UserManagementView() {
           });
         }
       } catch (err: any) {
-        let errorMsg = err.response?.data?.message || err.message || 'Account provisioning failed.';
-        if (err.message === 'Network Error' || !err.response) {
-          errorMsg = `Network Error: Unable to reach backend server at ${api.defaults.baseURL || 'http://192.168.29.230:8080'}. Please ensure your mobile phone is connected to the same Wi-Fi network and your PC's Wi-Fi network profile is set to Private.`;
-        }
+        const classified = err?.classifiedError || classifyNetworkError(err);
+        const errorMsg = err.response?.data?.message || classified.userMessage || 'Account provisioning failed.';
         setModalError(errorMsg);
         return;
       }

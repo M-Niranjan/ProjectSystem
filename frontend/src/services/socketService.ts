@@ -1,35 +1,13 @@
 import { io, Socket } from 'socket.io-client';
 import api from './api';
+import { resolveSocketUrl, validateApiConfiguration } from './networkConfig';
 
 let socketInstance: Socket | null = null;
 let currentAuthKey = '';
+let onlineListenerAttached = false;
 
 export function resolveSocketServerUrl(): string {
-  if (typeof window !== 'undefined') {
-    const custom = localStorage.getItem('custom_api_base_url');
-    if (custom && custom.trim()) {
-      const trimmed = custom.trim().replace(/\/+$/, '');
-      const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(trimmed);
-      if ((import.meta as any).env?.DEV || isLocal || trimmed.startsWith('https://')) {
-        return trimmed;
-      }
-    }
-    // In browser on localhost/127.0.0.1, route Socket.IO through Vite's /socket.io WS proxy
-    if (
-      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') &&
-      !(window as any).Capacitor?.isNativePlatform?.()
-    ) {
-      return window.location.origin;
-    }
-  }
-  const envBase = (import.meta as any).env?.VITE_API_URL || (import.meta as any).env?.VITE_API_BASE_URL;
-  if (envBase && String(envBase).trim()) {
-    return String(envBase).trim().replace(/\/api\/?$/, '').replace(/\/+$/, '');
-  }
-  if (typeof window !== 'undefined') {
-    return window.location.origin;
-  }
-  return 'http://localhost:8080';
+  return resolveSocketUrl();
 }
 
 export function getSocket(): Socket | null {
@@ -52,17 +30,33 @@ export function connectSocket(token: string, organizationId: string): Socket | n
     socketInstance = null;
   }
 
+  const configCheck = validateApiConfiguration();
+  if (!configCheck.valid) {
+    console.warn('[SocketIO] Skipped connection due to invalid API configuration:', configCheck.reason);
+    return null;
+  }
+
   currentAuthKey = authKey;
   const url = resolveSocketServerUrl();
   socketInstance = io(url, {
     auth: { token, organizationId: organizationId || 'org_default' },
     transports: ['websocket', 'polling'],
     reconnection: true,
-    reconnectionAttempts: Infinity,
-    reconnectionDelay: 1000,
-    reconnectionDelayMax: 8000,
-    timeout: 10000,
+    reconnectionAttempts: 12,
+    reconnectionDelay: 1500,
+    reconnectionDelayMax: 15000,
+    randomizationFactor: 0.5,
+    timeout: 12000,
   });
+
+  if (typeof window !== 'undefined' && !onlineListenerAttached) {
+    onlineListenerAttached = true;
+    window.addEventListener('online', () => {
+      if (socketInstance && !socketInstance.connected) {
+        socketInstance.connect();
+      }
+    });
+  }
 
   return socketInstance;
 }
