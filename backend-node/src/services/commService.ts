@@ -201,16 +201,28 @@ export function getDirectConversationKey(
   return JSON.stringify([organizationId, ...participants]);
 }
 
-export function resolveReadPosition(previousPosition: number, requestedPosition: number): number {
+export function hasVerifiedMembership(callerIds: string[], participantIds: string[]): boolean {
+  if (!Array.isArray(callerIds) || !Array.isArray(participantIds) || participantIds.length === 0) {
+    return false;
+  }
+  const allowed = new Set(participantIds.map(String));
+  return callerIds.some((id) => allowed.has(String(id)));
+}
+
+export function advanceReadPosition(previous: number, incoming: number): number {
   if (
-    !Number.isSafeInteger(previousPosition) ||
-    !Number.isSafeInteger(requestedPosition) ||
-    previousPosition < 0 ||
-    requestedPosition < 0
+    !Number.isSafeInteger(previous) ||
+    previous < 0 ||
+    !Number.isSafeInteger(incoming) ||
+    incoming < 0
   ) {
     throw new Error('Invalid read position');
   }
-  return Math.max(previousPosition, requestedPosition);
+  return Math.max(previous, incoming);
+}
+
+export function resolveReadPosition(previousPosition: number, requestedPosition: number): number {
+  return advanceReadPosition(previousPosition, requestedPosition);
 }
 
 export interface CreateMessageInput {
@@ -242,12 +254,13 @@ export async function createAndPersistMessage(input: CreateMessageInput) {
   const cleanContent = sanitizeMessageText(input.content);
   const now = new Date();
 
-  // Prevent duplicate sends on retries using clientTempId
+  // Prevent duplicate sends on retries using clientTempId scoped by senderId
   if (input.clientTempId) {
     const existing = await CommMessage.findOne({
       where: {
         organizationId: input.organizationId || 'org_default',
         conversationId: input.conversationId,
+        senderId: input.senderId,
         clientTempId: input.clientTempId,
       },
     });
@@ -331,9 +344,6 @@ export async function createAndPersistMessage(input: CreateMessageInput) {
 
       nonSenderRecipients.forEach((rid) => {
         nextUnreads[rid] = (nextUnreads[rid] || 0) + 1;
-      });
-      input.senderIds.forEach((sid) => {
-        nextUnreads[sid] = 0;
       });
 
       const previewText =
@@ -630,8 +640,12 @@ export async function markConversationMessagesRead(
     let cutoffSentAt: Date | null = null;
     if (lastReadMessageId) {
       const refMsg = await CommMessage.findByPk(String(lastReadMessageId), { transaction });
-      if (refMsg && refMsg.conversationId === conversationId) {
-        cutoffSentAt = refMsg.sentAt || refMsg.createdAt || null;
+      if (!refMsg || refMsg.conversationId !== conversationId) {
+        throw new Error('Invalid read acknowledgement');
+      }
+      cutoffSentAt = refMsg.sentAt || refMsg.createdAt || null;
+      if (!cutoffSentAt) {
+        throw new Error('Invalid message read position');
       }
     }
 
@@ -734,34 +748,42 @@ export async function markConversationMessagesRead(
       });
     }
 
-    // Recalculate actual remaining unread incoming messages after read ack
-    const allIncoming = await CommMessage.findAll({
-      where: {
-        conversationId,
-        senderId: { [Op.notIn]: readerIds },
-        isDeleted: false,
-      },
-      attributes: ['id', 'readBy', 'deletedFor', 'sentAt'],
-      transaction,
-    });
-    let remainingUnread = 0;
-    for (const m of allIncoming) {
-      const delFor = safeJsonParse<string[]>(m.deletedFor, []);
-      if (delFor.some((id) => readerIds.includes(String(id)))) continue;
-      const rBy = safeJsonParse<CommReceiptEntry[]>(m.readBy, []);
-      if (!rBy.some((r) => readerIds.includes(String(r.userId)))) {
-        remainingUnread++;
-      }
-    }
-
     const requestedSequence = cutoffSentAt
       ? cutoffSentAt.getTime()
       : messages.length > 0
         ? (messages[messages.length - 1].sentAt || now).getTime()
         : 0;
 
+    const readPosMap = meta ? safeJsonParse<Record<string, number>>(meta.readPositions, {}) : {};
+    const prevPos = Number(readPosMap[primaryId] || 0);
+    const committedSequence = advanceReadPosition(
+      Number.isSafeInteger(prevPos) && prevPos >= 0 ? prevPos : 0,
+      Number.isSafeInteger(requestedSequence) && requestedSequence >= 0 ? requestedSequence : 0
+    );
+
+    // Recalculate private unread count using monotonic committedSequence (independent of public readBy privacy)
+    const allIncoming = await CommMessage.findAll({
+      where: {
+        conversationId,
+        senderId: { [Op.notIn]: readerIds },
+        isDeleted: false,
+      },
+      attributes: ['id', 'readBy', 'deletedFor', 'sentAt', 'createdAt'],
+      transaction,
+    });
+    let remainingUnread = 0;
+    for (const m of allIncoming) {
+      const delFor = safeJsonParse<string[]>(m.deletedFor, []);
+      if (delFor.some((id) => readerIds.includes(String(id)))) continue;
+      const msgSeq = (m.sentAt || m.createdAt || now).getTime();
+      if (committedSequence > 0 && msgSeq <= committedSequence) continue;
+      const rBy = safeJsonParse<CommReceiptEntry[]>(m.readBy, []);
+      if (!rBy.some((r) => readerIds.includes(String(r.userId)))) {
+        remainingUnread++;
+      }
+    }
+
     let committedRevision = Number(meta?.unreadRevision || 0);
-    let committedSequence = requestedSequence;
 
     if (meta) {
       const unreadMap = safeJsonParse<Record<string, number>>(meta.unreadCounts, {});
@@ -769,12 +791,6 @@ export async function markConversationMessagesRead(
         unreadMap[id] = remainingUnread;
       });
 
-      const readPosMap = safeJsonParse<Record<string, number>>(meta.readPositions, {});
-      const prevPos = Number(readPosMap[primaryId] || 0);
-      committedSequence = resolveReadPosition(
-        Number.isSafeInteger(prevPos) && prevPos >= 0 ? prevPos : 0,
-        Number.isSafeInteger(requestedSequence) && requestedSequence >= 0 ? requestedSequence : 0
-      );
       readerIds.forEach((id) => {
         readPosMap[id] = committedSequence;
       });

@@ -126,39 +126,31 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
         }
 
         if (Array.isArray(convsRes?.data)) {
-          const unreadUpdates: Record<string, number> = {};
-          const authorizedConversationIds = new Set<string>();
           const mutedKeys: string[] = [];
           const archivedKeys: string[] = [];
 
-          convsRes.data.forEach((conv: any) => {
-            const convId = String(conv.conversationId || conv.id || '');
-            if (!convId) return;
-            authorizedConversationIds.add(convId);
+          for (const conv of convsRes.data) {
+            const conversationId = String(conv.conversationId || conv.id || '');
+            if (!conversationId) continue;
 
-            let unread = typeof conv.unreadCount === 'number' ? conv.unreadCount : 0;
-            if (unread === 0 && conv.unreadCounts && typeof conv.unreadCounts === 'object') {
-              myIds.forEach((id) => {
-                if (typeof conv.unreadCounts[id] === 'number') {
-                  unread = Math.max(unread, conv.unreadCounts[id]);
-                }
-              });
-            }
-            unreadUpdates[convId] = unread;
-
-            if (typeof conv.revision === 'number') {
+            if (
+              Number.isSafeInteger(conv.unreadCount) &&
+              conv.unreadCount >= 0 &&
+              Number.isSafeInteger(conv.revision) &&
+              conv.revision >= 0
+            ) {
               useCommunicationStore.getState().applyUnreadUpdate({
-                conversationId: convId,
-                count: unread,
+                conversationId,
+                count: conv.unreadCount,
                 revision: conv.revision,
               });
             }
 
             if (Array.isArray(conv.mutedBy) && conv.mutedBy.some((id: string) => myIds.includes(String(id)))) {
-              mutedKeys.push(convId);
+              mutedKeys.push(conversationId);
             }
             if (Array.isArray(conv.archivedBy) && conv.archivedBy.some((id: string) => myIds.includes(String(id)))) {
-              archivedKeys.push(convId);
+              archivedKeys.push(conversationId);
             }
             if (
               conv.lastMessageId &&
@@ -168,24 +160,8 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
             ) {
               acknowledgeMessageDelivered(String(conv.lastMessageId));
             }
-          });
-
-          const verifiedCounts = Object.fromEntries(
-            Object.entries(unreadUpdates).filter(
-              ([conversationId, count]) =>
-                authorizedConversationIds.has(conversationId) &&
-                Number.isSafeInteger(count) &&
-                count > 0
-            )
-          );
-          // Only seed unversioned counts when no revision watermark exists yet
-          const currentRevs = useCommunicationStore.getState().unreadRevisions;
-          const unversionedOnly = Object.fromEntries(
-            Object.entries(verifiedCounts).filter(([cid]) => currentRevs[cid] === undefined)
-          );
-          if (Object.keys(unversionedOnly).length > 0 || Object.keys(currentRevs).length === 0) {
-            useCommunicationStore.getState().updateUnreadCounts(verifiedCounts);
           }
+
           if (mutedKeys.length) useCommunicationStore.getState().setMutedConversations(mutedKeys);
           if (archivedKeys.length) useCommunicationStore.getState().setArchivedConversations(archivedKeys);
         }
@@ -197,11 +173,6 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
       socket.emit('presence:state', { status: document.visibilityState === 'visible' ? 'online' : 'away' });
       hydrateBackendCommunicationState();
       flushOutbox();
-
-      // Re-ack read if user currently has an active visible conversation
-      if (openConvRef.current && isAppTabActive()) {
-        markConversationReadRealtime(openConvRef.current);
-      }
     };
 
     const onDisconnect = () => {
@@ -243,10 +214,8 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
       if (!convId || myIds.includes(senderId)) return;
 
       const viewingNow = openConvRef.current === convId && isAppTabActive();
-      if (viewingNow) {
-        markConversationReadRealtime(convId);
-      } else {
-        acknowledgeMessageDelivered(msg.id || msg.messageId);
+      acknowledgeMessageDelivered(msg.id || msg.messageId);
+      if (!viewingNow) {
         const muted = useCommunicationStore.getState().mutedConversations.has(convId);
         if (!muted) {
           playIncomingChatChime();
@@ -267,14 +236,14 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
           }
         });
       }
-      if (typeof conv.revision === 'number') {
+      if (typeof conv.revision === 'number' && Number.isSafeInteger(unread)) {
         useCommunicationStore.getState().applyUnreadUpdate({
           conversationId: convId,
           count: unread,
           revision: conv.revision,
         });
       } else {
-        useCommunicationStore.getState().updateUnreadCounts({ [convId]: unread });
+        void hydrateBackendCommunicationState();
       }
     };
 
@@ -355,9 +324,6 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
       if (!socket.connected) return;
       if (document.visibilityState === 'visible') {
         socket.emit('presence:state', { status: 'online' });
-        if (openConvRef.current && document.hasFocus()) {
-          markConversationReadRealtime(openConvRef.current);
-        }
       } else {
         socket.emit('presence:state', { status: 'away' });
       }
@@ -564,77 +530,7 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
     };
   }, [currentUid, myIdsKey, token, currentOpenConversationId]);
 
-  // 4. FIRESTORE REAL-TIME UNREAD COUNTER BACKUP (STRICTLY AUTH & ORG SCOPED)
-  useEffect(() => {
-    if (!firebaseDb || !fbAuthUid || !orgId || !token) return;
-
-    try {
-      const qConversations = query(
-        collection(firebaseDb, 'conversations'),
-        where('organizationId', '==', orgId),
-        where('participants', 'array-contains', fbAuthUid)
-      );
-
-      const unsubscribe = onSnapshot(
-        qConversations,
-        (snapshot) => {
-          const distinctUnreads: Record<string, number> = {};
-
-          snapshot.docs.forEach((docSnap) => {
-            const data = docSnap.data();
-            let unreadForMe = 0;
-
-            for (const id of myIds) {
-              const safeId = id.replace(/\./g, '_');
-              if (data.unreadCounts && typeof data.unreadCounts === 'object') {
-                if (typeof data.unreadCounts[id] === 'number') {
-                  unreadForMe = Math.max(unreadForMe, data.unreadCounts[id]);
-                }
-                if (typeof data.unreadCounts[safeId] === 'number') {
-                  unreadForMe = Math.max(unreadForMe, data.unreadCounts[safeId]);
-                }
-              }
-              const flatKey = `unreadCounts.${id}`;
-              if (typeof data[flatKey] === 'number') {
-                unreadForMe = Math.max(unreadForMe, data[flatKey]);
-              }
-              const safeFlatKey = `unreadCounts.${safeId}`;
-              if (typeof data[safeFlatKey] === 'number') {
-                unreadForMe = Math.max(unreadForMe, data[safeFlatKey]);
-              }
-            }
-
-            const lastSender = String(data.lastSenderId || '');
-            const isMe = myIds.includes(lastSender);
-            if (!isMe && data.lastMessageIsRead === false && unreadForMe === 0) {
-              unreadForMe = 1;
-            }
-
-            if (openConvRef.current && openConvRef.current === docSnap.id && isAppTabActive()) {
-              unreadForMe = 0;
-            }
-
-            distinctUnreads[docSnap.id] = unreadForMe;
-          });
-
-          // Never overwrite revision-tracked authoritative SQLite unread counts with stale Firestore snapshots
-          const currentRevs = useCommunicationStore.getState().unreadRevisions;
-          const unversioned = Object.fromEntries(
-            Object.entries(distinctUnreads).filter(([cid]) => currentRevs[cid] === undefined)
-          );
-          if (Object.keys(unversioned).length > 0) {
-            useCommunicationStore.getState().updateUnreadCounts(unversioned);
-          }
-        },
-        (err) => {
-          console.warn('Global unread count listener notice:', err);
-        }
-      );
-
-      return () => unsubscribe();
-    } catch {}
-  }, [currentUid, fbAuthUid, myIdsKey, orgId, token]);
-
+  // 4. Authoritative SQLite + Socket.IO handles all ordinary conversation unread counts (no Firestore unread overwrite).
   return <>{children}</>;
 };
 

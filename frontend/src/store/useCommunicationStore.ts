@@ -286,7 +286,8 @@ export const useCommunicationStore = create<CommunicationState>((set, get) => ({
     set((state) => {
       const { conversationId, count, revision } = update;
       if (
-        !conversationId ||
+        typeof conversationId !== 'string' ||
+        !conversationId.trim() ||
         !Number.isSafeInteger(count) ||
         count < 0 ||
         !Number.isSafeInteger(revision) ||
@@ -296,7 +297,12 @@ export const useCommunicationStore = create<CommunicationState>((set, get) => ({
       }
 
       const previousRevision = state.unreadRevisions[conversationId] ?? -1;
-      if (revision <= previousRevision) {
+      if (revision < previousRevision) {
+        return state;
+      }
+
+      const previousCount = state.unreadCounts[conversationId] ?? 0;
+      if (revision === previousRevision && count === previousCount) {
         return state;
       }
 

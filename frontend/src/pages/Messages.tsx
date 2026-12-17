@@ -101,6 +101,7 @@ import { formatRoleName, normalizeRole } from '../services/authRoles';
 import LuxurySelect, { LuxurySelectOption } from '../components/common/LuxurySelect';
 import {
   useCommunicationStore,
+  selectTotalUnread,
   ChatMessage,
   ChannelItem,
   ContactItem
@@ -1118,12 +1119,6 @@ export default function Messages() {
               } catch (e) { }
               return merged;
             });
-
-            const distinctStoreUnreads: Record<string, number> = {};
-            snapshot.docs.forEach((docSnap) => {
-              distinctStoreUnreads[docSnap.id] = newUnreads[docSnap.id] || 0;
-            });
-            useCommunicationStore.getState().setUnreadCounts(distinctStoreUnreads);
           },
           (err) => {
             console.warn('Conversations real-time subscription notice:', err.message);
@@ -1508,49 +1503,6 @@ export default function Messages() {
     }
 
     setMobileView('chat');
-
-    // Clear unread count for this user immediately in local state and Firestore (Requirement 9)
-    setUnreadMap((prev) => {
-      const next = { ...prev };
-      next[convId] = 0;
-      next[String(targetId)] = 0;
-      return next;
-    });
-
-    setConvMetaMap((prev) => {
-      if (!prev[convId] && !prev[String(targetId)]) return prev;
-      const next = { ...prev };
-      if (next[convId]) {
-        next[convId] = { ...next[convId], unreadCount: 0 };
-      }
-      if (next[String(targetId)]) {
-        next[String(targetId)] = { ...next[String(targetId)], unreadCount: 0 };
-      }
-      return next;
-    });
-
-    if (firebaseDb) {
-      try {
-        const myIds = Array.from(new Set([
-          String(currentUid || ''),
-          String(user?.id || ''),
-          String(user?.uid || ''),
-          String((user as any)?.firebaseUid || ''),
-          String(user?.email || '').toLowerCase(),
-          String(user?.email || '').toLowerCase().replace(/\./g, '_'),
-        ].filter(Boolean)));
-
-        const clearUpdates: Record<string, any> = {};
-        myIds.forEach((id) => {
-          clearUpdates[`unreadCounts.${id}`] = 0;
-          clearUpdates[`unreadCounts.${id.replace(/\./g, '_')}`] = 0;
-        });
-
-        const convRef = doc(firebaseDb, 'conversations', convId);
-        updateDoc(convRef, clearUpdates).catch(() => { });
-        useCommunicationStore.getState().clearUnread(convId);
-      } catch (e) { }
-    }
   };
 
   // 3. REAL-TIME FIRESTORE MESSAGE LISTENER & SYNC (Requirements 4, 5, 6, 8, 44)
@@ -1717,33 +1669,6 @@ export default function Messages() {
               });
 
               // Mark messages as read in Firestore ONLY if tab is active & focused
-              if (unreadDocIdsToMark.length > 0 && isAppTabActive()) {
-                unreadDocIdsToMark.forEach((id) => {
-                  updateDoc(doc(firebaseDb, 'messages', id), {
-                    isRead: true,
-                    status: 'read',
-                    readBy: arrayUnion(String(currentUid)),
-                  }).catch(() => { });
-                });
-                if (selectedConversationId) {
-                  const clearPayload: Record<string, any> = {
-                    lastMessageIsRead: true,
-                    lastMessageStatus: 'read',
-                    [`unreadCounts.${currentUid}`]: 0,
-                  };
-                  if (user?.id) clearPayload[`unreadCounts.${user.id}`] = 0;
-                  if (user?.uid) clearPayload[`unreadCounts.${user.uid}`] = 0;
-                  updateDoc(doc(firebaseDb, 'conversations', selectedConversationId), clearPayload).catch(() => { });
-
-                  setUnreadMap((prev) => ({
-                    ...prev,
-                    [selectedConversationId]: 0,
-                    ...(selectedUserId ? { [String(selectedUserId)]: 0 } : {}),
-                  }));
-                  useCommunicationStore.getState().clearUnread(selectedConversationId);
-                }
-              }
-
               // Merge Firestore messages cleanly without clobbering Socket/SQLite authoritative statuses or IDs
               loadedMessages.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
 
@@ -2386,206 +2311,67 @@ export default function Messages() {
         return;
       } else if (rtResult.error === 'offline' || !navigator.onLine) {
         enqueueOutboxMessage(orgId, socketPayload, String(currentUid));
-        showToast('Connection lost. Message queued to send on reconnect.');
+        showToast('Connection lost. Message queued.');
         return;
       }
+
+      setMessages((prev) =>
+        prev.map((message) =>
+          String(message.id) === String(tempId)
+            ? {
+                ...message,
+                status: 'failed' as const,
+              }
+            : message
+        )
+      );
+      showToast('Unable to send message. Please retry.');
+      return;
     }
 
-    // Save to Firestore (Real-Time Store - Requirements 3, 7, 8, 10, 13, 14)
+    // Isolated AI Assistant local/workspace helper (never used for DM/Channel/Team persistence)
     try {
-      if (firebaseDb) {
-        // Save message document with actual 'sent' state and timestamps
-        const docRef = await addDoc(collection(firebaseDb, 'messages'), {
+      setMessages((prev) =>
+        prev.map((m) => (m.id === tempId ? { ...m, status: 'read', isRead: true, sentAt: nowIso } : m))
+      );
+
+      setTimeout(() => {
+        const queryLower = content.toLowerCase();
+        let aiResponse =
+          queryLower.includes('hi') || queryLower.includes('hello')
+            ? `Hello ${user?.name || 'teammate'}! I am your Project AI Assistant. Ask about workspace navigation, tasks, or team workflows.`
+            : 'I can help you navigate tasks, projects, and team workflows. Live project metrics are available in your Dashboard and Reports modules.';
+
+        const aiMsg: ChatMessage = {
+          id: `ai_${Date.now()}`,
           conversationId: selectedConversationId,
           organizationId: orgId,
-          senderId: String(currentUid),
-          receiverId: targetUserId,
-          recipientId: targetUserId,
-          senderName: user?.name || 'You',
-          senderPhoto: user?.profilePhoto || null,
-          senderRole: user?.role || 'ROLE_EMPLOYEE',
-          channelId: selectedConversationType === 'channel' ? String(selectedChannelId) : null,
-          teamId: selectedConversationType === 'team' ? String(selectedTeamId) : null,
-          text: content,
-          content,
-          message: content,
-          status: 'sent',
-          sentAt: serverTimestamp(),
-          deliveredAt: null,
-          readAt: null,
-          deliveredTo: [],
-          type: msgType,
-          messageType: msgType,
-          fileName: fileAttachment?.name || null,
-          fileUrl: fileAttachment?.url || null,
-          fileType: fileMime,
-          fileSize: fileAttachment?.size || null,
-          replyTo: replyToMessage
-            ? { id: replyToMessage.id, senderName: replyToMessage.sender?.name || (replyToMessage as any).senderName || 'Deleted User', content: replyToMessage.content }
-            : null,
-          readBy: [String(currentUid)],
-          isRead: false,
-          isEdited: false,
-          isDeleted: false,
-          createdAt: nowIso,
-          timestamp: serverTimestamp()
+          content: aiResponse,
+          sender: {
+            id: AI_ASSISTANT_ID,
+            name: 'Project AI Assistant',
+            role: 'AI Assistant',
+            profilePhoto: AI_CONTACT.profilePhoto,
+          },
+          createdAt: new Date().toISOString(),
+          isRead: true,
+        };
+
+        setMessages((prev) => {
+          const next = [...prev, aiMsg];
+          try {
+            localStorage.setItem(
+              `pms_chat_cache_${orgId}_${String(currentUid || 'anon')}_${selectedConversationId}`,
+              JSON.stringify(next)
+            );
+          } catch (e) {}
+          return next;
         });
 
-        if (docRef?.id) {
-          setMessages((prev) =>
-            prev.map((m) =>
-              m.id === tempId ? { ...m, id: docRef.id, messageId: docRef.id, status: 'sent', sentAt: nowIso } : m
-            )
-          );
-
-          // Crucial: transition convMetaMap status from 'sending' to 'sent' so contact preview checkmark turns into ✓
-          setConvMetaMap((prev) => {
-            const current = prev[selectedConversationId];
-            const updated = {
-              ...prev,
-              [selectedConversationId]: {
-                ...(current || {
-                  lastMessageText: convPreview,
-                  lastMessageAt: nowIso,
-                  lastSenderId: String(currentUid),
-                  lastSenderName: user?.name || 'You',
-                  lastMessageIsRead: selectedConversationType === 'ai',
-                }),
-                lastMessageStatus: 'sent'
-              }
-            };
-            try {
-              localStorage.setItem(`pms_conv_meta_${orgId}_${String(user?.uid || user?.id || 'anon')}`, JSON.stringify(updated));
-            } catch (e) { }
-            return updated;
-          });
+        if (settings.soundEnabled) {
+          playChime();
         }
-
-        const targetIds: string[] = [];
-        if (selectedConversationType === 'dm') {
-          [
-            String(targetUserId || ''),
-            String(selectedUserId || ''),
-            String(activeContactObj?.id || ''),
-            String(activeContactObj?.uid || ''),
-            String((activeContactObj as any)?.firebaseUid || ''),
-            String((activeContactObj as any)?.sqlId || ''),
-            String(activeContactObj?.email || '').toLowerCase(),
-          ].forEach((id) => {
-            if (id && id !== String(currentUid)) {
-              targetIds.push(id);
-              if (id.includes('.')) targetIds.push(id.replace(/\./g, '_'));
-            }
-          });
-        } else if (selectedConversationType === 'channel' || selectedConversationType === 'team') {
-          contacts.forEach((c) => {
-            if (c.id !== AI_ASSISTANT_ID) {
-              const cid = String(c.id || '');
-              const cuid = String(c.uid || '');
-              if (cid && cid !== String(currentUid)) targetIds.push(cid);
-              if (cuid && cuid !== String(currentUid)) targetIds.push(cuid);
-              if (c.email) {
-                targetIds.push(c.email.toLowerCase());
-                targetIds.push(c.email.toLowerCase().replace(/\./g, '_'));
-              }
-            }
-          });
-        }
-
-        const distinctTargetIds = Array.from(new Set(targetIds.filter(Boolean)));
-        const unreadCountsMap: Record<string, any> = {};
-        const unreadUpdates: Record<string, any> = {};
-        distinctTargetIds.forEach((tid) => {
-          const safeTid = tid.replace(/\./g, '_');
-          unreadCountsMap[safeTid] = increment(1);
-          unreadUpdates[`unreadCounts.${safeTid}`] = increment(1);
-          if (safeTid !== tid) {
-            unreadCountsMap[tid] = increment(1);
-            unreadUpdates[`unreadCounts.${tid}`] = increment(1);
-          }
-        });
-
-        // Update conversation metadata document with participants, timestamp, status & unread counters
-        try {
-          await setDoc(doc(firebaseDb, 'conversations', selectedConversationId), {
-            id: selectedConversationId,
-            conversationId: selectedConversationId,
-            organizationId: orgId,
-            type: selectedConversationType,
-            participants,
-            participantUids: participants,
-            targetId: selectedConversationType === 'channel' ? String(selectedChannelId) : (selectedConversationType === 'team' ? String(selectedTeamId) : (selectedConversationType === 'dm' ? String(selectedUserId) : 'ai')),
-            title: activeChannelObj?.name || activeTeamObj?.name || activeContactObj?.name || 'Conversation',
-            lastMessageText: convPreview,
-            lastMessage: convPreview,
-            lastMessageAt: serverTimestamp(),
-            lastMessageAtIso: nowIso,
-            lastSenderId: String(currentUid),
-            lastSenderName: user?.name || 'You',
-            lastMessageIsRead: selectedConversationType === 'ai',
-            lastMessageStatus: 'sent',
-            unreadCounts: unreadCountsMap,
-            ...unreadUpdates,
-            updatedAt: serverTimestamp()
-          }, { merge: true });
-        } catch (setDocErr) {
-          console.warn('Conversations setDoc notice:', setDocErr);
-        }
-
-        try {
-          await updateDoc(doc(firebaseDb, 'conversations', selectedConversationId), unreadUpdates);
-        } catch (e) { }
-
-        // Background sync to backend SQLite API if numeric SQL ID exists
-        const sqlTargetId = (activeContactObj as any)?.sqlId || (typeof targetUserId === 'string' && /^\d+$/.test(targetUserId) ? Number(targetUserId) : undefined);
-        if (selectedConversationType === 'dm' && sqlTargetId) {
-          api.post('/api/messages', {
-            content: content || (fileAttachment ? `Attachment: ${fileAttachment.name}` : ''),
-            recipientId: sqlTargetId,
-          }).catch(() => { });
-        }
-
-        // AI Assistant Response Automation (Requirement 1)
-        if (selectedConversationType === 'ai') {
-          setTimeout(() => {
-            const queryLower = content.toLowerCase();
-            let aiResponse = "I've reviewed your request against current project deliverables: You have 3 active tasks in sprint tracking. Everything is currently running on schedule!";
-
-            if (queryLower.includes('task') || queryLower.includes('sprint') || queryLower.includes('progress')) {
-              aiResponse = "Sprint Analysis: The team has completed 75% of target user stories for the current milestone. Primary blocker: Backend verification API endpoint pending review.";
-            } else if (queryLower.includes('document') || queryLower.includes('file') || queryLower.includes('requirement')) {
-              aiResponse = "Document Repository Synced: The latest 'Sprint Planning Guidelines.pdf' and 'Architecture Specification' were indexed recently.";
-            } else if (queryLower.includes('hi') || queryLower.includes('hello')) {
-              aiResponse = `Greetings ${user?.name || 'teammate'}! I am your Project AI Copilot. How can I assist with tasks, team updates, or documents today?`;
-            }
-
-            const aiMsg: ChatMessage = {
-              id: `ai_${Date.now()}`,
-              content: aiResponse,
-              sender: {
-                id: AI_ASSISTANT_ID,
-                name: 'Project AI Assistant',
-                role: 'AI Assistant',
-                profilePhoto: AI_CONTACT.profilePhoto
-              },
-              createdAt: new Date().toISOString(),
-              isRead: true
-            };
-
-            setMessages((prev) => {
-              const next = [...prev, aiMsg];
-              try {
-                localStorage.setItem(`pms_chat_cache_${orgId}_${String(currentUid || 'anon')}_${selectedConversationId}`, JSON.stringify(next));
-              } catch (e) { }
-              return next;
-            });
-
-            if (settings.soundEnabled) {
-              playChime();
-            }
-          }, 700);
-        }
-      }
+      }, 300);
     } catch (fireErr) {
       console.warn('Firestore write failed:', fireErr);
       setMessages((prev) =>
@@ -2649,96 +2435,18 @@ export default function Messages() {
         return;
       }
 
-      if (firebaseDb) {
-        const docRef = await addDoc(collection(firebaseDb, 'messages'), {
-          conversationId: failedMsg.conversationId || selectedConversationId,
-          organizationId: failedMsg.organizationId || orgId,
-          senderId: String(currentUid),
-          receiverId: failedMsg.receiverId || targetUserId,
-          recipientId: failedMsg.recipientId || targetUserId,
-          senderName: user?.name || 'You',
-          senderPhoto: user?.profilePhoto || null,
-          senderRole: user?.role || 'ROLE_EMPLOYEE',
-          channelId: selectedConversationType === 'channel' ? String(selectedChannelId) : null,
-          teamId: selectedConversationType === 'team' ? String(selectedTeamId) : null,
-          text: failedMsg.content,
-          content: failedMsg.content,
-          message: failedMsg.content,
-          status: 'sent',
-          sentAt: serverTimestamp(),
-          deliveredAt: null,
-          readAt: null,
-          deliveredTo: [],
-          type: failedMsg.type || 'text',
-          messageType: failedMsg.type || 'text',
-          fileName: failedMsg.fileName || null,
-          fileUrl: failedMsg.fileUrl || null,
-          fileType: failedMsg.fileType || null,
-          fileSize: failedMsg.fileSize || null,
-          readBy: [String(currentUid)],
-          isRead: false,
-          isEdited: false,
-          isDeleted: false,
-          createdAt: nowIso,
-          timestamp: serverTimestamp()
-        });
-
-        if (docRef?.id) {
-          setMessages((prev) =>
-            prev.map((m) =>
-              m.id === failedId
-                ? { ...m, id: docRef.id, messageId: docRef.id, status: 'sent', sentAt: nowIso }
-                : m
-            )
-          );
-
-          if (selectedConversationId) {
-            setConvMetaMap((prev) => {
-              const current = prev[selectedConversationId];
-              const updated = {
-                ...prev,
-                [selectedConversationId]: {
-                  ...(current || {
-                    lastMessageText: failedMsg.content,
-                    lastMessageAt: nowIso,
-                    lastSenderId: String(currentUid),
-                    lastSenderName: user?.name || 'You',
-                    lastMessageIsRead: selectedConversationType === 'ai',
-                  }),
-                  lastMessageStatus: 'sent'
-                }
-              };
-              try {
-                localStorage.setItem(`pms_conv_meta_${orgId}_${String(user?.uid || user?.id || 'anon')}`, JSON.stringify(updated));
-              } catch (e) { }
-              return updated;
-            });
-
-            try {
-              await setDoc(doc(firebaseDb, 'conversations', selectedConversationId), {
-                id: selectedConversationId,
-                conversationId: selectedConversationId,
-                organizationId: orgId,
-                type: selectedConversationType,
-                participants,
-                participantUids: participants,
-                lastMessageText: failedMsg.content,
-                lastMessage: failedMsg.content,
-                lastMessageAt: serverTimestamp(),
-                lastMessageAtIso: nowIso,
-                lastSenderId: String(currentUid),
-                lastSenderName: user?.name || 'You',
-                lastMessageIsRead: selectedConversationType === 'ai',
-                lastMessageStatus: 'sent',
-                ...(targetUserId ? { [`unreadCounts.${targetUserId}`]: increment(1) } : {}),
-                updatedAt: serverTimestamp()
-              }, { merge: true });
-            } catch (retrySetErr) {
-              console.warn('Retry conversation setDoc notice:', retrySetErr);
-            }
-          }
-        }
-      }
+      setMessages((prev) =>
+        prev.map((message) =>
+          message.id === failedId
+            ? {
+                ...message,
+                status: 'failed' as const,
+              }
+            : message
+        )
+      );
+      showToast('Retry failed. Please try again.');
+      return;
     } catch (err) {
       console.warn('Retry send failed:', err);
       setMessages((prev) =>
@@ -3320,9 +3028,7 @@ export default function Messages() {
         convMetaMap[String((c as any).firebaseUid || '')] ||
         convMetaMap[String(c.email || '').toLowerCase()];
       const lastTime = meta?.lastMessageAt ? new Date(meta.lastMessageAt).getTime() : 1000;
-      const isCurrentlyOpen = (selectedConversationId && selectedConversationId === convId) || (selectedUserId && (String(selectedUserId) === contactUid || String(selectedUserId) === String(c.id)));
-      const storeUnread = getConversationUnreadCount(convId);
-      const rawUnread = isCurrentlyOpen ? 0 : (storeUnread || unreadMap[convId] || unreadMap[contactUid] || unreadMap[String(c.id)] || unreadMap[String(c.uid)] || unreadMap[String((c as any).firebaseUid || '')] || unreadMap[String(c.email || '').toLowerCase()] || 0);
+      const rawUnread = storeUnreadCounts[convId] ?? 0;
       list.push({
         convId,
         type: 'dm',
@@ -3383,7 +3089,7 @@ export default function Messages() {
   }, [allConversations, searchQuery, chatFilter, pinnedConversations]);
 
   // Unread counts
-  const totalUnreadCount = Object.values(unreadMap).reduce((a, b) => a + b, 0);
+  const totalUnreadCount = useCommunicationStore(selectTotalUnread);
 
   const dmUnreadCount = useMemo(() => {
     return allConversations.filter((i) => i.type === 'dm' || i.type === 'ai').reduce((sum, i) => sum + i.unreadCount, 0);

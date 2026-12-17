@@ -2,6 +2,14 @@
 
 All notable changes to this repository must be documented here with date, affected module, root cause, modified files, implemented solution, security/database impact, test results, and remaining limitations.
 
+## 2026-12-18 — Complete Communication Architecture, Security & Runtime Repair
+- **Affected Module**: Communication & Security (`CommMessage.ts`, `commService.ts`, `messageController.ts`, `useCommunicationStore.ts`, `GlobalCommunicationSyncProvider.tsx`, `Messages.tsx`, `socketService.ts`, `network.ts`, `firestore.rules`, `COMMUNICATION_COMPLETE_FIX_REPORT.md`).
+- **Implemented Solution**:
+  - Eliminated Firestore unread overrides (`Messages.tsx`, `GlobalCommunicationSyncProvider.tsx`) and Firestore `addDoc` dual-write fallbacks in `handleSendMessage` / `handleRetryMessage`; locked `firestore.rules` `conversations` & `messages` to server-managed (`allow read, write: if false;`).
+  - Separated private `readPositions` from public `readBy` privacy in `commService.ts` and `messageController.ts`, removed sender unread zeroing on send, enforced `hasVerifiedMembership` and `senderId`-scoped `clientTempId` uniqueness, and validated `lastReadMessageId`.
+  - Removed production HTTP same-origin exception in `network.ts`, cleared `deliveredAckedIds` on `disconnectSocket`, and validated REST message acknowledgements in `socketService.ts`.
+- **Test Results**: Backend `tsc` `PASSED`; Frontend `tsc -b && vite build` `PASSED`; Zustand revision regression `PASSED`; `test-communication-runtime.mjs`, `test-unread-sync-e2e.mjs`, `test-presence-auth.mjs`, `test-multi-org-security.mjs`, and `test-data-integrity.mjs` `PASSED`. Live browser Playwright, Firebase Emulator, and physical Android device `NOT VERIFIED` in offline sandbox.
+
 ## 2026-12-17 — Recurring Unread Messages & Read Receipt Synchronization Fix
 - **Affected Module**: Read Receipts & Unread Revision Sync (`CommConversationMeta.ts`, `commService.ts`, `messageController.ts`, `socketService.ts`, `useCommunicationStore.ts`, `GlobalCommunicationSyncProvider.tsx`, `Messages.tsx`, `Navbar.tsx`, `Sidebar.tsx`, `MobileBottomNav.tsx`, `test-unread-sync-e2e.mjs`, `READ_RECEIPT_FIX_REPORT.md`).
 - **Implemented Solution**:

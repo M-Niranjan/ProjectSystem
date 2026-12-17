@@ -8,6 +8,7 @@ import {
   buildUserIdSet,
   createAndPersistMessage,
   getUserPrivacyPreferences,
+  hasVerifiedMembership,
   markConversationMessagesRead,
   markMessageDelivered,
   safeJsonParse,
@@ -38,7 +39,7 @@ const hasConversationMetaAccess = (meta: CommConversationMeta, callerIds: string
   if (meta.organizationId && orgId && meta.organizationId !== orgId) return false;
   if (meta.type !== 'dm') return true;
   const participants = safeJsonParse<string[]>(meta.participantIds, []);
-  return participants.length === 0 || participants.some((p) => callerIds.includes(String(p)));
+  return hasVerifiedMembership(callerIds, participants);
 };
 
 const isDirectConversationParticipant = (conversationId: string, callerIds: string[]): boolean => {
@@ -316,6 +317,9 @@ export class MessageController {
 
       return res.json(result);
     } catch (err: any) {
+      if (err?.message === 'Invalid read acknowledgement' || err?.message === 'Invalid message read position') {
+        return res.status(400).json({ message: err.message });
+      }
       return res.status(500).json({ error: err.message });
     }
   }
@@ -346,6 +350,16 @@ export class MessageController {
           return c.conversationId.split('_').some((p) => callerIds.some((id) => id.toLowerCase() === p.toLowerCase()));
         });
 
+      const readPosByConv = new Map<string, number>();
+      rows.forEach((r) => {
+        const rp = safeJsonParse<Record<string, number>>(r.readPositions, {});
+        let maxPos = 0;
+        callerIds.forEach((id) => {
+          if (typeof rp[id] === 'number' && rp[id] > maxPos) maxPos = rp[id];
+        });
+        readPosByConv.set(r.conversationId, maxPos);
+      });
+
       const convIds = authorizedConvs.map((c) => c.conversationId);
       const unreadByConv: Record<string, number> = {};
       if (convIds.length > 0) {
@@ -356,12 +370,15 @@ export class MessageController {
             senderId: { [Op.notIn]: callerIds },
             isDeleted: false,
           },
-          attributes: ['id', 'conversationId', 'readBy', 'deletedFor'],
+          attributes: ['id', 'conversationId', 'readBy', 'deletedFor', 'sentAt', 'createdAt'],
         });
 
         for (const msg of incomingRows) {
           const deletedFor = safeJsonParse<string[]>(msg.deletedFor, []);
           if (deletedFor.some((id) => callerIds.includes(String(id)))) continue;
+          const privateReadPos = readPosByConv.get(msg.conversationId) || 0;
+          const msgSeq = (msg.sentAt || msg.createdAt || new Date(0)).getTime();
+          if (privateReadPos > 0 && msgSeq <= privateReadPos) continue;
           const readBy = safeJsonParse<Array<{ userId?: string }>>(msg.readBy, []);
           const hasRead = readBy.some((r) => callerIds.includes(String(r?.userId || '')));
           if (!hasRead) {
@@ -385,6 +402,9 @@ export class MessageController {
 
       return res.json(filtered);
     } catch (err: any) {
+      if (err?.message === 'Invalid read acknowledgement' || err?.message === 'Invalid message read position') {
+        return res.status(400).json({ message: err.message });
+      }
       return res.status(500).json({ error: err.message });
     }
   }
@@ -494,6 +514,9 @@ export class MessageController {
 
       return res.status(201).json({ message: serializedMsg, conversation: serializedConv });
     } catch (err: any) {
+      if (err?.message === 'Invalid read acknowledgement' || err?.message === 'Invalid message read position') {
+        return res.status(400).json({ message: err.message });
+      }
       return res.status(500).json({ error: err.message });
     }
   }
@@ -553,6 +576,9 @@ export class MessageController {
         conversation,
       });
     } catch (err: any) {
+      if (err?.message === 'Invalid read acknowledgement' || err?.message === 'Invalid message read position') {
+        return res.status(400).json({ message: err.message });
+      }
       return res.status(500).json({ error: err.message });
     }
   }
@@ -602,6 +628,9 @@ export class MessageController {
 
       return res.json({ ok: true, updatedCount: results.length });
     } catch (err: any) {
+      if (err?.message === 'Invalid read acknowledgement' || err?.message === 'Invalid message read position') {
+        return res.status(400).json({ message: err.message });
+      }
       return res.status(500).json({ error: err.message });
     }
   }
@@ -638,6 +667,9 @@ export class MessageController {
         participantIds: participants.filter((p) => p !== msg.senderId),
       });
     } catch (err: any) {
+      if (err?.message === 'Invalid read acknowledgement' || err?.message === 'Invalid message read position') {
+        return res.status(400).json({ message: err.message });
+      }
       return res.status(500).json({ error: err.message });
     }
   }
@@ -674,6 +706,9 @@ export class MessageController {
       emitToUser(safeJsonParse<string[]>(msg.participantIds, []), 'message:updated', serialized);
       return res.json(serialized);
     } catch (err: any) {
+      if (err?.message === 'Invalid read acknowledgement' || err?.message === 'Invalid message read position') {
+        return res.status(400).json({ message: err.message });
+      }
       return res.status(500).json({ error: err.message });
     }
   }
@@ -729,6 +764,9 @@ export class MessageController {
       });
       return res.json({ ok: true, id: msg.id, mode: 'me' });
     } catch (err: any) {
+      if (err?.message === 'Invalid read acknowledgement' || err?.message === 'Invalid message read position') {
+        return res.status(400).json({ message: err.message });
+      }
       return res.status(500).json({ error: err.message });
     }
   }
@@ -767,6 +805,9 @@ export class MessageController {
       emitToUser(safeJsonParse<string[]>(msg.participantIds, []), 'message:updated', serialized);
       return res.json(serialized);
     } catch (err: any) {
+      if (err?.message === 'Invalid read acknowledgement' || err?.message === 'Invalid message read position') {
+        return res.status(400).json({ message: err.message });
+      }
       return res.status(500).json({ error: err.message });
     }
   }
@@ -794,6 +835,9 @@ export class MessageController {
       emitToConversation(msg.conversationId, 'message:updated', serialized);
       return res.json(serialized);
     } catch (err: any) {
+      if (err?.message === 'Invalid read acknowledgement' || err?.message === 'Invalid message read position') {
+        return res.status(400).json({ message: err.message });
+      }
       return res.status(500).json({ error: err.message });
     }
   }
@@ -822,6 +866,9 @@ export class MessageController {
       await msg.update({ starredBy: JSON.stringify(next) });
       return res.json(serializeCommMessage(msg, callerIds));
     } catch (err: any) {
+      if (err?.message === 'Invalid read acknowledgement' || err?.message === 'Invalid message read position') {
+        return res.status(400).json({ message: err.message });
+      }
       return res.status(500).json({ error: err.message });
     }
   }
@@ -867,6 +914,9 @@ export class MessageController {
       await meta.update({ mutedBy: JSON.stringify(next) });
       return res.json({ ...serializeConversationMeta(meta), muteDuration: isCurrentlyMuted ? null : duration });
     } catch (err: any) {
+      if (err?.message === 'Invalid read acknowledgement' || err?.message === 'Invalid message read position') {
+        return res.status(400).json({ message: err.message });
+      }
       return res.status(500).json({ error: err.message });
     }
   }
@@ -906,6 +956,9 @@ export class MessageController {
       await meta.update({ archivedBy: JSON.stringify(next) });
       return res.json(serializeConversationMeta(meta));
     } catch (err: any) {
+      if (err?.message === 'Invalid read acknowledgement' || err?.message === 'Invalid message read position') {
+        return res.status(400).json({ message: err.message });
+      }
       return res.status(500).json({ error: err.message });
     }
   }
@@ -946,6 +999,9 @@ export class MessageController {
       await meta.update({ pinnedBy: JSON.stringify(next) });
       return res.json(serializeConversationMeta(meta));
     } catch (err: any) {
+      if (err?.message === 'Invalid read acknowledgement' || err?.message === 'Invalid message read position') {
+        return res.status(400).json({ message: err.message });
+      }
       return res.status(500).json({ error: err.message });
     }
   }
@@ -983,6 +1039,9 @@ export class MessageController {
       });
       return res.json({ ok: true, conversationId, unreadCount: nextCount, revision: nextRev });
     } catch (err: any) {
+      if (err?.message === 'Invalid read acknowledgement' || err?.message === 'Invalid message read position') {
+        return res.status(400).json({ message: err.message });
+      }
       return res.status(500).json({ error: err.message });
     }
   }
@@ -1033,6 +1092,9 @@ export class MessageController {
       emitToUser(callerIds, 'conversation:cleared', { conversationId });
       return res.json({ success: true, conversationId, clearedCount: rows.length });
     } catch (err: any) {
+      if (err?.message === 'Invalid read acknowledgement' || err?.message === 'Invalid message read position') {
+        return res.status(400).json({ message: err.message });
+      }
       return res.status(500).json({ error: err.message });
     }
   }

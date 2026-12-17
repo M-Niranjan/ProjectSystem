@@ -2,8 +2,7 @@ const isDevelopment = import.meta.env.DEV;
 
 const resolveNetworkUrl = (
   raw: string | undefined,
-  fallback: string,
-  allowHttpInProdSameOrigin = false
+  fallback: string
 ): string => {
   const value = raw?.trim() || fallback;
   const origin =
@@ -21,8 +20,7 @@ const resolveNetworkUrl = (
     throw new Error('Invalid network configuration');
   }
 
-  const isSameOrigin = typeof window !== 'undefined' && url.origin === window.location.origin;
-  if (!isDevelopment && url.protocol !== 'https:' && !(allowHttpInProdSameOrigin && isSameOrigin)) {
+  if (!isDevelopment && url.protocol !== 'https:') {
     throw new Error('Production requires HTTPS');
   }
 
@@ -35,15 +33,13 @@ const defaultOrigin =
     : 'http://127.0.0.1:5174';
 
 export const API_BASE_URL = resolveNetworkUrl(
-  import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL,
-  '/api',
-  true
+  import.meta.env.VITE_API_URL || (isDevelopment ? undefined : import.meta.env.VITE_API_BASE_URL),
+  '/api'
 );
 
 export const SOCKET_BASE_URL = resolveNetworkUrl(
-  import.meta.env.VITE_SOCKET_URL || import.meta.env.VITE_API_BASE_URL,
-  defaultOrigin,
-  true
+  isDevelopment ? undefined : (import.meta.env.VITE_SOCKET_URL || import.meta.env.VITE_API_BASE_URL),
+  defaultOrigin
 );
 
 export const NETWORK_CONFIG = Object.freeze({

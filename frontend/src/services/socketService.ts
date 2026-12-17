@@ -65,6 +65,7 @@ export function connectSocket(token: string, organizationId: string): Socket | n
 }
 
 export function disconnectSocket(): void {
+  deliveredAckedIds.clear();
   if (socketInstance) {
     socketInstance.removeAllListeners();
     socketInstance.disconnect();
@@ -125,13 +126,12 @@ export async function markConversationReadRealtime(
   conversationId: string,
   lastReadMessageId?: string
 ): Promise<ReadAcknowledgement | null> {
-  if (!conversationId || !isAppTabActive()) return null;
+  if (!conversationId || !lastReadMessageId || !isAppTabActive()) {
+    return null;
+  }
   try {
     return await markConversationAsRead(conversationId, lastReadMessageId);
   } catch {
-    if (socketInstance?.connected) {
-      socketInstance.emit('conversation:read', { conversationId });
-    }
     return null;
   }
 }
@@ -226,9 +226,21 @@ export async function sendRealtimeMessage(
 
   try {
     const res = await api.post('/api/messages/send', payload);
+    const message = res.data?.message;
+    if (
+      !message ||
+      typeof message.id !== 'string' ||
+      !message.id.trim() ||
+      !message.conversationId
+    ) {
+      return {
+        ok: false,
+        error: 'Invalid server acknowledgement',
+      };
+    }
     return {
       ok: true,
-      message: res.data?.message,
+      message,
       conversation: res.data?.conversation,
     };
   } catch (err: any) {
