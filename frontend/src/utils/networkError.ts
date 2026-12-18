@@ -16,6 +16,10 @@ export function getNetworkErrorMessage(error: unknown): string {
       return 'You do not have permission to access this resource.';
     }
 
+    if (status === 500) {
+      return 'The PMS server encountered an initialization or internal error. Please retry.';
+    }
+
     if (status === 502 || status === 503 || status === 504) {
       return 'The server is temporarily unavailable. Please retry.';
     }

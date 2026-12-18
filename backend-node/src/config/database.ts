@@ -1,8 +1,13 @@
 import { Sequelize } from 'sequelize';
 import path from 'path';
+import os from 'os';
+
+const isVercel = Boolean(process.env.VERCEL || process.env.VERCEL_ENV);
 
 const dbPath = process.env.SQLITE_STORAGE_PATH
   ? path.resolve(process.env.SQLITE_STORAGE_PATH)
+  : isVercel
+  ? path.join(os.tmpdir(), 'database.sqlite')
   : path.resolve(__dirname, '../../database.sqlite');
 
 export const sequelize = new Sequelize({
@@ -19,6 +24,9 @@ export const connectDB = async () => {
     console.log('SQLite Database connected successfully.');
   } catch (error) {
     console.error('Unable to connect to database:', error);
-    process.exit(1);
+    if (!isVercel) {
+      process.exit(1);
+    }
+    throw error;
   }
 };

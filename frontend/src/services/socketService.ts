@@ -37,6 +37,17 @@ export function connectSocket(token: string, organizationId: string): Socket | n
     return null;
   }
 
+  const isVercelDeployment =
+    typeof window !== 'undefined' &&
+    !import.meta.env.DEV &&
+    !isNativeCapacitor() &&
+    /\.vercel\.app$/i.test(window.location.hostname) &&
+    !import.meta.env.VITE_SOCKET_URL;
+
+  if (isVercelDeployment) {
+    return null;
+  }
+
   currentAuthKey = authKey;
   const url = resolveSocketServerUrl();
   socketInstance = io(url, {

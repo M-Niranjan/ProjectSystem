@@ -5,6 +5,12 @@ const resolveNetworkUrl = (
   fallback: string
 ): string => {
   const value = raw?.trim() || fallback;
+
+  // Preserve same-origin relative paths (e.g. "/api") directly
+  if (value.startsWith('/')) {
+    return value.replace(/\/+$/, '') || '/';
+  }
+
   const origin =
     typeof window !== 'undefined' && window.location?.origin
       ? window.location.origin

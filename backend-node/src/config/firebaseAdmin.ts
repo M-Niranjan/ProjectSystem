@@ -13,11 +13,21 @@ let firebaseMessaging: Messaging | null = null;
 try {
   const currentApps = getApps();
   if (!currentApps.length) {
-    const projectId = process.env.FIREBASE_PROJECT_ID || 'project-m-s-6db6b';
-    const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
-    const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n');
+    const serviceAccountJsonRaw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
+    let parsedServiceAccount: any = null;
+    if (serviceAccountJsonRaw) {
+      try {
+        parsedServiceAccount = JSON.parse(serviceAccountJsonRaw);
+      } catch (parseErr) {
+        console.warn('Firebase Admin SDK warning: FIREBASE_SERVICE_ACCOUNT_JSON is not valid JSON.');
+      }
+    }
 
-    const serviceAccountPath = process.env.FIREBASE_SERVICE_ACCOUNT_PATH 
+    const projectId = process.env.FIREBASE_PROJECT_ID || parsedServiceAccount?.project_id || 'projectsystem-3ab95';
+    const clientEmail = process.env.FIREBASE_CLIENT_EMAIL || parsedServiceAccount?.client_email;
+    const privateKey = (process.env.FIREBASE_PRIVATE_KEY || parsedServiceAccount?.private_key)?.replace(/\\n/g, '\n');
+
+    const serviceAccountPath = process.env.FIREBASE_SERVICE_ACCOUNT_PATH
       ? path.resolve(process.env.FIREBASE_SERVICE_ACCOUNT_PATH)
       : path.resolve(__dirname, '../../serviceAccountKey.json');
 
@@ -343,7 +353,7 @@ export class FirebaseAdminService {
             }
           }
         }
-      } catch (_invErr) {}
+      } catch (_invErr) { }
 
       const ownDoc = await this.getFirestoreUserDoc(teamLeaderUid);
       if (ownDoc && !docs.some(d => d.uid === teamLeaderUid)) {
@@ -485,8 +495,8 @@ export class FirebaseAdminService {
 
       // 3. Fallback: check all organizations by id or case-insensitive code
       const all = await this.getAllOrganizations();
-      const found = all.find(o => 
-        (o.code && o.code.toLowerCase() === cleanCode.toLowerCase()) || 
+      const found = all.find(o =>
+        (o.code && o.code.toLowerCase() === cleanCode.toLowerCase()) ||
         o.id.toLowerCase() === cleanCode.toLowerCase()
       );
       return found || null;
@@ -675,7 +685,7 @@ export class FirebaseAdminService {
           // Auto-repair missing organizationMembers document in background
           try {
             await this.addOrgMemberDoc(orgId, membershipData);
-          } catch (_repairErr) {}
+          } catch (_repairErr) { }
         }
       }
 
@@ -990,7 +1000,7 @@ export class FirebaseAdminService {
     try {
       let q: FirebaseFirestore.Query = firebaseFirestore.collection('notifications')
         .where('recipientId', '==', String(recipientUid));
-      
+
       if (orgId) {
         q = q.where('organizationId', '==', String(orgId));
       }
@@ -1111,7 +1121,7 @@ export class FirebaseAdminService {
     try {
       let q: FirebaseFirestore.Query = firebaseFirestore.collection('userDevices')
         .where('userId', '==', String(userId));
-      
+
       if (fcmToken) {
         q = q.where('fcmToken', '==', fcmToken.trim());
       }
@@ -1220,7 +1230,7 @@ export class FirebaseAdminService {
                 await batch.commit();
                 console.log(`Cleaned up invalid FCM device token: ${deadToken.slice(0, 12)}...`);
               }
-            } catch (_cleanErr) {}
+            } catch (_cleanErr) { }
           }
         }
       }
