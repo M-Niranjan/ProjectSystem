@@ -5,7 +5,8 @@ import { MOTION_DURATIONS, MOTION_EASE } from './config/motion';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from './store/useAuthStore';
 import { useUIStore } from './store/useUIStore';
-import { getDashboardPathForRole, normalizeRole } from './services/authRoles';
+import { getDashboardPathForRole, normalizeRole, canCreateOrManageProjects } from './services/authRoles';
+import { QuickCreateFab } from './components/common/QuickCreateFab';
 import { forceUnlockAllScroll } from './hooks/useScrollLock';
 import { attachGlobalInteractionFeedback } from './services/soundManager';
 import { NETWORK_CONFIG_ERROR } from './config/network';
@@ -307,10 +308,20 @@ function AppContent() {
   const token = useAuthStore((s) => s.token);
   const initAuth = useAuthStore((s) => s.initAuth);
   const activeOrganizationId = useAuthStore((s) => s.activeOrganizationId);
+  const activeOrgRole = useAuthStore((s) => s.activeOrgRole);
+  const orgMemberships = useAuthStore((s) => s.orgMemberships);
   const activeView = useUIStore((s) => s.activeView);
   const initTheme = useUIStore((s) => s.initTheme);
   const sidebarExpanded = useUIStore((s) => s.sidebarExpanded);
   const setView = useUIStore((s) => s.setView);
+  const projectModalOpen = useUIStore((s) => s.projectModalOpen);
+  const taskModalOpen = useUIStore((s) => s.taskModalOpen);
+  const setProjectModalOpen = useUIStore((s) => s.setProjectModalOpen);
+  const canQuickCreateProject = canCreateOrManageProjects(
+    activeOrgRole || user?.role,
+    activeOrganizationId || user?.organizationId,
+    orgMemberships
+  );
   const loginSplashActive = useUIStore((s) => s.loginSplashActive);
   const loginSplashExiting = useUIStore((s) => s.loginSplashExiting);
   const location = useLocation();
@@ -455,6 +466,13 @@ function AppContent() {
             <ErrorBoundary resetKey={location.pathname} fallback={null}>
               <MobileBottomNav />
             </ErrorBoundary>
+
+            {/* Mobile Quick Create Project FAB (Admin & Team Lead across workspace pages) */}
+            <QuickCreateFab
+              visible={canQuickCreateProject && !isMessagesPage && !projectModalOpen && !taskModalOpen}
+              onClick={() => setProjectModalOpen(true)}
+              ariaLabel="Quick Create Project"
+            />
 
             <main className={`flex-1 min-w-0 max-w-full print:p-0 print:m-0 print:pt-0 print:max-w-none ${
               isMessagesPage

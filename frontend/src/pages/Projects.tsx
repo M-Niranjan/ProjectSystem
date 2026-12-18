@@ -11,7 +11,6 @@ import LuxurySelect from '../components/common/LuxurySelect';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
 import { useAuthStore } from '../store/useAuthStore';
 import { normalizeRole, canCreateOrManageProjects } from '../services/authRoles';
-import { QuickCreateFab } from '../components/common/QuickCreateFab';
 
 interface CurrencyOption {
   code: string;
@@ -63,7 +62,7 @@ export default function Projects() {
 
   const [isEditMode, setIsEditMode] = useState(false);
   const [editingProject, setEditingProject] = useState<Project | null>(null);
-  const { setView, projectModalOpen, setProjectModalOpen } = useUIStore();
+  const { setView, setProjectModalOpen } = useUIStore();
 
   // Form states
   const [name, setName] = useState('');
@@ -272,13 +271,6 @@ export default function Projects() {
           </button>
         )}
       </div>
-
-      {/* Mobile-Only Quick Create Project Floating Action Button */}
-      <QuickCreateFab
-        visible={canCreateProject && !projectModalOpen && !isModalOpen && !isPickerOpen}
-        onClick={() => setProjectModalOpen(true)}
-        ariaLabel="Create Project"
-      />
 
       {/* Main Content */}
       <div className="mt-4 sm:mt-5 space-y-4 sm:space-y-6">
