@@ -2,6 +2,14 @@
 
 All notable changes to this repository must be documented here with date, affected module, root cause, modified files, implemented solution, security/database impact, test results, and remaining limitations.
 
+## 2026-12-18 — Permanent Production Stability, Retry Backoff & Safe Firestore Narrowing
+- **Affected Module**: Frontend API Recovery, Dashboard Auth Gating, Firestore Narrowing & Governance (`frontend/src/services/api.ts`, `frontend/src/pages/Dashboard.tsx`, `frontend/src/services/firebase.ts`, `AGENTS.md`).
+- **Implemented Solution**:
+  - Added bounded exponential backoff with jitter (max 3 retries, respecting `Retry-After`) for transient idempotent (`GET`/`HEAD`/`OPTIONS`) failures in `frontend/src/services/api.ts`, never retrying `401`/`403` or `ERR_INVALID_API_CONFIG`.
+  - Gated `loadDashboardData` on authenticated `user` state and added `online` auto-recovery listener in `frontend/src/pages/Dashboard.tsx`.
+  - Added runtime object narrowing (`normalizeFirestoreDoc`) and `if (!firebaseDb) return []` guards in `frontend/src/services/firebase.ts`.
+  - Added Section 11 (Vercel Production & Regression Prevention Rules) to `AGENTS.md`.
+
 ## 2026-12-18 — Authentication Initialization & Null `currentUser` Crash Fix
 - **Affected Module**: Firebase Client Auth & Workspace Initialization (`frontend/src/services/firebase.ts`, `frontend/src/store/useAuthStore.ts`, `frontend/src/components/communication/GlobalCommunicationSyncProvider.tsx`, `frontend/src/pages/Messages.tsx`).
 - **Root Cause**: `firebaseAuth` in `firebase.ts` was typed as non-null `ReturnType<typeof getAuth>` even when `isFirebaseConfigured` was `false` (leaving `authInstance = null`), and `VITE_FIREBASE_*` client variables were missing in Vercel Production. Accessing `firebaseAuth.currentUser` in `useAuthStore.ts` (`initAuth`), `firebase.ts`, `GlobalCommunicationSyncProvider.tsx`, and `Messages.tsx` threw `Cannot read properties of null (reading 'currentUser')`.

@@ -1,10 +1,10 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getApiBaseUrl } from './api';
-import { 
-  getAuth, 
+import {
+  getAuth,
   type Auth,
-  GoogleAuthProvider, 
-  signInWithPopup, 
+  GoogleAuthProvider,
+  signInWithPopup,
   signInWithEmailAndPassword,
   sendPasswordResetEmail,
   verifyPasswordResetCode,
@@ -209,7 +209,7 @@ export const uploadChatAttachment = async (
     if (!token && firebaseAuth?.currentUser) {
       try {
         token = await firebaseAuth.currentUser.getIdToken();
-      } catch (e) {}
+      } catch (e) { }
     }
     const apiBase = getApiBaseUrl();
     const uploadUrl = apiBase ? `${apiBase}/api/attachments/upload` : '/api/attachments/upload';
@@ -297,7 +297,7 @@ const requireFirebaseAuth = (): Auth => {
 
 export const signInWithGoogle = () => signInWithPopup(requireFirebaseAuth(), googleProvider);
 
-export const signInWithEmailPassword = (email: string, pass: string) => 
+export const signInWithEmailPassword = (email: string, pass: string) =>
   signInWithEmailAndPassword(requireFirebaseAuth(), email, pass);
 
 export const fetchFirestoreUserDoc = async (uid: string) => {
@@ -441,15 +441,29 @@ export const fetchUserOrgMemberships = async (uid: string, email?: string): Prom
 // FIRESTORE PROJECTS & TASKS PERSISTENCE HELPERS
 // =========================================================================
 
+const normalizeFirestoreDoc = (
+  document: { id: string; data: () => unknown }
+): Record<string, unknown> & { id: string } => {
+  const data = document.data();
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) {
+    throw new Error('Invalid document data');
+  }
+  return {
+    ...(data as Record<string, unknown>),
+    id: document.id,
+  };
+};
+
 export const fetchFirestoreProjects = async (orgId?: string): Promise<any[]> => {
   if (!orgId) {
     console.warn('fetchFirestoreProjects called without orgId. Organization isolation enforced.');
     return [];
   }
+  if (!firebaseDb) return [];
   try {
     const q = query(collection(firebaseDb, 'projects'), where('organizationId', '==', orgId));
     const snap = await getDocs(q);
-    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    return snap.docs.map((d) => normalizeFirestoreDoc(d));
   } catch (err) {
     console.error('Error fetching Firestore projects:', err);
     return [];
@@ -461,6 +475,7 @@ export const fetchFirestoreTasks = async (orgId?: string, projectId?: string): P
     console.warn('fetchFirestoreTasks called without orgId. Organization isolation enforced.');
     return [];
   }
+  if (!firebaseDb) return [];
   try {
     let q;
     if (projectId) {
@@ -469,7 +484,7 @@ export const fetchFirestoreTasks = async (orgId?: string, projectId?: string): P
       q = query(collection(firebaseDb, 'tasks'), where('organizationId', '==', orgId));
     }
     const snap = await getDocs(q);
-    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    return snap.docs.map((d) => normalizeFirestoreDoc(d));
   } catch (err) {
     console.error('Error fetching Firestore tasks:', err);
     return [];

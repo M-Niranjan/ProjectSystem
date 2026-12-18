@@ -696,7 +696,42 @@ api.interceptors.response.use(
       localStorage.removeItem('auth_user');
       window.dispatchEvent(new Event('auth-logout'));
       error.classifiedError = classifyNetworkError(error);
-    return Promise.reject(error);
+      return Promise.reject(error);
+    }
+
+    // Bounded exponential backoff with jitter for transient safe/idempotent requests (max 3 retries)
+    const cfg = error.config as any;
+    const method = String(cfg?.method || 'get').toLowerCase();
+    const isIdempotent = method === 'get' || method === 'head' || method === 'options';
+    const status = error.response?.status;
+    const isTransientStatus =
+      !error.response ||
+      status === 429 ||
+      status === 502 ||
+      status === 503 ||
+      status === 504 ||
+      error.code === 'ECONNABORTED' ||
+      error.code === 'ERR_NETWORK';
+
+    const retryCount = Number(cfg?.__retryCount || 0);
+    const maxRetries = 3;
+    if (
+      cfg &&
+      isIdempotent &&
+      isTransientStatus &&
+      !cfg.signal?.aborted &&
+      error.code !== 'ERR_INVALID_API_CONFIG' &&
+      retryCount < maxRetries &&
+      (typeof navigator === 'undefined' || navigator.onLine !== false)
+    ) {
+      cfg.__retryCount = retryCount + 1;
+      const retryAfterHeader = Number(error.response?.headers?.['retry-after']);
+      const baseDelay = Number.isFinite(retryAfterHeader) && retryAfterHeader > 0
+        ? Math.min(retryAfterHeader * 1000, 10000)
+        : Math.min(600 * Math.pow(2, retryCount), 5000);
+      const jitter = Math.floor(Math.random() * 250);
+      await new Promise((resolve) => setTimeout(resolve, baseDelay + jitter));
+      return api.request(cfg);
     }
 
     // Optional mock fallback strictly for explicit opt-in dev mode (never enabled in production builds)

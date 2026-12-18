@@ -72,3 +72,10 @@ Every AI agent MUST follow this exact sequence:
 ## 10. Testing & Documentation Rules
 - Every change must be verified with builds and relevant tests. Report test status strictly using **`PASSED`**, **`FAILED`**, **`BLOCKED`**, or **`NOT VERIFIED`**. Never claim an untested feature works.
 - Update `CHANGELOG.md` and relevant `docs/*.md` files on every modification (recording date, module, problem, root cause, modified files, solution, security/DB impact, test results, and limitations).
+
+## 11. Vercel Production & Regression Prevention Rules
+- **Single Hosting Platform**: Deploy both frontend (`frontend/dist`) and backend (`api/index.ts` -> `backend-node/dist/app`) exclusively on Vercel. Root Directory in Vercel Project Settings must remain `.` (repository root).
+- **Same-Origin Networking**: Keep `frontend/.env.production` set to `VITE_API_URL=/api`. Never ship `YOUR_BACKEND_DOMAIN` or hardcoded `localhost`/`127.0.0.1`/LAN IPs in production bundles. Handle network config validation in `frontend/src/config/network.ts` via `NETWORK_CONFIG_ERROR` without throwing uncaught top-level errors.
+- **Serverless Backend Compatibility**: Keep Express app initialization (`backend-node/src/app.ts` + `ensureInitialized()`) decoupled from local HTTP/Socket.IO startup (`backend-node/src/server.ts`). Use `os.tmpdir()` for ephemeral SQLite/upload paths when `VERCEL` is set, explicit `dialectModule: sqlite3` in `database.ts`, and `jose@^4.15.9` CommonJS override in `backend-node/package.json`.
+- **Null-Safe Firebase Client Auth**: Always type `firebaseAuth: Auth | null` in `frontend/src/services/firebase.ts` and guard `firebaseAuth?.currentUser` before reading `.currentUser`; gate protected dashboard queries on authenticated `user` state.
+- **Transient Recovery**: `api.ts` must retry only safe/idempotent (`GET`/`HEAD`/`OPTIONS`) transient failures with bounded exponential backoff + jitter (max 3 retries), never retrying `401`/`403`.

@@ -159,7 +159,7 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
   const [formError, setFormError] = useState('');
 
   const loadDashboardData = async () => {
-    if (isRetrying) return;
+    if (!user || isRetrying) return;
     setIsRetrying(true);
     try {
       setLoadError(null);
@@ -248,10 +248,15 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
   };
 
   useEffect(() => {
+    if (!user) return;
     loadDashboardData();
     const handleUpdate = () => loadDashboardData();
     window.addEventListener('task-status-updated', handleUpdate);
-    return () => window.removeEventListener('task-status-updated', handleUpdate);
+    window.addEventListener('online', handleUpdate);
+    return () => {
+      window.removeEventListener('task-status-updated', handleUpdate);
+      window.removeEventListener('online', handleUpdate);
+    };
   }, [user]);
 
   // Hook into global live auto-refresh
