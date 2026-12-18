@@ -34,3 +34,6 @@ backend-node/uploads/
 apk/*.apk
 *.jks
 *.keystore
+
+.vercel
+.env*
