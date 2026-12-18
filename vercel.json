@@ -5,7 +5,7 @@
   "functions": {
     "api/index.ts": {
       "maxDuration": 60,
-      "includeFiles": "backend-node/dist/**"
+      "includeFiles": "{backend-node/dist/**,backend-node/node_modules/sqlite3/**}"
     }
   },
   "headers": [

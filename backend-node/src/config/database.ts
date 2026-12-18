@@ -1,4 +1,5 @@
 import { Sequelize } from 'sequelize';
+import sqlite3 from 'sqlite3';
 import path from 'path';
 import os from 'os';
 
@@ -12,6 +13,7 @@ const dbPath = process.env.SQLITE_STORAGE_PATH
 
 export const sequelize = new Sequelize({
   dialect: 'sqlite',
+  dialectModule: sqlite3,
   storage: dbPath,
   logging: false, // Set to console.log to see SQL queries if debugging
 });
