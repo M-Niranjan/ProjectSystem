@@ -816,21 +816,31 @@ export class FirebaseAdminService {
   // =========================================================================
   // FIRESTORE PROJECTS PERSISTENCE
   // =========================================================================
-  public static async createFirestoreProject(projectId: string | number, data: any) {
+  public static async createFirestoreProject(projectId: string | number, data: any, createOnly = true) {
     if (!firebaseFirestore) return null;
     try {
       const docId = String(projectId);
+      const createdAtIso = data.createdAt instanceof Date
+        ? data.createdAt.toDateString ? data.createdAt.toISOString() : new Date().toISOString()
+        : typeof data.createdAt === 'string' && data.createdAt
+          ? data.createdAt
+          : new Date().toISOString();
       const payload = {
         ...data,
         id: docId,
-        createdAt: data.createdAt || FieldValue.serverTimestamp(),
+        createdAt: createdAtIso,
         updatedAt: FieldValue.serverTimestamp(),
       };
-      await firebaseFirestore.collection('projects').doc(docId).set(payload, { merge: true });
+      const docRef = firebaseFirestore.collection('projects').doc(docId);
+      if (createOnly) {
+        await docRef.create(payload);
+      } else {
+        await docRef.set(payload, { merge: true });
+      }
       return payload;
     } catch (err) {
       console.error(`Error saving project ${projectId} to Firestore:`, err);
-      return null;
+      throw err;
     }
   }
 
@@ -842,10 +852,19 @@ export class FirebaseAdminService {
         query = query.where('organizationId', '==', orgId);
       }
       const snap = await query.get();
-      return snap.docs.map((d: any) => ({ id: d.id, ...d.data() }));
+      return snap.docs.map((d: any) => {
+        const raw = d.data() || {};
+        const createdAt = raw.createdAt?.toDate
+          ? raw.createdAt.toDate().toISOString()
+          : raw.createdAt || new Date(0).toISOString();
+        const updatedAt = raw.updatedAt?.toDate
+          ? raw.updatedAt.toDate().toISOString()
+          : raw.updatedAt || createdAt;
+        return { ...raw, id: d.id, createdAt, updatedAt };
+      });
     } catch (err) {
       console.error('Error fetching projects from Firestore:', err);
-      return [];
+      throw err;
     }
   }
 

@@ -1,9 +1,35 @@
+import crypto from 'crypto';
 import { Response } from 'express';
 import { Project, User, Role } from '../models';
 import { AuthRequest, normalizeRole } from '../middleware/auth';
 import { Op } from 'sequelize';
-import { FirebaseAdminService } from '../config/firebaseAdmin';
+import { FirebaseAdminService, firebaseFirestore } from '../config/firebaseAdmin';
 import { NotificationService } from '../services/notificationService';
+
+function getCallerIdentity(req: AuthRequest) {
+  const effectiveRole = normalizeRole(String(req.orgRole || req.user?.role || ''));
+  const callerUid = String(req.firebaseUid || req.user?.uid || req.user?.id || '');
+  const sqlUserId = req.user?.id;
+  return { effectiveRole, callerUid, sqlUserId };
+}
+
+function canAccessFirestoreProject(p: Record<string, any>, req: AuthRequest): boolean {
+  const { effectiveRole, callerUid, sqlUserId } = getCallerIdentity(req);
+  if (effectiveRole === 'ROLE_ADMIN') return true;
+  if (p.ownerUid && callerUid && String(p.ownerUid) === callerUid) return true;
+  if (sqlUserId !== undefined && p.ownerId !== undefined && Number(p.ownerId) === Number(sqlUserId)) return true;
+  if (Array.isArray(p.memberUids) && callerUid && p.memberUids.map(String).includes(callerUid)) return true;
+  if (Array.isArray(p.members) && p.members.some((m: any) => (callerUid && String(m?.uid || '') === callerUid) || (sqlUserId !== undefined && Number(m?.id) === Number(sqlUserId)))) return true;
+  return false;
+}
+
+function isFirestoreProjectOwnerOrAdmin(p: Record<string, any>, req: AuthRequest): boolean {
+  const { effectiveRole, callerUid, sqlUserId } = getCallerIdentity(req);
+  if (effectiveRole === 'ROLE_ADMIN') return true;
+  if (p.ownerUid && callerUid && String(p.ownerUid) === callerUid) return true;
+  if (sqlUserId !== undefined && p.ownerId !== undefined && Number(p.ownerId) === Number(sqlUserId)) return true;
+  return false;
+}
 
 export class ProjectController {
   public static async getProjects(req: AuthRequest, res: Response) {
@@ -11,14 +37,20 @@ export class ProjectController {
       if (!req.user) return res.status(401).send('Unauthorized');
 
       const userId = req.user.id;
-
-      // Fetch projects scoped to active organization
       const targetOrgId = req.organizationId;
       if (!targetOrgId) {
         return res.status(400).json({ message: 'Organization context required.' });
       }
-      const whereClause: any = { organizationId: targetOrgId };
 
+      if (firebaseFirestore) {
+        const fsProjects = await FirebaseAdminService.getFirestoreProjects(targetOrgId);
+        const accessible = fsProjects
+          .filter((p) => canAccessFirestoreProject(p, req))
+          .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+        return res.json(accessible);
+      }
+
+      const whereClause: any = { organizationId: targetOrgId };
       const projects = await Project.findAll({
         where: whereClause,
         include: [
@@ -28,17 +60,17 @@ export class ProjectController {
         order: [['createdAt', 'DESC']],
       });
 
-      // Filter accessible projects
+      const effectiveRole = normalizeRole(req.orgRole || req.user.role);
       const userProjects = projects.filter((p) => {
         const isOwner = p.ownerId === userId;
         const isMember = (p as any).members?.some((m: any) => m.id === userId);
-        return isOwner || isMember || req.user?.role === Role.ROLE_ADMIN;
+        return isOwner || isMember || effectiveRole === 'ROLE_ADMIN';
       });
 
       return res.json(userProjects);
     } catch (err: any) {
       console.error('Error in getProjects:', err);
-      return res.status(500).json({ error: err.message });
+      return res.status(500).json({ message: err?.message || 'Unable to load projects.', error: err?.message });
     }
   }
 
@@ -46,7 +78,21 @@ export class ProjectController {
     try {
       if (!req.user) return res.status(401).send('Unauthorized');
 
-      const id = parseInt(req.params.id);
+      const rawId = String(req.params.id);
+      if (firebaseFirestore) {
+        const fsProject = await FirebaseAdminService.getFirestoreProjectById(rawId);
+        if (!fsProject) return res.status(404).send('Project not found');
+        const targetOrgId = req.organizationId;
+        if (!targetOrgId || (fsProject.organizationId && fsProject.organizationId !== targetOrgId)) {
+          return res.status(403).send('Forbidden: Project belongs to another organization.');
+        }
+        if (!canAccessFirestoreProject(fsProject, req)) {
+          return res.status(403).send('Forbidden');
+        }
+        return res.json(fsProject);
+      }
+
+      const id = parseInt(rawId);
       const project = await Project.findByPk(id, {
         include: [
           { model: User, as: 'owner', attributes: { exclude: ['password'] } },
@@ -93,10 +139,60 @@ export class ProjectController {
       if (!targetOrgId) {
         return res.status(400).json({ message: 'Organization context required.' });
       }
-      const { name, description, status, priority, budget, spent, deadline, colorLabel } = req.body;
+      const { name, description, status, priority, budget, spent, deadline, colorLabel, clientRequestId } = req.body;
       const cleanName = typeof name === 'string' && name.trim() ? name.trim() : 'New Project';
+      const ownerUid = String(req.firebaseUid || req.user.uid || req.user.id);
 
-      // Ensure a local SQLite owner row exists (serverless / Firebase-only Team Leaders may have id=900000)
+      // Durable Firestore-first path when Firebase Admin SDK is configured
+      if (firebaseFirestore) {
+        const safeClientKey = typeof clientRequestId === 'string' && /^[a-zA-Z0-9_-]{8,64}$/.test(clientRequestId.trim())
+          ? `proj_${targetOrgId}_${clientRequestId.trim()}`
+          : `proj_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+
+        const existing = typeof clientRequestId === 'string'
+          ? await FirebaseAdminService.getFirestoreProjectById(safeClientKey)
+          : null;
+        if (existing && existing.organizationId === targetOrgId) {
+          return res.status(200).json(existing);
+        }
+
+        const nowIso = new Date().toISOString();
+        const projectDoc = {
+          id: safeClientKey,
+          name: cleanName,
+          description: description || '',
+          status: status || 'PLANNING',
+          priority: priority || 'MEDIUM',
+          budget: budget ? Number(budget) : 0,
+          spent: spent ? Number(spent) : 0,
+          deadline: deadline || '',
+          colorLabel: colorLabel || '#3B82F6',
+          isFavorite: false,
+          ownerId: req.user.id,
+          ownerUid,
+          memberUids: [ownerUid],
+          members: [{ id: req.user.id, uid: ownerUid, name: req.user.name || '', email: req.user.email }],
+          organizationId: targetOrgId,
+          owner: { id: req.user.id, uid: ownerUid, name: req.user.name || '', email: req.user.email },
+          createdAt: nowIso,
+        };
+
+        const persisted = await FirebaseAdminService.createFirestoreProject(safeClientKey, projectDoc);
+        try {
+          await FirebaseAdminService.createFirestoreAuditLog({
+            user: req.user?.name || 'Team Leader',
+            action: 'PROJECT_CREATED',
+            activity: `${req.user?.name || 'User'} created Project ${cleanName}`,
+            status: 'VERIFIED',
+            organizationId: targetOrgId,
+            userId: req.user?.id,
+          });
+        } catch (_auditErr) {}
+
+        return res.status(201).json(persisted || projectDoc);
+      }
+
+      // Isolated local SQLite path (when Firestore Admin SDK is unconfigured)
       let sqlOwnerId = req.user.id;
       let ownerUser = typeof sqlOwnerId === 'number' && sqlOwnerId > 0 ? await User.findByPk(sqlOwnerId) : null;
       if (!ownerUser && req.user.email) {
@@ -137,36 +233,6 @@ export class ProjectController {
         ],
       });
 
-      // Synchronize and persist directly to Firebase Firestore
-      try {
-        await FirebaseAdminService.createFirestoreProject(project.id, {
-          id: String(project.id),
-          name: project.name,
-          description: project.description,
-          status: project.status,
-          priority: project.priority,
-          budget: project.budget,
-          spent: project.spent,
-          deadline: project.deadline,
-          colorLabel: project.colorLabel,
-          ownerId: project.ownerId,
-          organizationId: project.organizationId,
-          owner: (fullProject as any)?.owner ? { id: (fullProject as any).owner.id, name: (fullProject as any).owner.name, email: (fullProject as any).owner.email } : null,
-          createdAt: project.createdAt,
-        });
-
-        await FirebaseAdminService.createFirestoreAuditLog({
-          user: req.user?.name || 'Team Leader',
-          action: 'PROJECT_CREATED',
-          activity: `${req.user?.name || 'User'} created Project ${project.name}`,
-          status: 'VERIFIED',
-          organizationId: targetOrgId,
-          userId: req.user?.id,
-        });
-      } catch (fErr) {
-        console.warn('Firestore project sync warning:', fErr);
-      }
-
       return res.status(201).json(fullProject);
     } catch (err: any) {
       console.error('Error in createProject:', err);
@@ -178,7 +244,31 @@ export class ProjectController {
     try {
       if (!req.user) return res.status(401).send('Unauthorized');
 
-      const id = parseInt(req.params.id);
+      const rawId = String(req.params.id);
+      if (firebaseFirestore) {
+        const fsProject = await FirebaseAdminService.getFirestoreProjectById(rawId);
+        if (!fsProject) return res.status(404).send('Project not found');
+        if (!req.organizationId || (fsProject.organizationId && fsProject.organizationId !== req.organizationId)) {
+          return res.status(403).send('Forbidden: Project belongs to another organization.');
+        }
+        if (!isFirestoreProjectOwnerOrAdmin(fsProject, req)) {
+          return res.status(403).send('Only owner can update project');
+        }
+        const { name, description, status, priority, budget, spent, deadline, colorLabel } = req.body;
+        const patch: Record<string, any> = {};
+        if (name !== undefined) patch.name = name;
+        if (description !== undefined) patch.description = description;
+        if (status !== undefined) patch.status = status;
+        if (priority !== undefined) patch.priority = priority;
+        if (budget !== undefined) patch.budget = Number(budget);
+        if (spent !== undefined) patch.spent = Number(spent);
+        if (deadline !== undefined) patch.deadline = deadline;
+        if (colorLabel !== undefined) patch.colorLabel = colorLabel;
+        const updated = await FirebaseAdminService.updateFirestoreProject(rawId, patch);
+        return res.json(updated);
+      }
+
+      const id = parseInt(rawId);
       const project = await Project.findByPk(id);
 
       if (!project) return res.status(404).send('Project not found');
@@ -237,7 +327,21 @@ export class ProjectController {
     try {
       if (!req.user) return res.status(401).send('Unauthorized');
 
-      const id = parseInt(req.params.id);
+      const rawId = String(req.params.id);
+      if (firebaseFirestore) {
+        const fsProject = await FirebaseAdminService.getFirestoreProjectById(rawId);
+        if (!fsProject) return res.status(404).send('Project not found');
+        if (!req.organizationId || (fsProject.organizationId && fsProject.organizationId !== req.organizationId)) {
+          return res.status(403).send('Forbidden: Project belongs to another organization.');
+        }
+        if (!isFirestoreProjectOwnerOrAdmin(fsProject, req)) {
+          return res.status(403).send('Only owner can delete project');
+        }
+        await FirebaseAdminService.deleteFirestoreProject(rawId);
+        return res.json({ success: true });
+      }
+
+      const id = parseInt(rawId);
       const project = await Project.findByPk(id);
 
       if (!project) return res.status(404).send('Project not found');
@@ -268,7 +372,21 @@ export class ProjectController {
   public static async toggleFavorite(req: AuthRequest, res: Response) {
     try {
       if (!req.user) return res.status(401).send('Unauthorized');
-      const id = Number(req.params.id);
+      const rawId = String(req.params.id);
+      if (firebaseFirestore) {
+        const fsProject = await FirebaseAdminService.getFirestoreProjectById(rawId);
+        if (!fsProject) return res.status(404).send('Project not found');
+        if (!req.organizationId || (fsProject.organizationId && fsProject.organizationId !== req.organizationId)) {
+          return res.status(403).send('Forbidden: Project belongs to another organization');
+        }
+        if (!canAccessFirestoreProject(fsProject, req)) {
+          return res.status(403).send('Forbidden');
+        }
+        const updated = await FirebaseAdminService.updateFirestoreProject(rawId, { isFavorite: !fsProject.isFavorite });
+        return res.json(updated);
+      }
+
+      const id = Number(rawId);
       if (!Number.isInteger(id) || id <= 0) return res.status(400).send('Invalid project ID');
 
       const project = await Project.findByPk(id, {
@@ -298,8 +416,11 @@ export class ProjectController {
     try {
       if (!req.user) return res.status(401).send('Unauthorized');
 
-      const id = Number(req.params.id);
-      if (!Number.isInteger(id) || id <= 0) return res.status(400).send('Invalid project ID');
+      const rawId = String(req.params.id);
+      const id = Number(rawId);
+      if (!firebaseFirestore && (!Number.isInteger(id) || id <= 0)) {
+        return res.status(400).send('Invalid project ID');
+      }
 
       const queryEmail = req.query.email ? String(req.query.email).trim() : '';
       const bodyEmails: string[] = Array.isArray(req.body)

@@ -2,6 +2,15 @@
 
 All notable changes to this repository must be documented here with date, affected module, root cause, modified files, implemented solution, security/database impact, test results, and remaining limitations.
 
+## 2026-12-18 — Durable Project Persistence, Instant Cache & Realtime Synchronization
+- **Affected Modules**: `backend-node/src/config/firebaseAdmin.ts`, `backend-node/src/controllers/projectController.ts`, `frontend/src/hooks/useProjectsQuery.ts`, `frontend/src/components/CreateProjectModal.tsx`, `frontend/src/pages/Projects.tsx`, `frontend/src/App.tsx`.
+- **Root Causes**:
+  - `ProjectController.getProjects` queried only ephemeral SQLite (`/tmp/database.sqlite` on Vercel), and `createProject` used SQLite auto-increment IDs (`1, 2, ...`) that collided across serverless cold starts.
+  - `Projects.tsx` stored projects in component-local `useState([])`, wiping data on unmount/navigation/error and lacking auth-readiness gating, TanStack Query caching, or realtime Firestore sync.
+- **Implemented Solution**:
+  - Switched `ProjectController` (`getProjects`, `getProjectById`, `createProject`, `updateProject`, `deleteProject`, `toggleFavorite`) to Firestore-first durable persistence with collision-free `proj_...` IDs, `clientRequestId` idempotency, and `ownerUid`/`memberUids` matching when `firebaseFirestore` is configured (preserving isolated SQLite for local/test runs).
+  - Created `useProjectsQuery` with `['projects', uid, orgId]` TanStack Query caching, auth + active-membership readiness gating, scoped Firestore `onSnapshot` realtime sync, and foreground/`online` revalidation; wired `CreateProjectModal` to update the cache immediately via `upsertProjectInCache` and cleared project caches on logout in `App.tsx`.
+
 ## 2026-12-18 — Mobile Quick Create Project Floating Action Button (FAB)
 - **Affected Modules**: `frontend/src/components/common/QuickCreateFab.tsx`, `frontend/src/pages/Projects.tsx`.
 - **Implemented Solution**:

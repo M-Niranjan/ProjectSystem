@@ -1,5 +1,6 @@
 import { getAvatarByName, resolveAvatar } from '../services/avatar';
 import React, { useState, useEffect } from 'react';
+import { useProjectsQuery } from '../hooks/useProjectsQuery';
 import { useNavigate } from 'react-router-dom';
 import {
   Clock,
@@ -138,6 +139,13 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
   // Manager & Admin specific state
   const [employeeDirectory, setEmployeeDirectory] = useState<any[]>([]);
   const [projectsList, setProjectsList] = useState<any[]>([]);
+  const { projects: syncedProjects } = useProjectsQuery();
+
+  useEffect(() => {
+    if (Array.isArray(syncedProjects)) {
+      setProjectsList(syncedProjects);
+    }
+  }, [syncedProjects]);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
 

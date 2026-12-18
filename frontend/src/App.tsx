@@ -336,6 +336,13 @@ function AppContent() {
     initAuth();
   }, []);
 
+  // Clear cached project queries when user logs out
+  useEffect(() => {
+    if (!user || !token) {
+      queryClient.removeQueries({ queryKey: ['projects'] });
+    }
+  }, [user, token]);
+
   // Global intentional tap sound & haptic feedback listener
   useEffect(() => {
     return attachGlobalInteractionFeedback(() => {

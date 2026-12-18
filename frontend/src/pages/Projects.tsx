@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useQueryClient } from '@tanstack/react-query';
 import { FolderGit2, Star, Trash2, LayoutGrid, List, Search, Plus, Calendar, DollarSign, Users, X, Info, Check, Pencil, ChevronDown, UserPlus } from 'lucide-react';
 import api from '../services/api';
 import { useUIStore } from '../store/useUIStore';
@@ -8,9 +9,15 @@ import TeamMemberPickerModal from '../components/TeamMemberPickerModal';
 import { useScrollLock } from '../hooks/useScrollLock';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import LuxurySelect from '../components/common/LuxurySelect';
-import { useLiveRefresh } from '../hooks/useLiveRefresh';
 import { useAuthStore } from '../store/useAuthStore';
-import { normalizeRole, canCreateOrManageProjects } from '../services/authRoles';
+import { canCreateOrManageProjects } from '../services/authRoles';
+import {
+  useProjectsQuery,
+  projectsQueryKey,
+  upsertProjectInCache,
+  removeProjectFromCache,
+  type ProjectRecord,
+} from '../hooks/useProjectsQuery';
 
 interface CurrencyOption {
   code: string;
@@ -29,19 +36,7 @@ const CURRENCIES: CurrencyOption[] = [
   { code: 'AUD', symbol: 'A$', name: 'Australian Dollar' },
 ];
 
-interface Project {
-  id: number;
-  name: string;
-  description: string;
-  status: string;
-  priority: string;
-  budget: number;
-  spent: number;
-  deadline: string;
-  isFavorite: boolean;
-  colorLabel?: string;
-  membersCount?: number;
-}
+type Project = ProjectRecord;
 
 export default function Projects() {
   const { user, activeOrganizationId, activeOrgRole, orgMemberships } = useAuthStore();
@@ -51,7 +46,16 @@ export default function Projects() {
     orgMemberships
   );
 
-  const [projects, setProjects] = useState<Project[]>([]);
+  const queryClient = useQueryClient();
+  const {
+    projects,
+    isInitialLoading,
+    isFetching,
+    isError,
+    refetch,
+    verifiedUid,
+    verifiedOrgId,
+  } = useProjectsQuery();
   const [isGridView, setIsGridView] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -79,38 +83,21 @@ export default function Projects() {
   const [isPickerOpen, setIsPickerOpen] = useState(false);
 
   const fetchProjects = async () => {
-    try {
-      const response = await api.get('/api/projects');
-      if (response.data && Array.isArray(response.data)) {
-        setProjects(response.data);
-      } else {
-        setProjects([]);
-      }
-    } catch (err) {
-      setProjects([]);
-    }
+    await refetch();
   };
 
-  useEffect(() => {
-    fetchProjects();
-
-    window.addEventListener('project-created', fetchProjects);
-    return () => window.removeEventListener('project-created', fetchProjects);
-  }, []);
-
-  // Hook into global live auto-refresh
-  useLiveRefresh(fetchProjects);
   useScrollLock(isModalOpen || isPickerOpen);
   useEscapeKey(isModalOpen && !isPickerOpen, () => setIsModalOpen(false));
 
-  const toggleFavorite = async (id: number, e: React.MouseEvent) => {
+  const toggleFavorite = async (id: string | number, e: React.MouseEvent) => {
     e.stopPropagation();
     try {
       const response = await api.put(`/api/projects/${id}/favorite`);
-      setProjects(projects.map(p => p.id === id ? response.data : p));
+      if (response.data) {
+        upsertProjectInCache(queryClient, verifiedUid, verifiedOrgId, response.data);
+      }
     } catch (err) {
-      // Offline fallback
-      setProjects(projects.map(p => p.id === id ? { ...p, isFavorite: !p.isFavorite } : p));
+      console.warn('Toggle favorite warning:', err);
     }
   };
 
@@ -143,11 +130,12 @@ export default function Projects() {
     setIsModalOpen(true);
   };
 
-  const deleteProject = async (id: number, e: React.MouseEvent) => {
+  const deleteProject = async (id: string | number, e: React.MouseEvent) => {
     e.stopPropagation();
-    setProjects(prev => prev.filter(p => p.id !== id));
     try {
       await api.delete(`/api/projects/${id}`);
+      removeProjectFromCache(queryClient, verifiedUid, verifiedOrgId, id);
+      void queryClient.invalidateQueries({ queryKey: projectsQueryKey(verifiedUid, verifiedOrgId) });
     } catch (err) {
       console.warn('Delete project notice:', err);
     }
@@ -171,10 +159,13 @@ export default function Projects() {
         isFavorite: editingProject.isFavorite
       };
       try {
-        await api.put(`/api/projects/${editingProject.id}`, payload);
-        fetchProjects();
+        const res = await api.put(`/api/projects/${editingProject.id}`, payload);
+        if (res.data) {
+          upsertProjectInCache(queryClient, verifiedUid, verifiedOrgId, res.data);
+        }
+        void queryClient.invalidateQueries({ queryKey: projectsQueryKey(verifiedUid, verifiedOrgId) });
       } catch (err) {
-        setProjects(projects.map(p => p.id === editingProject.id ? { ...p, ...payload } : p));
+        console.warn('Update project warning:', err);
       }
       setIsModalOpen(false);
       return;
@@ -194,8 +185,9 @@ export default function Projects() {
     try {
       const response = await api.post('/api/projects', payload);
       const savedProj = response.data;
-      
-      // Add members if any specified
+      if (savedProj) {
+        upsertProjectInCache(queryClient, verifiedUid, verifiedOrgId, savedProj);
+      }
       for (const email of addedEmails) {
         try {
           await api.post(`/api/projects/${savedProj.id}/members?email=${email}`);
@@ -203,17 +195,10 @@ export default function Projects() {
           console.error('Failed to add project member', email);
         }
       }
-      
-      fetchProjects();
+      void queryClient.invalidateQueries({ queryKey: projectsQueryKey(verifiedUid, verifiedOrgId) });
     } catch (err) {
-      // Offline fallback
-      const newProj: Project = {
-        id: Date.now(),
-        ...payload,
-        isFavorite: false,
-        membersCount: addedEmails.length + 1
-      };
-      setProjects([newProj, ...projects]);
+      console.error('Failed to create project:', err);
+      return;
     }
 
     // Reset form
@@ -331,8 +316,42 @@ export default function Projects() {
         </div>
       </div>
 
+      {/* Background sync indicator when cached projects are visible */}
+      {isFetching && projects.length > 0 && (
+        <div className="flex items-center gap-2 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+          Syncing workspace projects...
+        </div>
+      )}
+
       {/* Projects Presentation */}
-      {filtered.length === 0 ? (
+      {isInitialLoading ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6" aria-busy="true">
+          {[1, 2, 3].map((idx) => (
+            <div
+              key={idx}
+              className="h-44 rounded-2xl bg-[var(--bg-card)] border border-[var(--border-subtle)] p-5 animate-pulse space-y-3"
+            >
+              <div className="h-4 w-24 rounded bg-[var(--bg-hover)]" />
+              <div className="h-5 w-3/4 rounded bg-[var(--bg-hover)]" />
+              <div className="h-3 w-full rounded bg-[var(--bg-hover)]" />
+              <div className="h-3 w-2/3 rounded bg-[var(--bg-hover)]" />
+            </div>
+          ))}
+        </div>
+      ) : isError && projects.length === 0 ? (
+        <div className="flex flex-col items-center justify-center p-10 bg-rose-500/5 border border-rose-500/20 rounded-2xl text-center">
+          <p className="text-sm font-bold text-rose-500">Unable to load projects right now.</p>
+          <p className="text-xs text-[var(--text-secondary)] mt-1">Check your connection and retry.</p>
+          <button
+            type="button"
+            onClick={() => void fetchProjects()}
+            className="mt-4 px-4 py-2 bg-[var(--accent-solid)] text-white text-xs font-bold rounded-xl cursor-pointer hover:opacity-90 transition-opacity"
+          >
+            Retry
+          </button>
+        </div>
+      ) : filtered.length === 0 ? (
         <div className="glass-panel p-16 text-center text-slate-400 text-sm font-bold flex flex-col items-center gap-3">
           <FolderGit2 className="w-12 h-12 text-slate-300 dark:text-slate-700 animate-pulse" />
           No projects matching your search parameters were found.
@@ -346,7 +365,7 @@ export default function Projects() {
               <motion.div
                 key={project.id}
                 layout
-                onClick={() => setView('boards', project.id)}
+                onClick={() => setView('boards', project.id as any)}
                 className="glass-card-dashboard group glass-panel-hover p-6 flex flex-col justify-between h-64 cursor-pointer relative"
               >
                 {/* Color label tag indicator */}
@@ -441,7 +460,7 @@ export default function Projects() {
             return (
               <div
                 key={project.id}
-                onClick={() => setView('boards', project.id)}
+                onClick={() => setView('boards', project.id as any)}
                 className="p-3 sm:p-4 hover:bg-white/5 transition-colors cursor-pointer flex items-center justify-between gap-2.5 sm:gap-4"
               >
                 <div className="flex items-center gap-3 flex-1 min-w-0">

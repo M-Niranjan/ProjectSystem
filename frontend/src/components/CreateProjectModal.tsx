@@ -1,9 +1,12 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useQueryClient } from '@tanstack/react-query';
 import { Folder, X, Plus, Check, DollarSign, Calendar, Mail, ChevronDown, UserPlus, Users } from 'lucide-react';
 import { useUIStore } from '../store/useUIStore';
+import { useAuthStore } from '../store/useAuthStore';
 import api from '../services/api';
 import { dispatchNotificationAlert } from '../services/notificationService';
+import { projectsQueryKey, upsertProjectInCache } from '../hooks/useProjectsQuery';
 import TeamMemberPickerModal from './TeamMemberPickerModal';
 import { useScrollLock } from '../hooks/useScrollLock';
 import { useEscapeKey } from '../hooks/useEscapeKey';
@@ -28,6 +31,12 @@ const CURRENCIES: CurrencyOption[] = [
 
 export default function CreateProjectModal() {
   const { projectModalOpen, setProjectModalOpen, showToast } = useUIStore();
+
+  const user = useAuthStore((s) => s.user);
+  const activeOrganizationId = useAuthStore((s) => s.activeOrganizationId);
+  const queryClient = useQueryClient();
+  const submittingRef = useRef(false);
+  const clientRequestIdRef = useRef<string>(`req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
 
   // Lock background scroll when Create Project modal is open
   useScrollLock(projectModalOpen);
@@ -69,6 +78,7 @@ export default function CreateProjectModal() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current || loading) return;
     if (!name.trim()) {
       setNameError('Project name is required');
       setShakeName(true);
@@ -76,6 +86,7 @@ export default function CreateProjectModal() {
       return;
     }
 
+    submittingRef.current = true;
     setLoading(true);
     const payload = {
       name,
@@ -86,16 +97,25 @@ export default function CreateProjectModal() {
       currency: selectedCurrency.code,
       currencySymbol: selectedCurrency.symbol,
       deadline,
-      colorLabel
+      colorLabel,
+      clientRequestId: clientRequestIdRef.current,
     };
 
     try {
       const res = await api.post('/api/projects', payload);
-      const newProjectId = res.data.id;
+      const createdProject = res.data;
+      const newProjectId = createdProject?.id;
       
       // Save members if invited
       if (newProjectId && invitedEmails.length > 0) {
-        await api.post(`/api/projects/${newProjectId}/members`, { invitedEmails });
+        await api.post(`/api/projects/${newProjectId}/members`, { invitedEmails }).catch(() => {});
+      }
+
+      const verifiedUid = String((user as any)?.firebaseUid || user?.uid || user?.id || '');
+      const verifiedOrgId = String(activeOrganizationId || user?.organizationId || '');
+      if (createdProject && verifiedUid && verifiedOrgId) {
+        upsertProjectInCache(queryClient, verifiedUid, verifiedOrgId, createdProject);
+        void queryClient.invalidateQueries({ queryKey: projectsQueryKey(verifiedUid, verifiedOrgId) });
       }
 
       dispatchNotificationAlert({
@@ -109,11 +129,13 @@ export default function CreateProjectModal() {
       showToast(`Project workspace "${name}" created.`, 'success');
       setProjectModalOpen(false);
       resetForm();
+      clientRequestIdRef.current = `req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     } catch (err: any) {
       console.error('Failed to create project:', err);
       const errMsg = err?.response?.data?.message || err?.response?.data || 'Unable to create project. Please try again.';
       showToast(typeof errMsg === 'string' ? errMsg : 'Unable to create project.', 'error');
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };

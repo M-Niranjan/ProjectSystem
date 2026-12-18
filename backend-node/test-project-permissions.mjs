@@ -137,6 +137,52 @@ const run = async () => {
     assert.equal(fbLeadProj.name, 'Firebase Team Lead Project');
     console.log('PASS: Firebase-only Team Leader (synthetic id=900000) project creation succeeded (201)');
 
+    // 6. Create 3 projects in same org (2 with identical names) & verify all 3 distinct IDs persist on GET
+    const p1Res = await fetch(base, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${sign(manager)}`,
+        'X-Organization-Id': 'org_proj',
+      },
+      body: JSON.stringify({ name: 'Identical Alpha Project' }),
+    });
+    const p2Res = await fetch(base, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${sign(manager)}`,
+        'X-Organization-Id': 'org_proj',
+      },
+      body: JSON.stringify({ name: 'Identical Alpha Project' }),
+    });
+    const p3Res = await fetch(base, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${sign(admin)}`,
+        'X-Organization-Id': 'org_proj',
+      },
+      body: JSON.stringify({ name: 'Distinct Beta Project' }),
+    });
+    assert.equal(p1Res.status, 201);
+    assert.equal(p2Res.status, 201);
+    assert.equal(p3Res.status, 201);
+    const p1 = await p1Res.json();
+    const p2 = await p2Res.json();
+    const p3 = await p3Res.json();
+    assert.notEqual(String(p1.id), String(p2.id));
+    assert.notEqual(String(p2.id), String(p3.id));
+
+    const listAdminRes = await fetch(base, {
+      headers: { Authorization: `Bearer ${sign(admin)}`, 'X-Organization-Id': 'org_proj' },
+    });
+    assert.equal(listAdminRes.status, 200);
+    const adminList = await listAdminRes.json();
+    const ids = new Set(adminList.map((x) => String(x.id)));
+    assert.ok(ids.has(String(p1.id)) && ids.has(String(p2.id)) && ids.has(String(p3.id)));
+    console.log('PASS: 3 synthetic projects (including 2 identical names) persisted with distinct IDs');
+
     console.log('ALL PROJECT PERMISSION TESTS PASSED');
   } finally {
     server.closeAllConnections?.();
