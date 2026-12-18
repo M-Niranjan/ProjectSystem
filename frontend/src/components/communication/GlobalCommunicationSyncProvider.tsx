@@ -55,7 +55,7 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
   }, []);
 
   const currentUid =
-    firebaseAuth.currentUser?.uid ||
+    firebaseAuth?.currentUser?.uid ||
     user?.uid ||
     (user ? String((user as any).firebaseUid || user.id) : null);
 
@@ -69,7 +69,7 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
   const myIds = Array.from(
     new Set(
       [
-        String(firebaseAuth.currentUser?.uid || ''),
+        String(firebaseAuth?.currentUser?.uid || ''),
         String(user?.uid || ''),
         String((user as any)?.firebaseUid || ''),
         String(user?.id || ''),

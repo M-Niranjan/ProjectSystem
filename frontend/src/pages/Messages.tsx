@@ -220,7 +220,7 @@ export default function Messages() {
 
   // Organization & Current User (Firebase Auth UID as Primary Identity - Requirement 1)
   const orgId = activeOrganizationId || activeOrganization?.organizationId || 'default-org';
-  const currentUid = firebaseAuth.currentUser?.uid || user?.uid || (user ? String((user as any).firebaseUid || user.id) : 'unknown-user');
+  const currentUid = firebaseAuth?.currentUser?.uid || user?.uid || (user ? String((user as any).firebaseUid || user.id) : 'unknown-user');
   const userRoleNorm = normalizeRole(user?.role);
 
   // Conversation Selection State

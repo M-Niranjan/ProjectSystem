@@ -2,6 +2,7 @@ import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getApiBaseUrl } from './api';
 import { 
   getAuth, 
+  type Auth,
   GoogleAuthProvider, 
   signInWithPopup, 
   signInWithEmailAndPassword,
@@ -22,8 +23,8 @@ const firebaseConfig = {
   appId: import.meta.env.VITE_FIREBASE_APP_ID,
 };
 
-import { getFirestore, doc, getDoc, setDoc, deleteDoc, collection, query, where, getDocs } from 'firebase/firestore';
-import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { getFirestore, type Firestore, doc, getDoc, setDoc, deleteDoc, collection, query, where, getDocs } from 'firebase/firestore';
+import { getStorage, type FirebaseStorage, ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
 
 export const isFirebaseConfigured = Boolean(
   firebaseConfig.apiKey && firebaseConfig.authDomain && firebaseConfig.projectId
@@ -54,7 +55,7 @@ if (isFirebaseConfigured) {
   console.warn('Firebase client environment variables are not configured; running in backend-primary mode.');
 }
 
-export const firebaseAuth: ReturnType<typeof getAuth> = authInstance;
+export const firebaseAuth: Auth | null = authInstance;
 export const firebaseDb: ReturnType<typeof getFirestore> = dbInstance;
 export const firebaseStorage: ReturnType<typeof getStorage> = storageInstance;
 
@@ -205,7 +206,7 @@ export const uploadChatAttachment = async (
     formData.append('file', file);
 
     let token = localStorage.getItem('token') || sessionStorage.getItem('token');
-    if (!token && firebaseAuth.currentUser) {
+    if (!token && firebaseAuth?.currentUser) {
       try {
         token = await firebaseAuth.currentUser.getIdToken();
       } catch (e) {}
@@ -287,10 +288,17 @@ export const uploadChatAttachment = async (
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
-export const signInWithGoogle = () => signInWithPopup(firebaseAuth, googleProvider);
+const requireFirebaseAuth = (): Auth => {
+  if (!firebaseAuth) {
+    throw new Error('Firebase Authentication is not configured in this environment.');
+  }
+  return firebaseAuth;
+};
+
+export const signInWithGoogle = () => signInWithPopup(requireFirebaseAuth(), googleProvider);
 
 export const signInWithEmailPassword = (email: string, pass: string) => 
-  signInWithEmailAndPassword(firebaseAuth, email, pass);
+  signInWithEmailAndPassword(requireFirebaseAuth(), email, pass);
 
 export const fetchFirestoreUserDoc = async (uid: string) => {
   try {
@@ -335,14 +343,14 @@ export const deleteFirestoreUserDoc = async (uid: string) => {
   }
 };
 
-export const sendResetPasswordEmail = (email: string) => sendPasswordResetEmail(firebaseAuth, email, {
+export const sendResetPasswordEmail = (email: string) => sendPasswordResetEmail(requireFirebaseAuth(), email, {
   url: `${window.location.origin}/reset-password`,
   handleCodeInApp: true,
 });
 
-export const verifyResetCode = (oobCode: string) => verifyPasswordResetCode(firebaseAuth, oobCode);
+export const verifyResetCode = (oobCode: string) => verifyPasswordResetCode(requireFirebaseAuth(), oobCode);
 
-export const resetPasswordWithCode = (oobCode: string, newPassword: string) => confirmPasswordReset(firebaseAuth, oobCode, newPassword);
+export const resetPasswordWithCode = (oobCode: string, newPassword: string) => confirmPasswordReset(requireFirebaseAuth(), oobCode, newPassword);
 
 export const fetchFirestoreUsersByOrg = async (orgId: string): Promise<any[]> => {
   if (!orgId) return [];

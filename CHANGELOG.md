@@ -2,6 +2,15 @@
 
 All notable changes to this repository must be documented here with date, affected module, root cause, modified files, implemented solution, security/database impact, test results, and remaining limitations.
 
+## 2026-12-18 — Authentication Initialization & Null `currentUser` Crash Fix
+- **Affected Module**: Firebase Client Auth & Workspace Initialization (`frontend/src/services/firebase.ts`, `frontend/src/store/useAuthStore.ts`, `frontend/src/components/communication/GlobalCommunicationSyncProvider.tsx`, `frontend/src/pages/Messages.tsx`).
+- **Root Cause**: `firebaseAuth` in `firebase.ts` was typed as non-null `ReturnType<typeof getAuth>` even when `isFirebaseConfigured` was `false` (leaving `authInstance = null`), and `VITE_FIREBASE_*` client variables were missing in Vercel Production. Accessing `firebaseAuth.currentUser` in `useAuthStore.ts` (`initAuth`), `firebase.ts`, `GlobalCommunicationSyncProvider.tsx`, and `Messages.tsx` threw `Cannot read properties of null (reading 'currentUser')`.
+- **Implemented Solution**:
+  - Typed `firebaseAuth: Auth | null` in `frontend/src/services/firebase.ts`, added `requireFirebaseAuth()` helper for auth actions, and guarded `firebaseAuth?.currentUser`.
+  - Guarded `firebaseAuth` in `useAuthStore.ts` (`initAuth`, `login` UID resolution, `logout`), `GlobalCommunicationSyncProvider.tsx`, and `Messages.tsx`, with `settled` + error callback handling on `onAuthStateChanged`.
+  - Configured public `VITE_FIREBASE_*` Config environment variables on Vercel Production (`niru2/project-system-zjwq`).
+- **Test Results**: Frontend `tsc -b && vite build` `PASSED` (`1.07s`). Live Vercel production redeploy & endpoint verification in progress.
+
 ## 2026-12-18 — Production HTTPS Validation & Blank Page Fix
 - **Affected Module**: Frontend Network Initialization (`frontend/src/config/network.ts`, `frontend/src/services/api.ts`, `frontend/src/App.tsx`).
 - **Root Cause**: `frontend/src/config/network.ts` evaluated `API_BASE_URL` and `SOCKET_BASE_URL` synchronously at module load time and threw `Uncaught Error: Production requires HTTPS` whenever `resolvedUrl.protocol !== 'https:'`, crashing the React bundle before any UI or ErrorBoundary could mount (blank page).

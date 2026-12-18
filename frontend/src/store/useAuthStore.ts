@@ -275,20 +275,41 @@ export const useAuthStore = create<AuthState>((set, get) => {
 
       try {
         // 1. Wait for Firebase Auth to initialize with session persistence
-        const firebaseUser = await new Promise<any>((resolve) => {
-          if (firebaseAuth.currentUser) {
-            resolve(firebaseAuth.currentUser);
-            return;
-          }
-          const unsubscribe = firebaseAuth.onAuthStateChanged((u) => {
-            unsubscribe();
-            resolve(u);
-          });
-          // Generous timeout to allow network resolution on mobile devices
-          setTimeout(() => {
-            resolve(firebaseAuth.currentUser);
-          }, 3500);
-        });
+        const auth = firebaseAuth;
+        const firebaseUser = auth
+          ? await new Promise<any>((resolve) => {
+              if (auth.currentUser) {
+                resolve(auth.currentUser);
+                return;
+              }
+              let settled = false;
+              const unsubscribe = auth.onAuthStateChanged(
+                (u) => {
+                  if (!settled) {
+                    settled = true;
+                    unsubscribe();
+                    resolve(u);
+                  }
+                },
+                (authErr) => {
+                  console.warn('Firebase auth state listener warning:', authErr);
+                  if (!settled) {
+                    settled = true;
+                    unsubscribe();
+                    resolve(null);
+                  }
+                }
+              );
+              // Generous timeout to allow network resolution on mobile devices
+              setTimeout(() => {
+                if (!settled) {
+                  settled = true;
+                  unsubscribe();
+                  resolve(auth.currentUser ?? null);
+                }
+              }, 3500);
+            })
+          : null;
 
         if (!firebaseUser) {
           const savedToken = getInitialToken();
@@ -673,7 +694,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
         if (rememberMe) {
           localStorage.setItem('token', accessToken);
         }
-        const resolvedUid = user?.uid || (typeof user?.id === 'string' && isNaN(Number(user?.id)) ? user.id : (firebaseAuth.currentUser?.uid || String(user?.id || '')));
+        const resolvedUid = user?.uid || (typeof user?.id === 'string' && isNaN(Number(user?.id)) ? user.id : (firebaseAuth?.currentUser?.uid || String(user?.id || '')));
         const userWithUid = {
           ...user,
           uid: resolvedUid,
@@ -1013,7 +1034,9 @@ export const useAuthStore = create<AuthState>((set, get) => {
         useUIStore.getState().setSignOutModalOpen(false);
       } catch (_e) {}
 
-      void firebaseAuth.signOut();
+      if (firebaseAuth) {
+        void firebaseAuth.signOut();
+      }
       set({
         user: null,
         token: null,
