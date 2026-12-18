@@ -2,6 +2,14 @@
 
 All notable changes to this repository must be documented here with date, affected module, root cause, modified files, implemented solution, security/database impact, test results, and remaining limitations.
 
+## 2026-12-18 — Firestore Notification Permission & Security Hardening
+- **Affected Module**: Firestore Security Rules, Composite Indexes & Realtime Notification Store (`firestore.rules`, `firestore.indexes.json`, `firebase.json`, `frontend/src/store/useNotificationStore.ts`).
+- **Root Cause**: `useNotificationStore.ts` subscribed to `notifications` using `where('recipientId', '==', String(userId))` without gating on `firebaseAuth?.currentUser?.uid` or requiring `organizationId`, causing Firestore `onSnapshot` to fail with `FirebaseError: Missing or insufficient permissions` whenever Firebase Auth was unauthenticated/mismatched or `organizationId` was omitted. Additionally, `firestore.rules` allowed client `create`/`delete` on `notifications` and `create` on `audit_logs`.
+- **Implemented Solution**:
+  - Updated `useNotificationStore.ts` to gate `onSnapshot` on `firebaseAuth?.currentUser?.uid` and non-empty `organizationId`, query `where('recipientUid', '==', fbUser.uid)` + `where('organizationId', '==', cleanOrgId)` + `orderBy('createdAt', 'desc')` + `limit(50)`, and unsubscribe on error before falling back to `/api/notifications`.
+  - Created `firestore.indexes.json` (`notifications`: `recipientUid ASC, organizationId ASC, createdAt DESC`) and linked it in `firebase.json`.
+  - Hardened `firestore.rules`: restricted `notifications` to `ownsNotification()` (`recipientUid == request.auth.uid` + `isMemberOfOrg`) for `read`/`update` (`isRead`/`read`/`readAt`/`updatedAt` only) and `allow create, delete: if false;`; locked `audit_logs` writes (`allow create, update, delete: if false;`); enforced immutable `organizationId` and `platformAdmin` protections across `users`, `projects`, `tasks`, `teams`, `invitations`, `taskSubmissions`, `typing`, `userDevices`, and `calls`.
+
 ## 2026-12-18 — PWA Manifest Routing & Read-Receipt HTTP 400 Fix
 - **Affected Module**: PWA Manifest, Vercel Rewrites & Read-Receipt Synchronization (`frontend/index.html`, `vercel.json`, `backend-node/src/services/commService.ts`, `frontend/src/services/socketService.ts`, `frontend/src/pages/Messages.tsx`).
 - **Root Cause**: `markConversationMessagesRead` in `commService.ts` threw `Invalid read acknowledgement` (`HTTP 400`) when `lastReadMessageId` was a `temp_` optimistic ID or absent from an ephemeral container's SQLite DB, and `socketService.ts` did not deduplicate identical read-receipt calls. Additionally, `index.html` omitted `crossorigin="use-credentials"` on `<link rel="manifest">` and `vercel.json` did not explicitly exclude `/manifest.json` / `/assets/` from the SPA rewrite or set `application/manifest+json`.

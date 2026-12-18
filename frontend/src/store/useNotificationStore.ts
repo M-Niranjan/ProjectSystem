@@ -1,6 +1,6 @@
 import { create } from 'zustand';
-import { collection, query, where, onSnapshot, Unsubscribe } from 'firebase/firestore';
-import { firebaseDb } from '../services/firebase';
+import { collection, query, where, orderBy, limit, onSnapshot, Unsubscribe } from 'firebase/firestore';
+import { firebaseAuth, firebaseDb } from '../services/firebase';
 import { AppNotification, NotificationApiService } from '../services/notificationService';
 
 interface NotificationStoreState {
@@ -62,19 +62,17 @@ export const useNotificationStore = create<NotificationStoreState>((set, get) =>
     set({ isLoading: true, error: null, activeUserId: userId, activeOrgId: orgId || null });
 
     try {
-      if (firebaseDb) {
-        let q = query(
-          collection(firebaseDb, 'notifications'),
-          where('recipientId', '==', String(userId))
-        );
+      const fbUser = firebaseAuth?.currentUser;
+      const cleanOrgId = orgId ? String(orgId).trim() : '';
 
-        if (orgId) {
-          q = query(
-            collection(firebaseDb, 'notifications'),
-            where('recipientId', '==', String(userId)),
-            where('organizationId', '==', String(orgId))
-          );
-        }
+      if (firebaseDb && fbUser?.uid && cleanOrgId) {
+        const q = query(
+          collection(firebaseDb, 'notifications'),
+          where('recipientUid', '==', fbUser.uid),
+          where('organizationId', '==', cleanOrgId),
+          orderBy('createdAt', 'desc'),
+          limit(50)
+        );
 
         activeUnsubscribe = onSnapshot(
           q,
@@ -148,6 +146,10 @@ export const useNotificationStore = create<NotificationStoreState>((set, get) =>
           },
           (err) => {
             console.warn('Firestore realtime notification listener error, falling back to API:', err);
+            if (activeUnsubscribe) {
+              activeUnsubscribe();
+              activeUnsubscribe = null;
+            }
             get().fetchNotificationsFallback();
           }
         );
