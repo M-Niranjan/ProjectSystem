@@ -23,9 +23,11 @@ try {
       }
     }
 
-    const projectId = process.env.FIREBASE_PROJECT_ID || parsedServiceAccount?.project_id || 'projectsystem-3ab95';
-    const clientEmail = process.env.FIREBASE_CLIENT_EMAIL || parsedServiceAccount?.client_email;
-    const privateKey = (process.env.FIREBASE_PRIVATE_KEY || parsedServiceAccount?.private_key)?.replace(/\\n/g, '\n');
+    const projectId = (process.env.FIREBASE_PROJECT_ID || parsedServiceAccount?.project_id || 'projectsystem-3ab95').trim();
+    const clientEmail = (process.env.FIREBASE_CLIENT_EMAIL || parsedServiceAccount?.client_email || '').trim();
+    const rawPrivateKey = (process.env.FIREBASE_PRIVATE_KEY || parsedServiceAccount?.private_key || '').trim();
+    const unquotedPrivateKey = rawPrivateKey.replace(/^["']|["']$/g, '');
+    const privateKey = unquotedPrivateKey.replace(/\\n/g, '\n');
 
     const serviceAccountPath = process.env.FIREBASE_SERVICE_ACCOUNT_PATH
       ? path.resolve(process.env.FIREBASE_SERVICE_ACCOUNT_PATH)
