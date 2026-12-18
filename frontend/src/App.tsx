@@ -8,6 +8,8 @@ import { useUIStore } from './store/useUIStore';
 import { getDashboardPathForRole, normalizeRole } from './services/authRoles';
 import { forceUnlockAllScroll } from './hooks/useScrollLock';
 import { attachGlobalInteractionFeedback } from './services/soundManager';
+import { NETWORK_CONFIG_ERROR } from './config/network';
+import { isNativeCapacitor } from './services/networkConfig';
 
 // Core Layout Shell & Instant Entry
 import Sidebar from './components/Sidebar';
@@ -549,6 +551,17 @@ function AppContent() {
 }
 
 export default function App() {
+  if (NETWORK_CONFIG_ERROR && !isNativeCapacitor()) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[var(--bg-primary)] text-[var(--text-primary)] p-6">
+        <div className="max-w-md w-full p-6 rounded-2xl border border-rose-500/30 bg-[var(--bg-card)] shadow-[var(--shadow-card)] space-y-3 text-center">
+          <h1 className="text-base font-bold text-rose-500">Secure Connection Configuration Error</h1>
+          <p className="text-xs text-[var(--text-secondary)]">{NETWORK_CONFIG_ERROR}</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <MotionConfig reducedMotion="user">
       <ErrorBoundary>

@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { NETWORK_CONFIG } from '../config/network';
+import { NETWORK_CONFIG, NETWORK_CONFIG_ERROR } from '../config/network';
 import { classifyNetworkError, isNativeCapacitor, validateApiConfiguration } from './networkConfig';
 
 // Force-clear stale mock data when the mock version changes
@@ -648,6 +648,12 @@ api.interceptors.request.use(
       }
       config.baseURL = validation.baseUrl;
     } else {
+      if (NETWORK_CONFIG_ERROR) {
+        const cfgErr: any = new Error(NETWORK_CONFIG_ERROR);
+        cfgErr.code = 'ERR_INVALID_API_CONFIG';
+        cfgErr.classifiedError = classifyNetworkError(cfgErr);
+        return Promise.reject(cfgErr);
+      }
       config.baseURL = NETWORK_CONFIG.apiUrl;
       if (typeof config.url === 'string' && /^https?:\/\//i.test(config.url)) {
         const targetOrigin = new URL(config.url).origin;

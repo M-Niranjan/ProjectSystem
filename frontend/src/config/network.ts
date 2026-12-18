@@ -1,52 +1,65 @@
-const isDevelopment = import.meta.env.DEV;
+const currentOrigin =
+  typeof window !== 'undefined' && window.location?.origin
+    ? window.location.origin
+    : 'https://localhost';
 
-const resolveNetworkUrl = (
-  raw: string | undefined,
-  fallback: string
-): string => {
-  const value = raw?.trim() || fallback;
+const rawApiUrl = (
+  import.meta.env.VITE_API_URL ||
+  (!import.meta.env.DEV ? import.meta.env.VITE_API_BASE_URL : '') ||
+  '/api'
+).trim();
 
-  // Preserve same-origin relative paths (e.g. "/api") directly
-  if (value.startsWith('/')) {
-    return value.replace(/\/+$/, '') || '/';
-  }
+const rawSocketUrl = (
+  import.meta.env.DEV
+    ? ''
+    : import.meta.env.VITE_SOCKET_URL || import.meta.env.VITE_API_BASE_URL || ''
+).trim();
 
-  const origin =
-    typeof window !== 'undefined' && window.location?.origin
-      ? window.location.origin
-      : 'http://127.0.0.1:5174';
+let apiBaseUrl = '/api';
+let socketBaseUrl = currentOrigin;
+let configError: string | null = null;
 
-  const url = new URL(value, origin);
+try {
+  const resolvedApiUrl = new URL(rawApiUrl, currentOrigin);
 
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+  if (resolvedApiUrl.protocol !== 'http:' && resolvedApiUrl.protocol !== 'https:') {
     throw new Error('Unsupported network protocol');
   }
 
-  if (url.username || url.password || url.search || url.hash) {
+  if (resolvedApiUrl.username || resolvedApiUrl.password || resolvedApiUrl.search || resolvedApiUrl.hash) {
     throw new Error('Invalid network configuration');
   }
 
-  if (!isDevelopment && url.protocol !== 'https:') {
+  if (import.meta.env.PROD && resolvedApiUrl.protocol !== 'https:') {
     throw new Error('Production requires HTTPS');
   }
 
-  return url.toString().replace(/\/+$/, '');
-};
+  if (import.meta.env.PROD && resolvedApiUrl.origin !== currentOrigin) {
+    throw new Error('Unapproved production API origin');
+  }
 
-const defaultOrigin =
-  typeof window !== 'undefined' && window.location?.origin
-    ? window.location.origin
-    : 'http://127.0.0.1:5174';
+  apiBaseUrl = resolvedApiUrl.href.replace(/\/$/, '');
 
-export const API_BASE_URL = resolveNetworkUrl(
-  import.meta.env.VITE_API_URL || (isDevelopment ? undefined : import.meta.env.VITE_API_BASE_URL),
-  '/api'
-);
+  if (rawSocketUrl) {
+    const resolvedSocketUrl = new URL(rawSocketUrl, currentOrigin);
+    if (resolvedSocketUrl.protocol !== 'http:' && resolvedSocketUrl.protocol !== 'https:') {
+      throw new Error('Unsupported network protocol');
+    }
+    if (resolvedSocketUrl.username || resolvedSocketUrl.password || resolvedSocketUrl.search || resolvedSocketUrl.hash) {
+      throw new Error('Invalid network configuration');
+    }
+    if (import.meta.env.PROD && resolvedSocketUrl.protocol !== 'https:') {
+      throw new Error('Production requires HTTPS');
+    }
+    socketBaseUrl = resolvedSocketUrl.href.replace(/\/$/, '');
+  }
+} catch (err) {
+  configError = err instanceof Error ? err.message : 'Invalid network configuration';
+}
 
-export const SOCKET_BASE_URL = resolveNetworkUrl(
-  isDevelopment ? undefined : (import.meta.env.VITE_SOCKET_URL || import.meta.env.VITE_API_BASE_URL),
-  defaultOrigin
-);
+export const NETWORK_CONFIG_ERROR: string | null = configError;
+export const API_BASE_URL = apiBaseUrl;
+export const SOCKET_BASE_URL = socketBaseUrl;
 
 export const NETWORK_CONFIG = Object.freeze({
   apiUrl: API_BASE_URL,

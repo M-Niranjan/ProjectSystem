@@ -2,6 +2,14 @@
 
 All notable changes to this repository must be documented here with date, affected module, root cause, modified files, implemented solution, security/database impact, test results, and remaining limitations.
 
+## 2026-12-18 — Production HTTPS Validation & Blank Page Fix
+- **Affected Module**: Frontend Network Initialization (`frontend/src/config/network.ts`, `frontend/src/services/api.ts`, `frontend/src/App.tsx`).
+- **Root Cause**: `frontend/src/config/network.ts` evaluated `API_BASE_URL` and `SOCKET_BASE_URL` synchronously at module load time and threw `Uncaught Error: Production requires HTTPS` whenever `resolvedUrl.protocol !== 'https:'`, crashing the React bundle before any UI or ErrorBoundary could mount (blank page).
+- **Implemented Solution**:
+  - Updated `frontend/src/config/network.ts` to resolve `VITE_API_URL` (default `/api`) against `window.location.origin`, enforce `resolvedApiUrl.protocol === 'https:'` (`Production requires HTTPS`) and `resolvedApiUrl.origin === currentOrigin` (`Unapproved production API origin`) in `import.meta.env.PROD`, and capture any validation error in `NETWORK_CONFIG_ERROR` instead of throwing an uncaught top-level exception.
+  - Updated `frontend/src/services/api.ts` request interceptor to reject requests with `ERR_INVALID_API_CONFIG` when `NETWORK_CONFIG_ERROR` is set, and `frontend/src/App.tsx` to render a controlled error card instead of a blank page.
+- **Test Results**: Frontend `tsc -b && vite build` `PASSED`; `YOUR_BACKEND_DOMAIN` absent from `frontend/dist/assets/*.js`. Live Vercel production rendering remains `NOT VERIFIED` until Vercel redeploys with Root Directory `.` and server env vars.
+
 ## 2026-12-18 — Vercel Production Connectivity & Serverless Compatibility Repair
 - **Affected Module**: Vercel Deployment, Backend Serverless Entrypoint & Frontend Networking (`api/index.ts`, `vercel.json`, `backend-node/src/app.ts`, `backend-node/src/server.ts`, `backend-node/src/config/database.ts`, `backend-node/src/config/firebaseAdmin.ts`, `backend-node/src/scripts/migrateSqliteToFirestore.ts`, `frontend/.env.production`, `frontend/src/config/network.ts`, `frontend/src/services/socketService.ts`, `frontend/src/utils/networkError.ts`, `VERCEL_PRODUCTION_FIX_REPORT.md`).
 - **Root Cause**: `frontend/.env.production` pointed to placeholder `https://YOUR_BACKEND_DOMAIN/api` and `vercel.json` rewrote all paths (including `/api/*`) to `/index.html` with no backend Vercel Function (`https://project-system-zjwq.vercel.app/api/health` returned `200 text/html`), causing `DATA UNAVAILABLE — Unable to connect to the PMS server`.
