@@ -24,6 +24,7 @@ export interface CallSessionData {
   receiverId: string;
   receiverName?: string;
   receiverAvatar?: string;
+  participants?: string[];
   callType: 'video' | 'audio';
   status: 'ringing' | 'connecting' | 'active' | 'rejected' | 'ended';
   offer?: { type: string; sdp: string };
@@ -256,6 +257,7 @@ export class WebRTCService {
       receiverId: params.receiverId,
       receiverName: params.receiverName || '',
       receiverAvatar: params.receiverAvatar || '',
+      participants: [params.callerId, params.receiverId],
       callType: params.callType,
       status: 'ringing',
       offer: {

@@ -558,30 +558,25 @@ export const fetchFirestoreAuditLogs = async (orgId?: string): Promise<any[]> =>
   }
 };
 
-export const createFirestoreAuditLogDoc = async (data: Record<string, any>): Promise<boolean> => {
-  try {
-    const now = new Date();
-    const docRef = doc(collection(firebaseDb, 'audit_logs'));
-    await setDoc(docRef, {
-      ...data,
-      id: docRef.id,
-      date: now.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-      time: now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-      createdAt: now.toISOString(),
-      updatedAt: now.toISOString(),
-    });
-    return true;
-  } catch (err) {
-    console.error('Error writing Firestore audit log doc:', err);
-    return false;
-  }
+export const createFirestoreAuditLogDoc = async (_data: Record<string, any>): Promise<boolean> => {
+  // Audit logs are strictly server-managed via authenticated backend APIs (Admin SDK).
+  return false;
 };
 
-export const fetchFirestoreNotifications = async (userId: string): Promise<any[]> => {
+export const fetchFirestoreNotifications = async (_userId: string, orgId?: string): Promise<any[]> => {
+  const fbUid = firebaseAuth?.currentUser?.uid;
+  const cleanOrgId = orgId ? String(orgId).trim() : '';
+  if (!firebaseDb || !fbUid || !cleanOrgId) {
+    return [];
+  }
   try {
-    const q = query(collection(firebaseDb, 'notifications'), where('userId', '==', userId));
+    const q = query(
+      collection(firebaseDb, 'notifications'),
+      where('recipientUid', '==', fbUid),
+      where('organizationId', '==', cleanOrgId)
+    );
     const snap = await getDocs(q);
-    return snap.docs.map(d => ({ id: d.id, ...(d.data() as Record<string, any>) }));
+    return snap.docs.map((d) => normalizeFirestoreDoc(d));
   } catch (err) {
     console.error('Error fetching Firestore notifications:', err);
     return [];

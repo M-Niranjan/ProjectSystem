@@ -285,12 +285,7 @@ export default function Teams() {
     setIsDeletingMember(true);
     try {
       const docId = String(memberToDelete.id);
-      try {
-        await api.delete(`/api/teams/${docId}`);
-      } catch (apiErr) {
-        console.warn('Backend delete team member notice:', apiErr);
-      }
-      await deleteFirestoreUserDoc(docId);
+      await api.delete(`/api/teams/${docId}`);
       setMembers(prev => prev.filter(m => String(m.id) !== docId));
       showToast(`Member "${memberToDelete.name}" removed successfully.`);
       setMemberToDelete(null);
@@ -506,23 +501,10 @@ export default function Teams() {
 
     setIsSubmittingMember(true);
     try {
-      const canonicalRole = inviteRole === 'ROLE_ADMIN' ? 'admin' : (inviteRole === 'ROLE_MANAGER' ? 'teamLeader' : 'employee');
       const endpoint = (inviteRole === 'ROLE_MANAGER' || inviteRole === 'teamLeader')
         ? '/api/users/team-leaders'
         : '/api/teams/create-employee';
       const res = await api.post(endpoint, payload);
-      const createdUid = res.data?.uid || res.data?.id;
-      if (createdUid) {
-        await upsertFirestoreUserDoc(createdUid, {
-          ...payload,
-          uid: createdUid,
-          role: canonicalRole,
-          roleCode: inviteRole,
-          status: payload.password ? 'active' : 'invited',
-          invitationExpiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000,
-          createdAt: new Date().toISOString(),
-        }).catch(() => {});
-      }
       showToast(res.data?.message || `Employee account created! Activation email dispatched to ${cleanEmail}`);
       closeInviteModal();
       await fetchMembers();

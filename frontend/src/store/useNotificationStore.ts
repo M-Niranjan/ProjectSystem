@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { onAuthStateChanged, type Unsubscribe as AuthUnsubscribe } from 'firebase/auth';
 import { collection, query, where, orderBy, limit, onSnapshot, Unsubscribe } from 'firebase/firestore';
 import { firebaseAuth, firebaseDb } from '../services/firebase';
 import { AppNotification, NotificationApiService } from '../services/notificationService';
@@ -12,7 +13,7 @@ interface NotificationStoreState {
   isPanelOpen: boolean;
   activeUserId: string | null;
   activeOrgId: string | null;
-  
+
   // Actions
   initRealtimeListener: (userId: string, orgId?: string | null) => void;
   stopRealtimeListener: () => void;
@@ -27,6 +28,7 @@ interface NotificationStoreState {
 }
 
 let activeUnsubscribe: Unsubscribe | null = null;
+let activeAuthUnsubscribe: AuthUnsubscribe | null = null;
 let lastKnownNotifIds = new Set<string>();
 
 export const useNotificationStore = create<NotificationStoreState>((set, get) => ({
@@ -59,100 +61,122 @@ export const useNotificationStore = create<NotificationStoreState>((set, get) =>
       activeUnsubscribe = null;
     }
 
+    if (activeAuthUnsubscribe) {
+      activeAuthUnsubscribe();
+      activeAuthUnsubscribe = null;
+    }
+
     set({ isLoading: true, error: null, activeUserId: userId, activeOrgId: orgId || null });
+
+    const attachSnapshot = (fbUid: string, cleanOrgId: string) => {
+      if (!firebaseDb || !fbUid || !cleanOrgId) {
+        get().fetchNotificationsFallback();
+        return;
+      }
+      if (activeUnsubscribe) {
+        activeUnsubscribe();
+        activeUnsubscribe = null;
+      }
+      const q = query(
+        collection(firebaseDb, 'notifications'),
+        where('recipientUid', '==', fbUid),
+        where('organizationId', '==', cleanOrgId),
+        orderBy('createdAt', 'desc'),
+        limit(50)
+      );
+
+      activeUnsubscribe = onSnapshot(
+        q,
+        (snapshot) => {
+          const rawNotifs: AppNotification[] = [];
+          let unread = 0;
+
+          snapshot.forEach((doc) => {
+            const data = doc.data();
+            const createdAtStr = data.createdAt?.toDate
+              ? data.createdAt.toDate().toISOString()
+              : typeof data.createdAt === 'string'
+                ? data.createdAt
+                : new Date().toISOString();
+
+            const updatedAtStr = data.updatedAt?.toDate
+              ? data.updatedAt.toDate().toISOString()
+              : typeof data.updatedAt === 'string'
+                ? data.updatedAt
+                : new Date().toISOString();
+
+            const notifItem: AppNotification = {
+              id: doc.id,
+              notificationId: doc.id,
+              recipientId: data.recipientId || userId,
+              recipientUid: data.recipientUid || fbUid,
+              senderId: data.senderId || 'SYSTEM',
+              senderName: data.senderName || 'System',
+              organizationId: data.organizationId || cleanOrgId,
+              type: data.type || 'SYSTEM_ALERT',
+              title: data.title || 'Notification',
+              message: data.message || '',
+              entityId: data.entityId,
+              entityType: data.entityType || 'system',
+              isRead: !!data.isRead,
+              priority: data.priority || 'MEDIUM',
+              actionUrl: data.actionUrl,
+              metadata: data.metadata,
+              eventId: data.eventId,
+              taskId: data.taskId,
+              projectId: data.projectId,
+              createdAt: createdAtStr,
+              updatedAt: updatedAtStr,
+            };
+
+            rawNotifs.push(notifItem);
+            if (!notifItem.isRead) {
+              unread++;
+            }
+          });
+
+          rawNotifs.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+          const currentIds = new Set(rawNotifs.map((n) => String(n.id)));
+          if (lastKnownNotifIds.size > 0) {
+            const newItems = rawNotifs.filter((n) => !lastKnownNotifIds.has(String(n.id)) && !n.isRead);
+            if (newItems.length > 0) {
+              window.dispatchEvent(new CustomEvent('new-in-app-notification', { detail: newItems[0] }));
+            }
+          }
+          lastKnownNotifIds = currentIds;
+
+          set({
+            notifications: rawNotifs,
+            unreadCount: unread,
+            isLoading: false,
+            error: null,
+          });
+        },
+        (err) => {
+          console.warn('Firestore realtime notification listener error, falling back to API:', err);
+          if (activeUnsubscribe) {
+            activeUnsubscribe();
+            activeUnsubscribe = null;
+          }
+          get().fetchNotificationsFallback();
+        }
+      );
+    };
 
     try {
       const fbUser = firebaseAuth?.currentUser;
       const cleanOrgId = orgId ? String(orgId).trim() : '';
 
       if (firebaseDb && fbUser?.uid && cleanOrgId) {
-        const q = query(
-          collection(firebaseDb, 'notifications'),
-          where('recipientUid', '==', fbUser.uid),
-          where('organizationId', '==', cleanOrgId),
-          orderBy('createdAt', 'desc'),
-          limit(50)
-        );
-
-        activeUnsubscribe = onSnapshot(
-          q,
-          (snapshot) => {
-            const rawNotifs: AppNotification[] = [];
-            let unread = 0;
-
-            snapshot.forEach((doc) => {
-              const data = doc.data();
-              const createdAtStr = data.createdAt?.toDate 
-                ? data.createdAt.toDate().toISOString() 
-                : typeof data.createdAt === 'string' 
-                ? data.createdAt 
-                : new Date().toISOString();
-              
-              const updatedAtStr = data.updatedAt?.toDate 
-                ? data.updatedAt.toDate().toISOString() 
-                : typeof data.updatedAt === 'string' 
-                ? data.updatedAt 
-                : new Date().toISOString();
-
-              const notifItem: AppNotification = {
-                id: doc.id,
-                notificationId: doc.id,
-                recipientId: data.recipientId || userId,
-                recipientUid: data.recipientUid || userId,
-                senderId: data.senderId || 'SYSTEM',
-                senderName: data.senderName || 'System',
-                organizationId: data.organizationId || orgId || 'org_default',
-                type: data.type || 'SYSTEM_ALERT',
-                title: data.title || 'Notification',
-                message: data.message || '',
-                entityId: data.entityId,
-                entityType: data.entityType || 'system',
-                isRead: !!data.isRead,
-                priority: data.priority || 'MEDIUM',
-                actionUrl: data.actionUrl,
-                metadata: data.metadata,
-                eventId: data.eventId,
-                taskId: data.taskId,
-                projectId: data.projectId,
-                createdAt: createdAtStr,
-                updatedAt: updatedAtStr,
-              };
-
-              rawNotifs.push(notifItem);
-              if (!notifItem.isRead) {
-                unread++;
-              }
-            });
-
-            // Sort newest first
-            rawNotifs.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-
-            // Check if a brand new unread notification arrived for subtle sound / toast
-            const currentIds = new Set(rawNotifs.map(n => String(n.id)));
-            if (lastKnownNotifIds.size > 0) {
-              const newItems = rawNotifs.filter(n => !lastKnownNotifIds.has(String(n.id)) && !n.isRead);
-              if (newItems.length > 0) {
-                window.dispatchEvent(new CustomEvent('new-in-app-notification', { detail: newItems[0] }));
-              }
-            }
-            lastKnownNotifIds = currentIds;
-
-            set({
-              notifications: rawNotifs,
-              unreadCount: unread,
-              isLoading: false,
-              error: null,
-            });
-          },
-          (err) => {
-            console.warn('Firestore realtime notification listener error, falling back to API:', err);
-            if (activeUnsubscribe) {
-              activeUnsubscribe();
-              activeUnsubscribe = null;
-            }
-            get().fetchNotificationsFallback();
+        attachSnapshot(fbUser.uid, cleanOrgId);
+      } else if (firebaseDb && firebaseAuth && cleanOrgId) {
+        get().fetchNotificationsFallback();
+        activeAuthUnsubscribe = onAuthStateChanged(firebaseAuth, (restoredUser) => {
+          if (restoredUser?.uid && get().activeUserId === userId && get().activeOrgId === (orgId || null)) {
+            attachSnapshot(restoredUser.uid, cleanOrgId);
           }
-        );
+        });
       } else {
         get().fetchNotificationsFallback();
       }
@@ -163,6 +187,10 @@ export const useNotificationStore = create<NotificationStoreState>((set, get) =>
   },
 
   stopRealtimeListener: () => {
+    if (activeAuthUnsubscribe) {
+      activeAuthUnsubscribe();
+      activeAuthUnsubscribe = null;
+    }
     if (activeUnsubscribe) {
       activeUnsubscribe();
       activeUnsubscribe = null;

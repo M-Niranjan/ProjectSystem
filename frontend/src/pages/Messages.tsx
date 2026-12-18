@@ -3373,7 +3373,6 @@ export default function Messages() {
                           if (firebaseDb && currentUid && currentUid !== 'unknown-user') {
                             setDoc(doc(firebaseDb, 'users', currentUid), {
                               isOnline: false,
-                              status: 'offline',
                               lastSeen: serverTimestamp(),
                             }, { merge: true }).catch(() => { }).finally(() => logout());
                           } else {

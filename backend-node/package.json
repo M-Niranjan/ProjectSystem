@@ -9,7 +9,8 @@
     "dev": "ts-node-dev --respawn --transpile-only src/server.ts",
     "seed:admin": "ts-node src/scripts/seedAdmin.ts",
     "migrate:org": "ts-node-dev --transpile-only src/scripts/migrateDefaultOrg.ts",
-    "migrate:firestore": "ts-node --transpile-only src/scripts/migrateSqliteToFirestore.ts"
+    "migrate:firestore": "ts-node --transpile-only src/scripts/migrateSqliteToFirestore.ts",
+    "test:rules": "node test-firestore-rules.mjs"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

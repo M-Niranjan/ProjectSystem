@@ -145,9 +145,6 @@ export function UserManagementView() {
     try {
       await api.put(`/api/teams/${user.id || user.uid}`, updated);
     } catch (err) {}
-    if (user.uid || user.id) {
-      await upsertFirestoreUserDoc(String(user.uid || user.id), { active: updated.active });
-    }
     await fetchUsers();
   };
 
@@ -453,23 +450,10 @@ export function UserManagementView() {
       }
     } else {
       try {
-        const canonicalRole = role === 'ROLE_ADMIN' ? 'admin' : (role === 'ROLE_MANAGER' ? 'teamLeader' : 'employee');
         const endpoint = (role === 'ROLE_MANAGER' || role === 'teamLeader')
           ? '/api/users/team-leaders'
           : '/api/users/employees';
-        const res = await api.post(endpoint, payload);
-        const createdUid = res.data?.uid || res.data?.id;
-        if (createdUid) {
-          const { password: _omittedPwd, ...safeFirestoreProfile } = payload;
-          await upsertFirestoreUserDoc(createdUid, {
-            ...safeFirestoreProfile,
-            uid: createdUid,
-            organizationId: currentOrgId,
-            role: canonicalRole,
-            roleCode: role,
-            createdAt: new Date().toISOString(),
-          });
-        }
+        await api.post(endpoint, payload);
       } catch (err: any) {
         const classified = err?.classifiedError || classifyNetworkError(err);
         const errorMsg = err.response?.data?.message || classified.userMessage || 'Account provisioning failed.';
