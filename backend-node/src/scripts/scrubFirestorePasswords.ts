@@ -10,11 +10,11 @@ import { firebaseFirestore, FieldValue } from '../config/firebaseAdmin';
  * 2. Separates legacy presence strings (`online` / `offline` / `away` / `busy`) out of
  *    account `status` into `presenceStatus` while preserving `active` boolean.
  */
-export async function scrubFirestorePasswordsAndPresence() {
+export async function scrubFirestorePasswordsAndPresence(apply = false) {
   const db = firebaseFirestore;
   if (!db) {
     console.warn('Firestore Admin SDK is unavailable; skipping scrub migration.');
-    return { scanned: 0, passwordScrubbed: 0, presenceMigrated: 0 };
+    return { mode: apply ? 'apply' : 'dry-run', scanned: 0, passwordScrubbed: 0, presenceMigrated: 0 };
   }
 
   const snap = await db.collection('users').get();
@@ -61,24 +61,31 @@ export async function scrubFirestorePasswordsAndPresence() {
 
     if (dirty) {
       updates.updatedAt = FieldValue.serverTimestamp();
-      batch.set(docSnap.ref, updates, { merge: true });
-      ops++;
-      await commitBatchIfNeeded();
+      if (apply) {
+        batch.set(docSnap.ref, updates, { merge: true });
+        ops++;
+        await commitBatchIfNeeded();
+      }
     }
   }
 
-  if (ops > 0) {
+  if (apply && ops > 0) {
     await batch.commit();
   }
 
-  console.log(
-    `Firestore user migration complete: scanned=${snap.size}, passwordScrubbed=${passwordScrubbed}, presenceMigrated=${presenceMigrated}`
-  );
-  return { scanned: snap.size, passwordScrubbed, presenceMigrated };
+  const report = {
+    mode: apply ? 'apply' : 'dry-run',
+    scanned: snap.size,
+    passwordScrubbed,
+    presenceMigrated,
+  };
+  console.log('Firestore user password/presence scrub report:', JSON.stringify(report, null, 2));
+  return report;
 }
 
 if (require.main === module) {
-  scrubFirestorePasswordsAndPresence()
+  const apply = process.argv.includes('--apply');
+  scrubFirestorePasswordsAndPresence(apply)
     .then(() => process.exit(0))
     .catch((err) => {
       console.error('Migration failed:', err);

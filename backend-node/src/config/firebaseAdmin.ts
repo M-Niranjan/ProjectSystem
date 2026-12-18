@@ -656,39 +656,15 @@ export class FirebaseAdminService {
         emailSnap.forEach(d => {
           const data = d.data();
           const orgId = data.organizationId;
+          // Reject legacy email records explicitly bound to a different UID
+          if (data.userId && String(data.userId) !== String(uid)) {
+            return;
+          }
           if (orgId && !seenOrgIds.has(orgId)) {
             seenOrgIds.add(orgId);
             memberships.push({ id: d.id, ...data });
           }
         });
-      }
-
-      // 3. Fallback: If no memberships found from organizationMembers, check users/{uid} doc
-      if (memberships.length === 0 && uid) {
-        const userDoc = await this.getFirestoreUserDoc(uid);
-        if (userDoc && userDoc.organizationId && !seenOrgIds.has(userDoc.organizationId)) {
-          const orgId = userDoc.organizationId;
-          seenOrgIds.add(orgId);
-          const orgDoc = await this.getOrganizationDoc(orgId);
-          const membershipData = {
-            id: `${orgId}_${uid}`,
-            organizationId: orgId,
-            organizationName: orgDoc?.name || userDoc.organizationName || orgId,
-            organizationCode: orgDoc?.code || orgId,
-            userId: uid,
-            userName: userDoc.name || email?.split('@')[0] || 'User',
-            userEmail: (userDoc.email || email || '').trim().toLowerCase(),
-            role: userDoc.role || 'employee',
-            roleCode: userDoc.roleCode || (userDoc.role === 'admin' ? 'ROLE_ADMIN' : userDoc.role === 'teamLeader' ? 'ROLE_MANAGER' : 'ROLE_EMPLOYEE'),
-            status: userDoc.status || 'active',
-          };
-          memberships.push(membershipData);
-
-          // Auto-repair missing organizationMembers document in background
-          try {
-            await this.addOrgMemberDoc(orgId, membershipData);
-          } catch (_repairErr) { }
-        }
       }
 
       // 4. Enrich with organization metadata
@@ -707,7 +683,7 @@ export class FirebaseAdminService {
       return enrichedMemberships;
     } catch (err) {
       console.error(`Error querying user org memberships for ${uid}:`, err);
-      return [];
+      throw err;
     }
   }
 

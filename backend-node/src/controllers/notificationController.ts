@@ -2,7 +2,7 @@ import { Response } from 'express';
 import { Op } from 'sequelize';
 import { Notification, User } from '../models';
 import { AuthRequest, normalizeRole } from '../middleware/auth';
-import { FirebaseAdminService } from '../config/firebaseAdmin';
+import { FirebaseAdminService, firebaseFirestore } from '../config/firebaseAdmin';
 import { NotificationService } from '../services/notificationService';
 
 export class NotificationController {
@@ -141,27 +141,41 @@ export class NotificationController {
       const paramId = req.params.id;
       const callerUid = req.firebaseUid || req.user.uid || String(req.user.id);
       const sqlUserId = req.user.id;
+      const targetOrgId = req.organizationId || (req.user as any)?.organizationId || 'org_default';
 
       // Update in SQLite if numerical ID or matching notificationId
       if (!isNaN(Number(paramId))) {
         const notif = await Notification.findByPk(Number(paramId));
-        if (notif) {
-          if (notif.recipientId !== sqlUserId && notif.recipientUid !== callerUid && req.user.role !== 'ROLE_ADMIN') {
-            return res.status(403).json({ message: 'Forbidden: Cannot modify another user notification' });
-          }
-          notif.isRead = true;
-          await notif.save();
-          if (notif.notificationId) {
-            await FirebaseAdminService.markFirestoreNotificationAsRead(notif.notificationId);
-          }
+        if (!notif) {
+          return res.status(404).json({ message: 'Notification not found.' });
+        }
+        if (notif.recipientId !== sqlUserId && notif.recipientUid !== callerUid) {
+          return res.status(403).json({ message: 'Forbidden: Cannot modify another user notification' });
+        }
+        if (notif.organizationId && targetOrgId && notif.organizationId !== targetOrgId) {
+          return res.status(403).json({ message: 'Forbidden: Cross-organization notification access denied' });
+        }
+        notif.isRead = true;
+        await notif.save();
+        if (notif.notificationId) {
+          await FirebaseAdminService.markFirestoreNotificationAsRead(notif.notificationId);
         }
       } else {
         const [updatedCount] = await Notification.update(
           { isRead: true },
           { where: { notificationId: paramId, [Op.or]: [{ recipientUid: callerUid }, { recipientId: sqlUserId }] } }
         );
-        if (updatedCount === 0 && req.user.role !== 'ROLE_ADMIN') {
-          return res.status(403).json({ message: 'Forbidden: Notification not found or does not belong to you.' });
+        if (updatedCount === 0) {
+          const fsDoc = firebaseFirestore ? await firebaseFirestore.collection('notifications').doc(paramId).get() : null;
+          const fsData = fsDoc?.exists ? fsDoc.data() : null;
+          if (!fsData) {
+            return res.status(403).json({ message: 'Forbidden: Notification not found or does not belong to you.' });
+          }
+          const ownsFs = fsData.recipientUid === callerUid || fsData.recipientId === sqlUserId;
+          const sameOrg = !fsData.organizationId || !targetOrgId || fsData.organizationId === targetOrgId;
+          if (!ownsFs || !sameOrg) {
+            return res.status(403).json({ message: 'Forbidden: Notification does not belong to you.' });
+          }
         }
       }
 
@@ -190,26 +204,40 @@ export class NotificationController {
       const paramId = req.params.id;
       const callerUid = req.firebaseUid || req.user.uid || String(req.user.id);
       const sqlUserId = req.user.id;
+      const targetOrgId = req.organizationId || (req.user as any)?.organizationId || 'org_default';
 
       if (!isNaN(Number(paramId))) {
         const notif = await Notification.findByPk(Number(paramId));
-        if (notif) {
-          if (notif.recipientId !== sqlUserId && notif.recipientUid !== callerUid && req.user.role !== 'ROLE_ADMIN') {
-            return res.status(403).json({ message: 'Forbidden' });
-          }
-          notif.isRead = false;
-          await notif.save();
-          if (notif.notificationId) {
-            await FirebaseAdminService.markFirestoreNotificationAsUnread(notif.notificationId);
-          }
+        if (!notif) {
+          return res.status(404).json({ message: 'Notification not found.' });
+        }
+        if (notif.recipientId !== sqlUserId && notif.recipientUid !== callerUid) {
+          return res.status(403).json({ message: 'Forbidden' });
+        }
+        if (notif.organizationId && targetOrgId && notif.organizationId !== targetOrgId) {
+          return res.status(403).json({ message: 'Forbidden: Cross-organization notification access denied' });
+        }
+        notif.isRead = false;
+        await notif.save();
+        if (notif.notificationId) {
+          await FirebaseAdminService.markFirestoreNotificationAsUnread(notif.notificationId);
         }
       } else {
         const [updatedCount] = await Notification.update(
           { isRead: false },
           { where: { notificationId: paramId, [Op.or]: [{ recipientUid: callerUid }, { recipientId: sqlUserId }] } }
         );
-        if (updatedCount === 0 && req.user.role !== 'ROLE_ADMIN') {
-          return res.status(403).json({ message: 'Forbidden: Notification not found or does not belong to you.' });
+        if (updatedCount === 0) {
+          const fsDoc = firebaseFirestore ? await firebaseFirestore.collection('notifications').doc(paramId).get() : null;
+          const fsData = fsDoc?.exists ? fsDoc.data() : null;
+          if (!fsData) {
+            return res.status(403).json({ message: 'Forbidden: Notification not found or does not belong to you.' });
+          }
+          const ownsFs = fsData.recipientUid === callerUid || fsData.recipientId === sqlUserId;
+          const sameOrg = !fsData.organizationId || !targetOrgId || fsData.organizationId === targetOrgId;
+          if (!ownsFs || !sameOrg) {
+            return res.status(403).json({ message: 'Forbidden: Notification does not belong to you.' });
+          }
         }
       }
 
@@ -277,18 +305,23 @@ export class NotificationController {
       const paramId = req.params.id;
       const callerUid = req.firebaseUid || req.user.uid || String(req.user.id);
       const sqlUserId = req.user.id;
+      const targetOrgId = req.organizationId || (req.user as any)?.organizationId || 'org_default';
 
       if (!isNaN(Number(paramId))) {
         const notif = await Notification.findByPk(Number(paramId));
-        if (notif) {
-          if (notif.recipientId !== sqlUserId && notif.recipientUid !== callerUid && req.user.role !== 'ROLE_ADMIN') {
-            return res.status(403).json({ message: 'Forbidden' });
-          }
-          const docId = notif.notificationId;
-          await notif.destroy();
-          if (docId) {
-            await FirebaseAdminService.deleteFirestoreNotification(docId);
-          }
+        if (!notif) {
+          return res.status(404).json({ message: 'Notification not found.' });
+        }
+        if (notif.recipientId !== sqlUserId && notif.recipientUid !== callerUid) {
+          return res.status(403).json({ message: 'Forbidden' });
+        }
+        if (notif.organizationId && targetOrgId && notif.organizationId !== targetOrgId) {
+          return res.status(403).json({ message: 'Forbidden: Cross-organization notification access denied' });
+        }
+        const docId = notif.notificationId;
+        await notif.destroy();
+        if (docId) {
+          await FirebaseAdminService.deleteFirestoreNotification(docId);
         }
       } else {
         const deletedCount = await Notification.destroy({
@@ -297,8 +330,17 @@ export class NotificationController {
             [Op.or]: [{ recipientUid: callerUid }, { recipientId: sqlUserId }],
           },
         });
-        if (deletedCount === 0 && req.user.role !== 'ROLE_ADMIN') {
-          return res.status(403).json({ message: 'Forbidden: Notification not found or does not belong to you.' });
+        if (deletedCount === 0) {
+          const fsDoc = firebaseFirestore ? await firebaseFirestore.collection('notifications').doc(paramId).get() : null;
+          const fsData = fsDoc?.exists ? fsDoc.data() : null;
+          if (!fsData) {
+            return res.status(403).json({ message: 'Forbidden: Notification not found or does not belong to you.' });
+          }
+          const ownsFs = fsData.recipientUid === callerUid || fsData.recipientId === sqlUserId;
+          const sameOrg = !fsData.organizationId || !targetOrgId || fsData.organizationId === targetOrgId;
+          if (!ownsFs || !sameOrg) {
+            return res.status(403).json({ message: 'Forbidden: Notification does not belong to you.' });
+          }
         }
       }
 

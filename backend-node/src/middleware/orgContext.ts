@@ -1,6 +1,6 @@
 import { Response, NextFunction } from 'express';
 import { AuthRequest, normalizeRole } from './auth';
-import { FirebaseAdminService } from '../config/firebaseAdmin';
+import { FirebaseAdminService, firebaseFirestore } from '../config/firebaseAdmin';
 
 export interface OrgAuthRequest extends AuthRequest {
   organizationId?: string;
@@ -24,12 +24,17 @@ export const resolveOrganization = async (req: OrgAuthRequest, res: Response, ne
     const uid = req.user.uid || String(req.user.id || '');
     const email = req.user.email || '';
 
-    // Fetch user memberships from Firestore (gracefully fallback if Firestore is offline)
+    // Fetch user memberships from authoritative Firestore when configured
     let memberships: any[] = [];
-    try {
-      memberships = await FirebaseAdminService.getUserOrgMemberships(uid, email);
-    } catch (_fsErr) {
-      memberships = [];
+    if (firebaseFirestore) {
+      try {
+        memberships = await FirebaseAdminService.getUserOrgMemberships(uid, email);
+      } catch (_fsErr) {
+        return res.status(503).json({
+          message: 'Organization membership verification is temporarily unavailable.',
+          code: 'ORG_VERIFICATION_UNAVAILABLE',
+        });
+      }
     }
 
     // If no memberships found, only auto-assign to default organization if user is a System Administrator in org_default
@@ -80,7 +85,9 @@ export const resolveOrganization = async (req: OrgAuthRequest, res: Response, ne
     if (requestedOrgId) {
       const isPlatformAdmin = req.user.platformAdmin === true;
       const userMembership = memberships.find(
-        m => m.organizationId === requestedOrgId && String(m.status || 'active').toLowerCase() === 'active'
+        m => m.organizationId === requestedOrgId &&
+          m.active !== false &&
+          String(m.status || 'active').toLowerCase() === 'active'
       );
 
       if (userMembership) {
@@ -90,8 +97,8 @@ export const resolveOrganization = async (req: OrgAuthRequest, res: Response, ne
         return next();
       }
 
-      // Offline/SQLite fallback ONLY when the user has no Firestore memberships and their DB record matches the requested org
-      if (memberships.length === 0 && req.user.organizationId && requestedOrgId === req.user.organizationId) {
+      // Isolated local/test mode ONLY when Firestore Admin SDK is unconfigured
+      if (!firebaseFirestore && req.user.organizationId && requestedOrgId === req.user.organizationId) {
         req.organizationId = requestedOrgId;
         req.orgRole = normalizeRole(req.user.role);
         return next();
@@ -123,7 +130,9 @@ export const resolveOrganization = async (req: OrgAuthRequest, res: Response, ne
     }
 
     // If no header provided and user has exactly one active organization membership, auto-resolve it
-    const activeMemberships = memberships.filter(m => String(m.status || 'active').toLowerCase() === 'active');
+    const activeMemberships = memberships.filter(
+      m => m.active !== false && String(m.status || 'active').toLowerCase() === 'active'
+    );
     if (activeMemberships.length === 1) {
       req.organizationId = activeMemberships[0].organizationId;
       req.orgRole = normalizeRole(activeMemberships[0].roleCode || activeMemberships[0].role || req.user.role);
@@ -131,7 +140,7 @@ export const resolveOrganization = async (req: OrgAuthRequest, res: Response, ne
       return next();
     }
 
-    if (memberships.length === 0 && req.user.organizationId) {
+    if (!firebaseFirestore && memberships.length === 0 && req.user.organizationId) {
       req.organizationId = req.user.organizationId;
       req.orgRole = normalizeRole(req.user.role);
       return next();

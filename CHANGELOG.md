@@ -2,6 +2,18 @@
 
 All notable changes to this repository must be documented here with date, affected module, root cause, modified files, implemented solution, security/database impact, test results, and remaining limitations.
 
+## 2026-12-18 — Master Production Security, Firebase Alignment & Auth/Org Hardening
+- **Branch**: `security/master-hardening` (from `a8655e3`)
+- **Affected Modules**: Firebase config (`.firebaserc`, `AGENTS.md`, `firestore.rules`), Git tracking (`backend-node/database.sqlite`, `frontend/.env`, `apk/ProjectSystem-debug.apk` untracked via `git rm --cached`), Backend Auth/Org/Notifications (`firebaseAdmin.ts`, `orgContext.ts`, `notificationController.ts`, `scrubFirestorePasswords.ts`), Frontend WebRTC/User/Network (`webrtc.ts`, `network.ts`, `AdminViews.tsx`, `Teams.tsx`, `Messages.tsx`).
+- **Root Causes**:
+  - `.firebaserc` and `AGENTS.md` referenced `projectsystem-3ab95`, conflicting with `project-m-s-6db6b` in `frontend/.env` and `backend-node/serviceAccountKey.json`.
+  - Sensitive/binary artifacts (`backend-node/database.sqlite`, `frontend/.env`, `apk/ProjectSystem-debug.apk`) were tracked in Git.
+  - `firebaseAdmin.ts` (`getUserOrgMemberships`) auto-recreated deleted `organizationMembers` from `users/{uid}`, and `orgContext.ts` fell back to SQLite `req.user.organizationId` even when Firestore Admin SDK was configured.
+  - `notificationController.ts` allowed `ROLE_ADMIN` to bypass recipient ownership checks on `markAsRead`, `markAsUnread`, and `deleteNotification`.
+  - `scrubFirestorePasswords.ts` mutated Firestore immediately without a `--dry-run` / `--apply` guard.
+  - `frontend/src/config/network.ts` rejected native Capacitor Android production origins (`https://project-system-zjwq.vercel.app`).
+- **Test Results**: Auth+Firestore Emulator suite (`PASSED=16 FAILED=0`), `backend-node` & `frontend` builds (`PASSED`), all 7 backend regression suites (`PASSED`), 3 migration `--dry-run` checks (`PASSED`), Android Gradle unit tests (`BLOCKED` — network timeout downloading `gradle-8.13-bin.zip`).
+
 ## 2026-12-18 — Firestore Notification Permission & Security Hardening
 - **Affected Module**: Firestore Security Rules, Composite Indexes & Realtime Notification Store (`firestore.rules`, `firestore.indexes.json`, `firebase.json`, `frontend/src/store/useNotificationStore.ts`).
 - **Root Cause**: `useNotificationStore.ts` subscribed to `notifications` using `where('recipientId', '==', String(userId))` without gating on `firebaseAuth?.currentUser?.uid` or requiring `organizationId`, causing Firestore `onSnapshot` to fail with `FirebaseError: Missing or insufficient permissions` whenever Firebase Auth was unauthenticated/mismatched or `organizationId` was omitted. Additionally, `firestore.rules` allowed client `create`/`delete` on `notifications` and `create` on `audit_logs`.

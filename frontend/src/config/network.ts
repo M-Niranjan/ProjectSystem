@@ -1,3 +1,8 @@
+const APPROVED_NATIVE_PROD_ORIGIN = 'https://project-system-zjwq.vercel.app';
+const isNativeCapacitor =
+  typeof window !== 'undefined' &&
+  Boolean((window as any).Capacitor?.isNativePlatform?.());
+
 const currentOrigin =
   typeof window !== 'undefined' && window.location?.origin
     ? window.location.origin
@@ -6,8 +11,13 @@ const currentOrigin =
 const rawApiUrl = (
   import.meta.env.VITE_API_URL ||
   (!import.meta.env.DEV ? import.meta.env.VITE_API_BASE_URL : '') ||
-  '/api'
+  (isNativeCapacitor && import.meta.env.PROD ? `${APPROVED_NATIVE_PROD_ORIGIN}/api` : '/api')
 ).trim();
+
+const resolvedBaseInput =
+  isNativeCapacitor && import.meta.env.PROD && rawApiUrl.startsWith('/')
+    ? `${APPROVED_NATIVE_PROD_ORIGIN}${rawApiUrl}`
+    : rawApiUrl;
 
 const rawSocketUrl = (
   import.meta.env.DEV
@@ -20,7 +30,7 @@ let socketBaseUrl = currentOrigin;
 let configError: string | null = null;
 
 try {
-  const resolvedApiUrl = new URL(rawApiUrl, currentOrigin);
+  const resolvedApiUrl = new URL(resolvedBaseInput, currentOrigin);
 
   if (resolvedApiUrl.protocol !== 'http:' && resolvedApiUrl.protocol !== 'https:') {
     throw new Error('Unsupported network protocol');
@@ -34,8 +44,11 @@ try {
     throw new Error('Production requires HTTPS');
   }
 
-  if (import.meta.env.PROD && resolvedApiUrl.origin !== currentOrigin) {
-    throw new Error('Unapproved production API origin');
+  if (import.meta.env.PROD) {
+    const allowedOrigin = isNativeCapacitor ? APPROVED_NATIVE_PROD_ORIGIN : currentOrigin;
+    if (resolvedApiUrl.origin !== allowedOrigin) {
+      throw new Error('Unapproved production API origin');
+    }
   }
 
   apiBaseUrl = resolvedApiUrl.href.replace(/\/$/, '');
