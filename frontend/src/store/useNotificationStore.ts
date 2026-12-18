@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { onAuthStateChanged, type Unsubscribe as AuthUnsubscribe } from 'firebase/auth';
-import { collection, query, where, orderBy, limit, onSnapshot, Unsubscribe } from 'firebase/firestore';
+import { collection, query, where, orderBy, limit, onSnapshot, getCountFromServer, Unsubscribe } from 'firebase/firestore';
 import { firebaseAuth, firebaseDb } from '../services/firebase';
 import { AppNotification, NotificationApiService } from '../services/notificationService';
 
@@ -152,6 +152,24 @@ export const useNotificationStore = create<NotificationStoreState>((set, get) =>
             isLoading: false,
             error: null,
           });
+
+          // Ensure authoritative total unread count is not capped at the latest 50 paginated items
+          if (snapshot.size >= 50 && firebaseDb) {
+            const unreadCountQuery = query(
+              collection(firebaseDb, 'notifications'),
+              where('recipientUid', '==', fbUid),
+              where('organizationId', '==', cleanOrgId),
+              where('isRead', '==', false)
+            );
+            getCountFromServer(unreadCountQuery)
+              .then((countSnap) => {
+                const totalUnread = countSnap.data().count;
+                if (typeof totalUnread === 'number' && totalUnread !== get().unreadCount) {
+                  set({ unreadCount: totalUnread });
+                }
+              })
+              .catch(() => {});
+          }
         },
         (err) => {
           console.warn('Firestore realtime notification listener error, falling back to API:', err);

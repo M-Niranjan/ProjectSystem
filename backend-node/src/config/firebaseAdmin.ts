@@ -23,7 +23,7 @@ try {
       }
     }
 
-    const projectId = (process.env.FIREBASE_PROJECT_ID || parsedServiceAccount?.project_id || 'projectsystem-3ab95').trim();
+    const configuredProjectId = (process.env.FIREBASE_PROJECT_ID || '').trim();
     const clientEmail = (process.env.FIREBASE_CLIENT_EMAIL || parsedServiceAccount?.client_email || '').trim();
     const rawPrivateKey = (process.env.FIREBASE_PRIVATE_KEY || parsedServiceAccount?.private_key || '').trim();
     const unquotedPrivateKey = rawPrivateKey.replace(/^["']|["']$/g, '');
@@ -33,12 +33,39 @@ try {
       ? path.resolve(process.env.FIREBASE_SERVICE_ACCOUNT_PATH)
       : path.resolve(__dirname, '../../serviceAccountKey.json');
 
+    let fileServiceAccountProjectId = '';
+    if (fs.existsSync(serviceAccountPath)) {
+      try {
+        const rawFile = JSON.parse(fs.readFileSync(serviceAccountPath, 'utf8'));
+        fileServiceAccountProjectId = String(rawFile?.project_id || '').trim();
+      } catch (_readErr) {}
+    }
+
+    const serviceAccountProjectId = String(
+      fileServiceAccountProjectId || parsedServiceAccount?.project_id || ''
+    ).trim();
+
+    if (
+      configuredProjectId &&
+      serviceAccountProjectId &&
+      configuredProjectId !== serviceAccountProjectId
+    ) {
+      throw new Error(
+        `Firebase project configuration mismatch: FIREBASE_PROJECT_ID (${configuredProjectId}) !== service account project_id (${serviceAccountProjectId})`
+      );
+    }
+
+    const projectId = (configuredProjectId || serviceAccountProjectId).trim();
+    if (process.env.NODE_ENV === 'production' && !projectId) {
+      throw new Error('Production Firebase project configuration is missing');
+    }
+
     if (fs.existsSync(serviceAccountPath)) {
       appInstance = initializeApp({
         credential: cert(serviceAccountPath),
       });
       console.log('Firebase Admin SDK initialized with serviceAccountKey.json file at %s', serviceAccountPath);
-    } else if (clientEmail && privateKey) {
+    } else if (clientEmail && privateKey && projectId) {
       appInstance = initializeApp({
         credential: cert({
           projectId,
@@ -68,7 +95,7 @@ export { firebaseAdminAuth, firebaseFirestore, firebaseMessaging, FieldValue };
 export class FirebaseAdminService {
   public static async verifyIdToken(idToken: string) {
     if (!firebaseAdminAuth) throw new Error('Firebase Admin SDK is not configured with service account credentials on backend.');
-    return firebaseAdminAuth.verifyIdToken(idToken);
+    return firebaseAdminAuth.verifyIdToken(idToken, true);
   }
 
   public static async createAuthUserWithoutPassword(email: string, displayName?: string) {

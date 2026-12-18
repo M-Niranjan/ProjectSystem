@@ -1,7 +1,7 @@
 import dotenv from 'dotenv';
 dotenv.config();
 
-import { firebaseFirestore } from '../config/firebaseAdmin';
+import { firebaseAdminAuth, firebaseFirestore } from '../config/firebaseAdmin';
 
 interface NotificationMigrationReport {
   mode: 'dry-run' | 'apply';
@@ -12,16 +12,62 @@ interface NotificationMigrationReport {
   quarantined: Array<{ docId: string; reason: string }>;
 }
 
-const isLikelyFirebaseUid = (val: unknown): val is string => {
-  if (typeof val !== 'string') return false;
-  const trimmed = val.trim();
-  return trimmed.length >= 16 && !/^\d+$/.test(trimmed);
-};
+async function buildVerifiedUidRegistry(): Promise<{
+  verifiedUids: Set<string>;
+  legacyIdToUid: Map<string, string>;
+}> {
+  const verifiedUids = new Set<string>();
+  const legacyIdToUid = new Map<string, string>();
+
+  if (firebaseAdminAuth) {
+    let nextPageToken: string | undefined;
+    do {
+      const page = await firebaseAdminAuth.listUsers(1000, nextPageToken);
+      for (const u of page.users) {
+        verifiedUids.add(u.uid);
+        if (u.email) {
+          legacyIdToUid.set(u.email.trim().toLowerCase(), u.uid);
+        }
+      }
+      nextPageToken = page.pageToken;
+    } while (nextPageToken);
+  }
+
+  if (firebaseFirestore) {
+    const usersSnap = await firebaseFirestore.collection('users').get();
+    for (const uDoc of usersSnap.docs) {
+      const uData = uDoc.data() || {};
+      const uid = String(uData.uid || uDoc.id).trim();
+      if (verifiedUids.size === 0 || verifiedUids.has(uid)) {
+        verifiedUids.add(uid);
+        if (uData.id !== undefined && uData.id !== null) {
+          legacyIdToUid.set(String(uData.id).trim(), uid);
+        }
+        if (typeof uData.email === 'string' && uData.email.trim()) {
+          legacyIdToUid.set(uData.email.trim().toLowerCase(), uid);
+        }
+      }
+    }
+  }
+
+  return { verifiedUids, legacyIdToUid };
+}
 
 export async function migrateFirestoreNotifications(options: { dryRun: boolean }): Promise<NotificationMigrationReport> {
   if (!firebaseFirestore) {
     throw new Error('Firebase Admin Firestore is not configured.');
   }
+
+  const { verifiedUids, legacyIdToUid } = await buildVerifiedUidRegistry();
+
+  const resolveVerifiedUid = (val: unknown): string | null => {
+    if (typeof val !== 'string' && typeof val !== 'number') return null;
+    const trimmed = String(val).trim();
+    if (!trimmed) return null;
+    if (verifiedUids.has(trimmed)) return trimmed;
+    const mapped = legacyIdToUid.get(trimmed.toLowerCase()) || legacyIdToUid.get(trimmed);
+    return mapped && verifiedUids.has(mapped) ? mapped : null;
+  };
 
   const report: NotificationMigrationReport = {
     mode: options.dryRun ? 'dry-run' : 'apply',
@@ -50,21 +96,18 @@ export async function migrateFirestoreNotifications(options: { dryRun: boolean }
     for (const docSnap of snap.docs) {
       report.scanned++;
       const data = docSnap.data() || {};
-      const hasRecipientUid = isLikelyFirebaseUid(data.recipientUid);
+      const verifiedExistingUid = resolveVerifiedUid(data.recipientUid);
       const hasOrgId = typeof data.organizationId === 'string' && data.organizationId.trim().length > 0;
 
-      if (hasRecipientUid && hasOrgId) {
+      if (verifiedExistingUid && data.recipientUid === verifiedExistingUid && hasOrgId) {
         report.alreadyCompliant++;
         continue;
       }
 
-      const candidateUid = hasRecipientUid
-        ? String(data.recipientUid).trim()
-        : isLikelyFirebaseUid(data.recipientId)
-        ? String(data.recipientId).trim()
-        : isLikelyFirebaseUid(data.userId)
-        ? String(data.userId).trim()
-        : null;
+      const candidateUid =
+        verifiedExistingUid ||
+        resolveVerifiedUid(data.recipientId) ||
+        resolveVerifiedUid(data.userId);
 
       if (!candidateUid || !hasOrgId) {
         report.quarantined.push({

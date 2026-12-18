@@ -1,6 +1,6 @@
 import { Response } from 'express';
 import { Project, User, Role } from '../models';
-import { AuthRequest } from '../middleware/auth';
+import { AuthRequest, normalizeRole } from '../middleware/auth';
 import { Op } from 'sequelize';
 import { FirebaseAdminService } from '../config/firebaseAdmin';
 import { NotificationService } from '../services/notificationService';
@@ -79,10 +79,14 @@ export class ProjectController {
 
   public static async createProject(req: AuthRequest, res: Response) {
     try {
-      if (!req.user) return res.status(401).send('Unauthorized');
+      if (!req.user) return res.status(401).json({ message: 'Unauthorized' });
 
-      if (req.user.role === Role.ROLE_EMPLOYEE) {
-        return res.status(403).send('Employees cannot create projects');
+      const effectiveRole = normalizeRole(req.orgRole || req.user.role);
+      if (!effectiveRole || !['ROLE_ADMIN', 'ROLE_MANAGER'].includes(effectiveRole)) {
+        return res.status(403).json({ message: 'Forbidden: Only Administrators and Team Leaders can create projects.' });
+      }
+      if (req.orgMembership && (req.orgMembership.active === false || String(req.orgMembership.status || 'active').toLowerCase() !== 'active')) {
+        return res.status(403).json({ message: 'Forbidden: Active organization membership required to create projects.' });
       }
 
       const targetOrgId = req.organizationId;
@@ -90,9 +94,31 @@ export class ProjectController {
         return res.status(400).json({ message: 'Organization context required.' });
       }
       const { name, description, status, priority, budget, spent, deadline, colorLabel } = req.body;
+      const cleanName = typeof name === 'string' && name.trim() ? name.trim() : 'New Project';
+
+      // Ensure a local SQLite owner row exists (serverless / Firebase-only Team Leaders may have id=900000)
+      let sqlOwnerId = req.user.id;
+      let ownerUser = typeof sqlOwnerId === 'number' && sqlOwnerId > 0 ? await User.findByPk(sqlOwnerId) : null;
+      if (!ownerUser && req.user.email) {
+        ownerUser = await User.findOne({ where: { email: req.user.email.toLowerCase() } });
+      }
+      if (!ownerUser && req.user.email) {
+        const mappedRole = effectiveRole === 'ROLE_ADMIN' ? Role.ROLE_ADMIN : Role.ROLE_MANAGER;
+        ownerUser = await User.create({
+          email: req.user.email.toLowerCase(),
+          name: req.user.name || req.user.email.split('@')[0],
+          role: mappedRole,
+          status: 'active',
+          organizationId: targetOrgId,
+          password: 'OAUTH_MANAGED_NO_LOCAL_PASSWORD',
+        });
+      }
+      if (ownerUser) {
+        sqlOwnerId = ownerUser.id;
+      }
 
       const project = await Project.create({
-        name: name || 'New Project',
+        name: cleanName,
         description,
         status: status || 'PLANNING',
         priority: priority || 'MEDIUM',
@@ -100,7 +126,7 @@ export class ProjectController {
         spent: spent ? Number(spent) : 0,
         deadline,
         colorLabel,
-        ownerId: req.user.id,
+        ownerId: sqlOwnerId,
         organizationId: targetOrgId,
       });
 
@@ -130,9 +156,9 @@ export class ProjectController {
         });
 
         await FirebaseAdminService.createFirestoreAuditLog({
-          user: req.user?.name || 'Administrator',
+          user: req.user?.name || 'Team Leader',
           action: 'PROJECT_CREATED',
-          activity: `${req.user?.name || 'Admin'} created Project ${project.name}`,
+          activity: `${req.user?.name || 'User'} created Project ${project.name}`,
           status: 'VERIFIED',
           organizationId: targetOrgId,
           userId: req.user?.id,
@@ -144,7 +170,7 @@ export class ProjectController {
       return res.status(201).json(fullProject);
     } catch (err: any) {
       console.error('Error in createProject:', err);
-      return res.status(500).json({ error: err.message });
+      return res.status(500).json({ message: err?.message || 'Unable to create project.', error: err?.message });
     }
   }
 

@@ -10,7 +10,8 @@ import { useEscapeKey } from '../hooks/useEscapeKey';
 import LuxurySelect from '../components/common/LuxurySelect';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
 import { useAuthStore } from '../store/useAuthStore';
-import { normalizeRole } from '../services/authRoles';
+import { normalizeRole, canCreateOrManageProjects } from '../services/authRoles';
+import { QuickCreateFab } from '../components/common/QuickCreateFab';
 
 interface CurrencyOption {
   code: string;
@@ -44,9 +45,12 @@ interface Project {
 }
 
 export default function Projects() {
-  const { user, activeOrgRole } = useAuthStore();
-  const userRole = normalizeRole(activeOrgRole || user?.role);
-  const isAdmin = userRole === 'ROLE_ADMIN';
+  const { user, activeOrganizationId, activeOrgRole, orgMemberships } = useAuthStore();
+  const canCreateProject = canCreateOrManageProjects(
+    activeOrgRole || user?.role,
+    activeOrganizationId || user?.organizationId,
+    orgMemberships
+  );
 
   const [projects, setProjects] = useState<Project[]>([]);
   const [isGridView, setIsGridView] = useState(true);
@@ -59,7 +63,7 @@ export default function Projects() {
 
   const [isEditMode, setIsEditMode] = useState(false);
   const [editingProject, setEditingProject] = useState<Project | null>(null);
-  const { setView } = useUIStore();
+  const { setView, projectModalOpen, setProjectModalOpen } = useUIStore();
 
   // Form states
   const [name, setName] = useState('');
@@ -258,15 +262,23 @@ export default function Projects() {
           </p>
         </div>
 
-        {isAdmin && (
+        {canCreateProject && (
           <button
-            onClick={openCreateModal}
-            className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-bold text-sm shadow-lg shadow-blue-500/20 cursor-pointer transition-colors flex-shrink-0"
+            type="button"
+            onClick={() => setProjectModalOpen(true)}
+            className="hidden sm:flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-bold text-sm shadow-lg shadow-blue-500/20 cursor-pointer transition-colors flex-shrink-0"
           >
             <Plus className="w-4 h-4" /> Create Project
           </button>
         )}
       </div>
+
+      {/* Mobile-Only Quick Create Project Floating Action Button */}
+      <QuickCreateFab
+        visible={canCreateProject && !projectModalOpen && !isModalOpen && !isPickerOpen}
+        onClick={() => setProjectModalOpen(true)}
+        ariaLabel="Create Project"
+      />
 
       {/* Main Content */}
       <div className="mt-4 sm:mt-5 space-y-4 sm:space-y-6">
@@ -370,7 +382,7 @@ export default function Projects() {
                       >
                         <Star className="w-4 h-4 fill-current" />
                       </button>
-                      {isAdmin && (
+                      {canCreateProject && (
                         <>
                           <button
                             type="button"
@@ -476,7 +488,7 @@ export default function Projects() {
                     >
                       <Star className="w-4 h-4 fill-current" />
                     </button>
-                    {isAdmin && (
+                    {canCreateProject && (
                       <>
                         <button
                           type="button"

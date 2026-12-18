@@ -2,6 +2,22 @@
 
 All notable changes to this repository must be documented here with date, affected module, root cause, modified files, implemented solution, security/database impact, test results, and remaining limitations.
 
+## 2026-12-18 — Mobile Quick Create Project Floating Action Button (FAB)
+- **Affected Modules**: `frontend/src/components/common/QuickCreateFab.tsx`, `frontend/src/pages/Projects.tsx`.
+- **Implemented Solution**:
+  - Created reusable `QuickCreateFab` (`56px` circular button, `sm:hidden`, `right-4`, `bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))]` above `MobileBottomNav`, white `Plus` icon, active `--accent-solid` theme color, spring press animation with `useReducedMotion()` support).
+  - Integrated `QuickCreateFab` into `Projects.tsx`, visible exclusively when `canCreateProject && !projectModalOpen && !isModalOpen && !isPickerOpen` (`ROLE_ADMIN` and `ROLE_MANAGER` with active organization membership; hidden for `ROLE_EMPLOYEE` and whenever modals are open), wired to `setProjectModalOpen(true)` (`CreateProjectModal`).
+
+## 2026-12-18 — Team Leader Project Creation Permission & Responsive UI Fix
+- **Affected Modules**: `frontend/src/services/authRoles.ts`, `frontend/src/pages/Projects.tsx`, `backend-node/src/controllers/projectController.ts`, `backend-node/test-project-permissions.mjs`.
+- **Root Causes**:
+  - `Projects.tsx` gated the Create Project button and edit/delete actions behind `isAdmin` (`userRole === 'ROLE_ADMIN'`), hiding them from Team Leaders (`ROLE_MANAGER`), and used a local modal instead of connecting to `CreateProjectModal` (`setProjectModalOpen(true)`).
+  - `projectController.ts` (`createProject`) checked global `req.user.role` instead of authoritative `req.orgRole`, lacked shadow SQLite user provisioning for Firebase-only users (`id = 900000`), and returned `{ error: ... }` instead of `{ message: ... }`, causing `CreateProjectModal.tsx` to show `"Unable to create project."`.
+- **Implemented Solution**:
+  - Added `canCreateOrManageProjects` in `authRoles.ts` validating `ROLE_ADMIN`/`ROLE_MANAGER` and active `orgMemberships` for `activeOrganizationId`.
+  - Updated `Projects.tsx` to render the Create Project button on desktop/tablet (`hidden sm:flex`) and a full-width mobile button (`sm:hidden mt-3`) below the `Projects Portfolio` heading and above the search section, wired to `setProjectModalOpen(true)`.
+  - Hardened `ProjectController.createProject` to validate `req.orgRole` (`ROLE_ADMIN`/`ROLE_MANAGER`), verify active `req.orgMembership`, ensure a local SQLite owner row exists for Firebase-authenticated users, and return `{ message }` on error.
+
 ## 2026-12-18 — Master Production Security, Firebase Alignment & Auth/Org Hardening
 - **Branch**: `security/master-hardening` (from `a8655e3`)
 - **Affected Modules**: Firebase config (`.firebaserc`, `AGENTS.md`, `firestore.rules`), Git tracking (`backend-node/database.sqlite`, `frontend/.env`, `apk/ProjectSystem-debug.apk` untracked via `git rm --cached`), Backend Auth/Org/Notifications (`firebaseAdmin.ts`, `orgContext.ts`, `notificationController.ts`, `scrubFirestorePasswords.ts`), Frontend WebRTC/User/Network (`webrtc.ts`, `network.ts`, `AdminViews.tsx`, `Teams.tsx`, `Messages.tsx`).

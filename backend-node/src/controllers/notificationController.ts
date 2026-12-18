@@ -508,7 +508,7 @@ export class NotificationController {
               memberMap.set(key, { uid: u.uid, email: u.email });
             }
           }
-        } catch (_fsErr) {}
+        } catch (_fsErr) { }
 
         // Only enrich SQLite IDs for users already verified in this organization's memberMap
         if (memberMap.size > 0) {
@@ -521,7 +521,7 @@ export class NotificationController {
                 existing.id = u.id;
               }
             }
-          } catch (_sqlErr) {}
+          } catch (_sqlErr) { }
         }
 
         const members = Array.from(memberMap.values());

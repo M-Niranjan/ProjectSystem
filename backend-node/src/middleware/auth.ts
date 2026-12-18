@@ -126,6 +126,7 @@ export const verifyAuthToken = async (token: string): Promise<VerifiedTokenResul
     if (!profile && !databaseUser) return null;
     if (
       profile?.active === false ||
+      (process.env.NODE_ENV === 'production' && profile && profile.active !== true) ||
       isBlockedAccountStatus(databaseUser?.status) ||
       isBlockedAccountStatus(profile?.status) ||
       (String(databaseUser?.status || '').toLowerCase() === 'invited' && String(profile?.status || '').toLowerCase() !== 'active' && profile?.active !== true) ||

@@ -40,8 +40,14 @@ export function isOriginAllowed(origin?: string): boolean {
     return true;
   }
 
-  // Approved Vercel preview/production deployments if explicitly allowed or in non-strict mode
-  if (/^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(normalized)) {
+  // Explicit production Vercel origin (never allow arbitrary *.vercel.app tenants)
+  const approvedProdOrigins = new Set<string>([
+    'https://project-system-zjwq.vercel.app',
+  ]);
+  if (process.env.VERCEL_URL) {
+    approvedProdOrigins.add(`https://${process.env.VERCEL_URL.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '')}`);
+  }
+  if (approvedProdOrigins.has(normalized)) {
     return true;
   }
 

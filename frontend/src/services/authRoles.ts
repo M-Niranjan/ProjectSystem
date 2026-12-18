@@ -30,6 +30,26 @@ export function formatRoleName(role: unknown, style: 'upper' | 'title' = 'upper'
   return raw.toUpperCase() || 'MEMBER';
 }
 
+export function canCreateOrManageProjects(
+  role: unknown,
+  activeOrgId?: string | null,
+  organizations?: Array<{ organizationId?: string; roleCode?: string; role?: string; status?: string; active?: boolean }>
+): boolean {
+  const normalizedRole = normalizeRole(role);
+  if (!normalizedRole || !['ROLE_ADMIN', 'ROLE_MANAGER'].includes(normalizedRole)) {
+    return false;
+  }
+  if (activeOrgId && Array.isArray(organizations) && organizations.length > 0) {
+    const membership = organizations.find((m) => m.organizationId === activeOrgId);
+    if (!membership) return false;
+    if (membership.active === false) return false;
+    if (membership.status && String(membership.status).toLowerCase() !== 'active') return false;
+    const memRole = normalizeRole(membership.roleCode || membership.role || normalizedRole);
+    return Boolean(memRole && ['ROLE_ADMIN', 'ROLE_MANAGER'].includes(memRole));
+  }
+  return Boolean(activeOrgId || normalizedRole);
+}
+
 export function formatDisplayId(idStr?: unknown, prefix: 'TL' | 'EMP' | 'ADM' = 'EMP'): string {
   if (!idStr) return `${prefix}-00102`;
   const raw = String(idStr).trim();

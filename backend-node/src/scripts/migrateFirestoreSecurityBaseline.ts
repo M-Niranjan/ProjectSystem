@@ -79,12 +79,23 @@ export async function migrateFirestoreSecurityBaseline(options: { dryRun: boolea
       const memberSnap = await memberRef.get();
 
       if (!memberSnap.exists) {
+        const rawStatus = String(data.status || '').trim().toLowerCase();
+        const isInactiveOrDeleted =
+          data.deleted === true ||
+          data.active === false ||
+          ['deleted', 'deactivated', 'revoked', 'disabled', 'suspended'].includes(rawStatus);
+
+        if (isInactiveOrDeleted) {
+          report.quarantinedUsers.push({
+            uid,
+            reason: 'Account inactive or deleted; membership not recreated',
+          });
+          continue;
+        }
+
         report.membershipsCreatedOrVerified++;
         if (!options.dryRun) {
           const roleCode = normalizeRoleCode(data.roleCode || data.role);
-          const status = data.active === false || String(data.status || '').toLowerCase() === 'deactivated'
-            ? 'deactivated'
-            : 'active';
           batch.set(
             memberRef,
             {
@@ -92,8 +103,8 @@ export async function migrateFirestoreSecurityBaseline(options: { dryRun: boolea
               userId: uid,
               userEmail: String(data.email || '').toLowerCase(),
               roleCode,
-              status,
-              active: status === 'active',
+              status: 'active',
+              active: true,
               migratedAt: new Date().toISOString(),
             },
             { merge: true }
