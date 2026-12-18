@@ -106,9 +106,11 @@ export function useProjectsQuery() {
         const docs: ProjectRecord[] = [];
         snapshot.forEach((docSnap) => {
           const raw = docSnap.data() || {};
+          const userEmail = String(user?.email || '').trim().toLowerCase();
           const isAccessible =
             effectiveRole === 'ROLE_ADMIN' ||
             String(raw.ownerUid || '') === fbUid ||
+            (userEmail !== '' && String((raw as any).owner?.email || '').trim().toLowerCase() === userEmail) ||
             (user?.id !== undefined && Number(raw.ownerId) === Number(user.id)) ||
             (Array.isArray(raw.memberUids) && raw.memberUids.map(String).includes(fbUid));
 

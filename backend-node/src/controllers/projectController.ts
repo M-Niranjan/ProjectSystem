@@ -9,24 +9,31 @@ import { NotificationService } from '../services/notificationService';
 function getCallerIdentity(req: AuthRequest) {
   const effectiveRole = normalizeRole(String(req.orgRole || req.user?.role || ''));
   const callerUid = String(req.firebaseUid || req.user?.uid || req.user?.id || '');
+  const callerEmail = String(req.user?.email || '').trim().toLowerCase();
   const sqlUserId = req.user?.id;
-  return { effectiveRole, callerUid, sqlUserId };
+  return { effectiveRole, callerUid, callerEmail, sqlUserId };
 }
 
 function canAccessFirestoreProject(p: Record<string, any>, req: AuthRequest): boolean {
-  const { effectiveRole, callerUid, sqlUserId } = getCallerIdentity(req);
+  const { effectiveRole, callerUid, callerEmail, sqlUserId } = getCallerIdentity(req);
   if (effectiveRole === 'ROLE_ADMIN') return true;
   if (p.ownerUid && callerUid && String(p.ownerUid) === callerUid) return true;
+  if (callerEmail && String(p.owner?.email || '').trim().toLowerCase() === callerEmail) return true;
   if (sqlUserId !== undefined && p.ownerId !== undefined && Number(p.ownerId) === Number(sqlUserId)) return true;
   if (Array.isArray(p.memberUids) && callerUid && p.memberUids.map(String).includes(callerUid)) return true;
-  if (Array.isArray(p.members) && p.members.some((m: any) => (callerUid && String(m?.uid || '') === callerUid) || (sqlUserId !== undefined && Number(m?.id) === Number(sqlUserId)))) return true;
+  if (Array.isArray(p.members) && p.members.some((m: any) =>
+    (callerUid && String(m?.uid || '') === callerUid) ||
+    (callerEmail && String(m?.email || '').trim().toLowerCase() === callerEmail) ||
+    (sqlUserId !== undefined && Number(m?.id) === Number(sqlUserId))
+  )) return true;
   return false;
 }
 
 function isFirestoreProjectOwnerOrAdmin(p: Record<string, any>, req: AuthRequest): boolean {
-  const { effectiveRole, callerUid, sqlUserId } = getCallerIdentity(req);
+  const { effectiveRole, callerUid, callerEmail, sqlUserId } = getCallerIdentity(req);
   if (effectiveRole === 'ROLE_ADMIN') return true;
   if (p.ownerUid && callerUid && String(p.ownerUid) === callerUid) return true;
+  if (callerEmail && String(p.owner?.email || '').trim().toLowerCase() === callerEmail) return true;
   if (sqlUserId !== undefined && p.ownerId !== undefined && Number(p.ownerId) === Number(sqlUserId)) return true;
   return false;
 }
