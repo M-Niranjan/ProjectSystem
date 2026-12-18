@@ -195,48 +195,41 @@ export default function Dashboard({ forcedRole }: DashboardProps = {}) {
         });
 
       } else {
-        // 1. Report Analytics
-        const reportsRes = await api.get('/api/reports/analytics');
-        if (reportsRes.data) {
-          setStats(prev => ({ ...prev, ...reportsRes.data }));
+        const [reportsRes, teamsRes, projectsRes, tasksRes, invRes, auditRes] = await Promise.allSettled([
+          api.get('/api/reports/analytics'),
+          api.get('/api/teams'),
+          api.get('/api/projects'),
+          api.get('/api/tasks'),
+          api.get('/api/teams/invitations'),
+          api.get('/api/admin/audit-logs'),
+        ]);
+
+        if (reportsRes.status === 'fulfilled' && reportsRes.value.data) {
+          setStats(prev => ({ ...prev, ...reportsRes.value.data }));
         }
 
-        // 2. Organization Team Members from Firestore
-        const teamsRes = await api.get('/api/teams');
-        const teamData = teamsRes.data || [];
-        setAllTeamMembers(teamData);
+        if (teamsRes.status === 'fulfilled') {
+          const teamData = teamsRes.value.data || [];
+          setAllTeamMembers(teamData);
+          const assignableStaff = teamData.filter(
+            (e: any) => e.role !== 'ROLE_ADMIN' && !e.role?.includes('ADMIN') && e.name !== 'Niranjan'
+          );
+          setEmployeeDirectory(assignableStaff);
+        }
 
-        const assignableStaff = teamData.filter(
-          (e: any) => e.role !== 'ROLE_ADMIN' && !e.role?.includes('ADMIN') && e.name !== 'Niranjan'
+        if (projectsRes.status === 'fulfilled') {
+          setProjectsList(projectsRes.value.data || []);
+        }
+
+        setTasksList(tasksRes.status === 'fulfilled' ? (tasksRes.value.data || []) : []);
+        setInvitationsList(invRes.status === 'fulfilled' ? (invRes.value.data || []) : []);
+        setAuditLogs(auditRes.status === 'fulfilled' ? (auditRes.value.data || []) : []);
+
+        const firstCriticalFailure = [reportsRes, teamsRes, projectsRes].find(
+          (r): r is PromiseRejectedResult => r.status === 'rejected'
         );
-        setEmployeeDirectory(assignableStaff);
-
-        // 3. Organization Projects
-        const projectsRes = await api.get('/api/projects');
-        setProjectsList(projectsRes.data || []);
-
-        // 4. Organization Tasks (Dynamically scoped to active organization)
-        try {
-          const tasksRes = await api.get('/api/tasks');
-          setTasksList(tasksRes.data || []);
-        } catch {
-          setTasksList([]);
-        }
-
-        // 5. Organization Invitations
-        try {
-          const invRes = await api.get('/api/teams/invitations');
-          setInvitationsList(invRes.data || []);
-        } catch {
-          setInvitationsList([]);
-        }
-
-        // 6. Organization Recent Activity
-        try {
-          const auditRes = await api.get('/api/admin/audit-logs');
-          setAuditLogs(auditRes.data || []);
-        } catch (e) {
-          setAuditLogs([]);
+        if (firstCriticalFailure) {
+          setLoadError(getNetworkErrorMessage(firstCriticalFailure.reason));
         }
       }
     } catch (err: any) {

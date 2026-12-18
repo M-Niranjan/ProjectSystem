@@ -2,6 +2,15 @@
 
 All notable changes to this repository must be documented here with date, affected module, root cause, modified files, implemented solution, security/database impact, test results, and remaining limitations.
 
+## 2026-12-18 — Production Vercel API Routing & Dashboard Partial-Failure Recovery
+- **Affected Module**: Backend API Routing & Dashboard Loading (`backend-node/src/app.ts`, `backend-node/src/controllers/projectController.ts`, `frontend/src/pages/Dashboard.tsx`).
+- **Root Cause**: `ProjectController.getProjects` returned `404 User not found` when an authenticated user's SQLite row was not present in an ephemeral Vercel `/tmp/database.sqlite` container; `app.ts` lacked a structured JSON `/api` 404 fallback; `Dashboard.tsx` executed critical fetches sequentially so one failure aborted remaining dashboard sections.
+- **Implemented Solution**:
+  - Removed the redundant `User.findByPk` `404 User not found` gate in `ProjectController.getProjects` (`authenticateToken` + `resolveOrganization` + `requireOrganization` already validate the caller).
+  - Added structured JSON `404` (`API_ROUTE_NOT_FOUND`) fallback for unmatched `/api` routes in `backend-node/src/app.ts`.
+  - Updated `Dashboard.tsx` `loadDashboardData` to use `Promise.allSettled` across analytics, teams, projects, tasks, invitations, and audit logs.
+- **Test Results**: Backend `tsc` `PASSED`; Frontend `tsc -b && vite build` `PASSED`; all 6 backend regression suites `PASSED`. Deploying to Vercel production.
+
 ## 2026-12-18 — Permanent Production Stability, Retry Backoff & Safe Firestore Narrowing
 - **Affected Module**: Frontend API Recovery, Dashboard Auth Gating, Firestore Narrowing & Governance (`frontend/src/services/api.ts`, `frontend/src/pages/Dashboard.tsx`, `frontend/src/services/firebase.ts`, `AGENTS.md`).
 - **Implemented Solution**:

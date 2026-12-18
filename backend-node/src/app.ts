@@ -157,6 +157,14 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
+// Structured API 404 fallback (must remain after all valid /api routes and before errorHandler)
+app.use('/api', (_req, res) => {
+  return res.status(404).json({
+    code: 'API_ROUTE_NOT_FOUND',
+    message: 'The requested API endpoint was not found.',
+  });
+});
+
 // Centralized error handler
 app.use(errorHandler);
 

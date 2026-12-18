@@ -11,9 +11,6 @@ export class ProjectController {
       if (!req.user) return res.status(401).send('Unauthorized');
 
       const userId = req.user.id;
-      const currentUser = await User.findByPk(userId);
-
-      if (!currentUser) return res.status(404).send('User not found');
 
       // Fetch projects scoped to active organization
       const targetOrgId = req.organizationId;
