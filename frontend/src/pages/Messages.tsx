@@ -1749,6 +1749,9 @@ export default function Messages() {
     setFirstUnreadMsgId(null);
 
     const acknowledgeConversationRead = async (convId: string, lastReadMessageId?: string) => {
+      if (!user || !currentUid || currentUid === 'unknown-user' || !convId?.trim()) {
+        return;
+      }
       try {
         const result = await markConversationReadRealtime(convId, lastReadMessageId);
         if (

@@ -2,6 +2,14 @@
 
 All notable changes to this repository must be documented here with date, affected module, root cause, modified files, implemented solution, security/database impact, test results, and remaining limitations.
 
+## 2026-12-18 — PWA Manifest Routing & Read-Receipt HTTP 400 Fix
+- **Affected Module**: PWA Manifest, Vercel Rewrites & Read-Receipt Synchronization (`frontend/index.html`, `vercel.json`, `backend-node/src/services/commService.ts`, `frontend/src/services/socketService.ts`, `frontend/src/pages/Messages.tsx`).
+- **Root Cause**: `markConversationMessagesRead` in `commService.ts` threw `Invalid read acknowledgement` (`HTTP 400`) when `lastReadMessageId` was a `temp_` optimistic ID or absent from an ephemeral container's SQLite DB, and `socketService.ts` did not deduplicate identical read-receipt calls. Additionally, `index.html` omitted `crossorigin="use-credentials"` on `<link rel="manifest">` and `vercel.json` did not explicitly exclude `/manifest.json` / `/assets/` from the SPA rewrite or set `application/manifest+json`.
+- **Implemented Solution**:
+  - Updated `frontend/index.html` (`crossorigin="use-credentials"`) and `vercel.json` (`Content-Type: application/manifest+json` header and explicit static exclusions in SPA rewrite).
+  - Updated `commService.ts` (`markConversationMessagesRead`) to ignore `temp_` IDs and missing SQLite reference rows while still rejecting cross-conversation tampering (`refMsg.conversationId !== conversationId`).
+  - Added user/conversation guards in `Messages.tsx` (`acknowledgeConversationRead`) and in-flight/completed deduplication + logout cleanup in `socketService.ts` (`markConversationReadRealtime`).
+
 ## 2026-12-18 — Production Vercel API Routing & Dashboard Partial-Failure Recovery
 - **Affected Module**: Backend API Routing & Dashboard Loading (`backend-node/src/app.ts`, `backend-node/src/controllers/projectController.ts`, `frontend/src/pages/Dashboard.tsx`).
 - **Root Cause**: `ProjectController.getProjects` returned `404 User not found` when an authenticated user's SQLite row was not present in an ephemeral Vercel `/tmp/database.sqlite` container; `app.ts` lacked a structured JSON `/api` 404 fallback; `Dashboard.tsx` executed critical fetches sequentially so one failure aborted remaining dashboard sections.

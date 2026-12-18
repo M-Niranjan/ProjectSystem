@@ -77,6 +77,8 @@ export function connectSocket(token: string, organizationId: string): Socket | n
 
 export function disconnectSocket(): void {
   deliveredAckedIds.clear();
+  inFlightReadAcks.clear();
+  completedReadAcks.clear();
   if (socketInstance) {
     socketInstance.removeAllListeners();
     socketInstance.disconnect();
@@ -133,18 +135,44 @@ export async function markConversationAsRead(
   return response.data;
 }
 
+const inFlightReadAcks = new Map<string, Promise<ReadAcknowledgement | null>>();
+const completedReadAcks = new Map<string, ReadAcknowledgement>();
+
 export async function markConversationReadRealtime(
   conversationId: string,
   lastReadMessageId?: string
 ): Promise<ReadAcknowledgement | null> {
-  if (!conversationId || !lastReadMessageId || !isAppTabActive()) {
+  const cleanConvId = String(conversationId || '').trim();
+  const cleanMsgId = String(lastReadMessageId || '').trim();
+  if (!cleanConvId || !cleanMsgId || cleanMsgId.startsWith('temp_') || !isAppTabActive()) {
     return null;
   }
-  try {
-    return await markConversationAsRead(conversationId, lastReadMessageId);
-  } catch {
-    return null;
+
+  const dedupKey = `${cleanConvId}::${cleanMsgId}`;
+  const cached = completedReadAcks.get(dedupKey);
+  if (cached) {
+    return cached;
   }
+
+  const existingInFlight = inFlightReadAcks.get(dedupKey);
+  if (existingInFlight) {
+    return existingInFlight;
+  }
+
+  const reqPromise = (async () => {
+    try {
+      const ack = await markConversationAsRead(cleanConvId, cleanMsgId);
+      completedReadAcks.set(dedupKey, ack);
+      return ack;
+    } catch {
+      return null;
+    } finally {
+      inFlightReadAcks.delete(dedupKey);
+    }
+  })();
+
+  inFlightReadAcks.set(dedupKey, reqPromise);
+  return reqPromise;
 }
 
 const deliveredAckedIds = new Set<string>();

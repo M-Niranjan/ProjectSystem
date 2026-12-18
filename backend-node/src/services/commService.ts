@@ -638,14 +638,16 @@ export async function markConversationMessagesRead(
     }
 
     let cutoffSentAt: Date | null = null;
-    if (lastReadMessageId) {
+    if (lastReadMessageId && !String(lastReadMessageId).startsWith('temp_')) {
       const refMsg = await CommMessage.findByPk(String(lastReadMessageId), { transaction });
-      if (!refMsg || refMsg.conversationId !== conversationId) {
+      if (refMsg && refMsg.conversationId !== conversationId) {
         throw new Error('Invalid read acknowledgement');
       }
-      cutoffSentAt = refMsg.sentAt || refMsg.createdAt || null;
-      if (!cutoffSentAt) {
-        throw new Error('Invalid message read position');
+      if (refMsg) {
+        cutoffSentAt = refMsg.sentAt || refMsg.createdAt || null;
+        if (!cutoffSentAt) {
+          throw new Error('Invalid message read position');
+        }
       }
     }
 
