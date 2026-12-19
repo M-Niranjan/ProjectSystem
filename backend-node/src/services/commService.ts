@@ -977,7 +977,15 @@ export async function markConversationMessagesRead(
           const d = docSnap.data() || {};
           const sId = String(d.senderId || '');
           if (readerIds.includes(sId)) continue;
-          if (d.status !== 'read' && readReceiptsEnabled) {
+          const existingDelivered: CommReceiptEntry[] = Array.isArray(d.deliveredTo) ? [...d.deliveredTo] : [];
+          const existingReadBy: CommReceiptEntry[] = Array.isArray(d.readBy) ? [...d.readBy] : [];
+          if (!existingDelivered.some((e) => readerIds.includes(String(e?.userId || e)))) {
+            existingDelivered.push({ userId: primaryId, name: readerName, at: nowIso });
+          }
+          if (readReceiptsEnabled && !existingReadBy.some((e) => readerIds.includes(String(e?.userId || e)))) {
+            existingReadBy.push({ userId: primaryId, name: readerName, at: nowIso });
+          }
+          if ((d.status !== 'read' || existingReadBy.length !== (Array.isArray(d.readBy) ? d.readBy.length : 0)) && readReceiptsEnabled) {
             batch.set(
               docSnap.ref,
               {
@@ -985,6 +993,8 @@ export async function markConversationMessagesRead(
                 isRead: true,
                 deliveredAt: d.deliveredAt || nowIso,
                 readAt: d.readAt || nowIso,
+                deliveredTo: existingDelivered,
+                readBy: existingReadBy,
                 updatedAt: FieldValue.serverTimestamp(),
               },
               { merge: true }
@@ -997,8 +1007,8 @@ export async function markConversationMessagesRead(
               status: 'read',
               deliveredAt: d.deliveredAt || nowIso,
               readAt: d.readAt || nowIso,
-              deliveredTo: Array.isArray(d.deliveredTo) ? d.deliveredTo : [],
-              readBy: Array.isArray(d.readBy) ? d.readBy : [],
+              deliveredTo: existingDelivered,
+              readBy: existingReadBy,
             });
           }
         }

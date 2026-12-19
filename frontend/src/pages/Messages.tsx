@@ -514,6 +514,8 @@ export default function Messages() {
   const messagesCacheRef = useRef<Record<string, ChatMessage[]>>({});
   const lastScrolledConvRef = useRef<string | null>(null);
   const firestoreUnsubscribeRef = useRef<(() => void) | null>(null);
+  const firestoreMessagesHealthyRef = useRef<boolean>(false);
+  const lastAckedReadMsgIdRef = useRef<string | null>(null);
   const conversationListenerRef = useRef<(() => void) | null>(null);
 
   const showToast = (msg: string) => {
@@ -1567,9 +1569,185 @@ export default function Messages() {
     }
 
     // Set up Firestore realtime listener for active conversation when Firebase Auth is ready
+    firestoreMessagesHealthyRef.current = false;
     try {
       const fbUid = firebaseAuth?.currentUser?.uid;
       if (firebaseDb && fbUid && orgId && selectedConversationId) {
+        const handleMessagesSnapshot = (snapshot: any) => {
+          firestoreMessagesHealthyRef.current = true;
+          setIsLoadingMessages(false);
+          if (!snapshot.empty) {
+            const unreadDocIdsToMark: string[] = [];
+            const seenMsgIds = new Set<string>();
+            const loadedMessages: ChatMessage[] = [];
+
+            const myOwnIds = Array.from(new Set([
+              String(currentUid || ''),
+              String(user?.id || ''),
+              String(user?.uid || ''),
+              String((user as any)?.firebaseUid || ''),
+              String(user?.email || '').toLowerCase(),
+            ].filter(Boolean)));
+
+            snapshot.docs.forEach((docSnap: any) => {
+              const data = docSnap.data();
+
+              // STRICT ISOLATION GUARD: Verify conversationId matches exactly
+              if (data.conversationId && data.conversationId !== selectedConversationId) {
+                return;
+              }
+
+              // Organization verification guard (Requirement 10)
+              if (data.organizationId && orgId && data.organizationId !== orgId) {
+                return;
+              }
+
+              if (seenMsgIds.has(docSnap.id)) return;
+              seenMsgIds.add(docSnap.id);
+
+              const createdAtRaw = data.createdAt;
+              let createdAtStr = new Date().toISOString();
+              if (typeof createdAtRaw === 'string') {
+                createdAtStr = createdAtRaw;
+              } else if (createdAtRaw && typeof createdAtRaw.toDate === 'function') {
+                createdAtStr = createdAtRaw.toDate().toISOString();
+              } else if (createdAtRaw && createdAtRaw.seconds) {
+                createdAtStr = new Date(createdAtRaw.seconds * 1000).toISOString();
+              }
+
+              const senderUid = String(data.senderId || '');
+              const isMe = myOwnIds.includes(senderUid);
+              const readByList: string[] = Array.isArray(data.readBy)
+                ? data.readBy.map((r: any) => String(r?.userId || r || '')).filter(Boolean)
+                : [];
+              const isRead =
+                data.status === 'read' ||
+                data.isRead === true ||
+                (readByList.length > 0 && readByList.some((r) => r !== senderUid));
+
+              // Mark received unread message as read ONLY when recipient actively views in foreground tab
+              if (!isMe && !isRead && !readByList.some((r) => myOwnIds.includes(r)) && isAppTabActive()) {
+                unreadDocIdsToMark.push(docSnap.id);
+              }
+
+              loadedMessages.push({
+                id: docSnap.id,
+                messageId: docSnap.id,
+                conversationId: data.conversationId || selectedConversationId,
+                organizationId: data.organizationId || orgId,
+                senderId: senderUid,
+                receiverId: data.receiverId || data.recipientId,
+                recipientId: data.recipientId || data.receiverId,
+                content: data.text || data.content || data.message || '',
+                text: data.text || data.content || data.message || '',
+                status: isRead ? 'read' : (data.status || 'sent'),
+                sentAt: data.sentAt || createdAtStr,
+                deliveredAt: data.deliveredAt || null,
+                readAt: data.readAt || null,
+                deliveredTo: Array.isArray(data.deliveredTo) ? data.deliveredTo : [],
+                readBy: Array.isArray(data.readBy) ? data.readBy : readByList,
+                type: data.type || data.messageType || 'text',
+                messageType: data.messageType || data.type || 'text',
+                sender: {
+                  id: senderUid,
+                  name: data.senderName || 'Member',
+                  profilePhoto: data.senderPhoto,
+                  role: data.senderRole
+                },
+                createdAt: createdAtStr,
+                fileUrl: data.fileUrl,
+                fileName: data.fileName,
+                fileType: data.fileType,
+                fileSize: data.fileSize,
+                isRead,
+                isPinned: Boolean(data.isPinned),
+                isEdited: data.isEdited || false,
+                isDeleted: data.isDeleted || false,
+                replyTo: data.replyTo || null,
+                reactions: data.reactions || {}
+              });
+            });
+
+            loadedMessages.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+            const trimmedMessages = loadedMessages.length > 60 ? loadedMessages.slice(-60) : loadedMessages;
+
+            setMessages((prev) => {
+              const statusRank: Record<string, number> = {
+                failed: 0,
+                pending: 1,
+                sending: 1,
+                sent: 2,
+                delivered: 3,
+                read: 4,
+              };
+              const byId = new Map<string, ChatMessage>();
+              prev.forEach((m) => {
+                if (!m.conversationId || m.conversationId === selectedConversationId) {
+                  byId.set(String(m.id), m);
+                }
+              });
+              trimmedMessages.forEach((fm) => {
+                const existing = byId.get(String(fm.id));
+                if (!existing) {
+                  byId.set(String(fm.id), fm);
+                } else {
+                  const existingRank = statusRank[String(existing.status || 'sent')] ?? 2;
+                  const incomingRank = statusRank[String(fm.status || 'sent')] ?? 2;
+                  const bestStatus = incomingRank >= existingRank ? fm.status : existing.status;
+                  byId.set(String(fm.id), {
+                    ...existing,
+                    ...fm,
+                    status: bestStatus as any,
+                    isRead: bestStatus === 'read' || Boolean(existing.isRead) || Boolean(fm.isRead),
+                    deliveredAt: fm.deliveredAt || existing.deliveredAt || null,
+                    readAt: fm.readAt || existing.readAt || null,
+                  });
+                }
+              });
+              const merged = Array.from(byId.values()).sort(
+                (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+              );
+              try {
+                localStorage.setItem(localCacheKey, JSON.stringify(merged));
+              } catch (e) { }
+              return merged;
+            });
+
+            if (trimmedMessages.length > 0) {
+              const latest = trimmedMessages[trimmedMessages.length - 1];
+              const latestStatus = latest.isRead ? 'read' : (latest.status || 'sent');
+              setConvMetaMap((prev) => {
+                const cur = prev[selectedConversationId];
+                if (!cur) return prev;
+                const rank: Record<string, number> = { failed: 0, pending: 1, sending: 1, sent: 2, delivered: 3, read: 4 };
+                if ((rank[String(latestStatus)] ?? 2) <= (rank[String(cur.lastMessageStatus || 'sent')] ?? 2)) {
+                  return prev;
+                }
+                return {
+                  ...prev,
+                  [selectedConversationId]: {
+                    ...cur,
+                    lastMessageStatus: latestStatus,
+                    lastMessageIsRead: latestStatus === 'read',
+                  },
+                };
+              });
+            }
+
+            if (unreadDocIdsToMark.length > 0 && isAppTabActive()) {
+              const lastUnreadId = unreadDocIdsToMark[unreadDocIdsToMark.length - 1];
+              if (lastAckedReadMsgIdRef.current !== lastUnreadId) {
+                lastAckedReadMsgIdRef.current = lastUnreadId;
+                void markConversationReadRealtime(selectedConversationId, lastUnreadId).catch(() => {
+                  lastAckedReadMsgIdRef.current = null;
+                });
+              }
+            }
+          } else {
+            setMessages((prev) => prev.filter((m) => m.conversationId === selectedConversationId));
+          }
+        };
+
         const q = query(
           collection(firebaseDb, 'messages'),
           where('organizationId', '==', orgId),
@@ -1580,145 +1758,28 @@ export default function Messages() {
 
         const unsubscribe = onSnapshot(
           q,
-          (snapshot) => {
-            setIsLoadingMessages(false);
-            if (!snapshot.empty) {
-              const unreadDocIdsToMark: string[] = [];
-              const seenMsgIds = new Set<string>();
-
-              const loadedMessages: ChatMessage[] = [];
-
-              snapshot.docs.forEach((docSnap) => {
-                const data = docSnap.data();
-
-                // STRICT ISOLATION GUARD: Verify conversationId matches exactly
-                if (data.conversationId && data.conversationId !== selectedConversationId) {
-                  return; // Skip message belonging to another conversation
-                }
-
-                // Organization verification guard (Requirement 10)
-                if (data.organizationId && orgId && data.organizationId !== orgId) {
-                  return; // Skip message from another organization
-                }
-
-                if (seenMsgIds.has(docSnap.id)) return;
-                seenMsgIds.add(docSnap.id);
-
-                const createdAtRaw = data.createdAt;
-                let createdAtStr = new Date().toISOString();
-                if (typeof createdAtRaw === 'string') {
-                  createdAtStr = createdAtRaw;
-                } else if (createdAtRaw && typeof createdAtRaw.toDate === 'function') {
-                  createdAtStr = createdAtRaw.toDate().toISOString();
-                } else if (createdAtRaw && createdAtRaw.seconds) {
-                  createdAtStr = new Date(createdAtRaw.seconds * 1000).toISOString();
-                }
-
-                const myOwnIds = Array.from(new Set([
-                  String(currentUid || ''),
-                  String(user?.id || ''),
-                  String(user?.uid || ''),
-                  String((user as any)?.firebaseUid || ''),
-                  String(user?.email || '').toLowerCase(),
-                ].filter(Boolean)));
-                const senderUid = String(data.senderId || '');
-                const isMe = myOwnIds.includes(senderUid);
-                const readByList: string[] = Array.isArray(data.readBy) ? data.readBy.map(String) : [];
-                const isRead = data.status === 'read' || data.isRead === true || (readByList.length > 1 && !readByList.every(id => id === senderUid));
-
-                // Mark received unread message as read ONLY when recipient actively views in foreground tab
-                if (!isMe && !readByList.some((r) => myOwnIds.includes(r)) && isAppTabActive()) {
-                  unreadDocIdsToMark.push(docSnap.id);
-                }
-
-                loadedMessages.push({
-                  id: docSnap.id,
-                  messageId: docSnap.id,
-                  conversationId: data.conversationId || selectedConversationId,
-                  organizationId: data.organizationId || orgId,
-                  senderId: senderUid,
-                  receiverId: data.receiverId || data.recipientId,
-                  recipientId: data.recipientId || data.receiverId,
-                  content: data.text || data.content || data.message || '',
-                  text: data.text || data.content || data.message || '',
-                  status: data.status || 'sent',
-                  sentAt: data.sentAt || createdAtStr,
-                  deliveredAt: data.deliveredAt || null,
-                  readAt: data.readAt || null,
-                  deliveredTo: Array.isArray(data.deliveredTo) ? data.deliveredTo : [],
-                  readBy: readByList,
-                  type: data.type || data.messageType || 'text',
-                  messageType: data.messageType || data.type || 'text',
-                  sender: {
-                    id: senderUid,
-                    name: data.senderName || 'Member',
-                    profilePhoto: data.senderPhoto,
-                    role: data.senderRole
-                  },
-                  createdAt: createdAtStr,
-                  fileUrl: data.fileUrl,
-                  fileName: data.fileName,
-                  fileType: data.fileType,
-                  fileSize: data.fileSize,
-                  isRead,
-                  isPinned: Boolean(data.isPinned),
-                  isEdited: data.isEdited || false,
-                  isDeleted: data.isDeleted || false,
-                  replyTo: data.replyTo || null,
-                  reactions: data.reactions || {}
-                });
-              });
-
-              // Mark messages as read in Firestore ONLY if tab is active & focused
-              // Merge Firestore messages cleanly without clobbering Socket/SQLite authoritative statuses or IDs
-              loadedMessages.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
-
-              setMessages((prev) => {
-                const statusRank: Record<string, number> = {
-                  failed: 0,
-                  pending: 1,
-                  sending: 1,
-                  sent: 2,
-                  delivered: 3,
-                  read: 4,
-                };
-                const byId = new Map<string, ChatMessage>();
-                prev.forEach((m) => {
-                  if (!m.conversationId || m.conversationId === selectedConversationId) {
-                    byId.set(String(m.id), m);
-                  }
-                });
-                loadedMessages.forEach((fm) => {
-                  const existing = byId.get(String(fm.id));
-                  if (!existing) {
-                    byId.set(String(fm.id), fm);
-                  } else {
-                    const existingRank = statusRank[String(existing.status || 'sent')] ?? 2;
-                    const incomingRank = statusRank[String(fm.status || 'sent')] ?? 2;
-                    byId.set(String(fm.id), {
-                      ...fm,
-                      ...existing,
-                      status: incomingRank > existingRank ? fm.status : existing.status,
-                      isRead: Boolean(existing.isRead || fm.isRead),
-                    });
-                  }
-                });
-                const merged = Array.from(byId.values()).sort(
-                  (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-                );
-                try {
-                  localStorage.setItem(localCacheKey, JSON.stringify(merged));
-                } catch (e) { }
-                return merged;
-              });
-            } else {
-              // Keep SQLite/Socket messages if Firestore collection is empty
-              setMessages((prev) => prev.filter((m) => m.conversationId === selectedConversationId));
-            }
-          },
-          (err) => {
+          handleMessagesSnapshot,
+          (err: any) => {
             console.warn('Firestore messages subscription notice:', err.message);
+            firestoreMessagesHealthyRef.current = false;
             setIsLoadingMessages(false);
+            // If composite index is missing, fall back to an index-free equality-only Firestore listener
+            if (err?.code === 'failed-precondition' && firebaseDb) {
+              try {
+                const qFallback = query(
+                  collection(firebaseDb, 'messages'),
+                  where('organizationId', '==', orgId),
+                  where('conversationId', '==', selectedConversationId)
+                );
+                firestoreUnsubscribeRef.current = onSnapshot(
+                  qFallback,
+                  handleMessagesSnapshot,
+                  () => {
+                    firestoreMessagesHealthyRef.current = false;
+                  }
+                );
+              } catch { }
+            }
           }
         );
 
@@ -1728,6 +1789,7 @@ export default function Messages() {
       }
     } catch (err) {
       console.warn('Could not establish Firestore listener:', err);
+      firestoreMessagesHealthyRef.current = false;
       setIsLoadingMessages(false);
     }
 
@@ -1991,10 +2053,10 @@ export default function Messages() {
 
     const fallbackPollTimer = window.setInterval(() => {
       if (cancelled || !isAppTabActive()) return;
-      if (!firestoreUnsubscribeRef.current && !getSocket()?.connected) {
+      if (!firestoreMessagesHealthyRef.current && !getSocket()?.connected) {
         void loadBackendMessages();
       }
-    }, 5000);
+    }, 2500);
 
     return () => {
       cancelled = true;
