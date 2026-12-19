@@ -619,6 +619,7 @@ export class AuthController {
           if (firebaseFirestore) {
             await firebaseFirestore.collection('organizationMembers').doc(memberDocId).set({
               status: 'active',
+              active: true,
               activatedAt: FieldValue.serverTimestamp(),
             }, { merge: true });
           }

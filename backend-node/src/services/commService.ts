@@ -1,6 +1,7 @@
 import { Op } from 'sequelize';
 import { sequelize } from '../config/database';
 import { signUploadPath } from '../utils/signedUrls';
+import { firebaseFirestore, FieldValue } from '../config/firebaseAdmin';
 import {
   CommMessage,
   CommConversationMeta,
@@ -287,7 +288,7 @@ export async function createAndPersistMessage(input: CreateMessageInput) {
   const msgId = `msg_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
 
   try {
-    return await sequelize.transaction(async (transaction) => {
+    const result = await sequelize.transaction(async (transaction) => {
       let meta = await CommConversationMeta.findByPk(input.conversationId, { transaction });
       if (meta && meta.organizationId && meta.organizationId !== (input.organizationId || 'org_default')) {
         throw new Error('Unauthorized organization conversation access');
@@ -418,6 +419,43 @@ export async function createAndPersistMessage(input: CreateMessageInput) {
         deduped: false,
       };
     });
+
+    // Mirror persisted message & canonical conversation participantIds to Firestore for Vercel / cross-device sync
+    if (firebaseFirestore && result.message && result.conversation) {
+      try {
+        const msgObj = serializeCommMessage(result.message);
+        const convObj = serializeConversationMeta(result.conversation);
+        const batch = firebaseFirestore.batch();
+        batch.set(
+          firebaseFirestore.collection('messages').doc(String(msgObj.id)),
+          {
+            ...msgObj,
+            messageId: msgObj.id,
+            receiverId: msgObj.receiverId || null,
+            recipientId: msgObj.recipientId || null,
+            createdAt: msgObj.sentAt || now.toISOString(),
+            updatedAt: FieldValue.serverTimestamp(),
+          },
+          { merge: true }
+        );
+        batch.set(
+          firebaseFirestore.collection('conversations').doc(String(convObj.conversationId)),
+          {
+            ...convObj,
+            id: convObj.conversationId,
+            participantIds: convObj.participantIds,
+            participants: convObj.participantIds,
+            updatedAt: FieldValue.serverTimestamp(),
+          },
+          { merge: true }
+        );
+        await batch.commit();
+      } catch (fsMirrorErr) {
+        console.warn('Firestore comm message mirror warning:', fsMirrorErr);
+      }
+    }
+
+    return result;
   } catch (err: any) {
     if (input.clientTempId && err?.name === 'SequelizeUniqueConstraintError') {
       const existing = await CommMessage.findOne({
@@ -538,7 +576,46 @@ export async function markMessageDelivered(
   userName: string
 ) {
   const msg = await CommMessage.findByPk(messageId);
-  if (!msg || userIds.includes(msg.senderId)) {
+  if (!msg) {
+    if (firebaseFirestore) {
+      const fsMsgRef = firebaseFirestore.collection('messages').doc(String(messageId));
+      const fsSnap = await fsMsgRef.get();
+      if (!fsSnap.exists) return null;
+      const fsData = fsSnap.data() || {};
+      if (userIds.includes(String(fsData.senderId || ''))) return null;
+      const fsParticipants: string[] = Array.isArray(fsData.participantIds) ? fsData.participantIds.map(String) : [];
+      const isAuth =
+        (fsData.receiverId && userIds.includes(String(fsData.receiverId))) ||
+        (fsData.recipientId && userIds.includes(String(fsData.recipientId))) ||
+        fsParticipants.some((pid) => userIds.includes(pid)) ||
+        fsData.conversationType !== 'dm';
+      if (!isAuth) return null;
+      const nowIso = new Date().toISOString();
+      const nextStatus = fsData.status === 'read' ? 'read' : 'delivered';
+      await fsMsgRef.set({
+        status: nextStatus,
+        deliveredAt: fsData.deliveredAt || nowIso,
+        updatedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
+      if (fsData.conversationId && nextStatus === 'delivered') {
+        await firebaseFirestore.collection('conversations').doc(String(fsData.conversationId)).set({
+          lastMessageStatus: 'delivered',
+          updatedAt: FieldValue.serverTimestamp(),
+        }, { merge: true }).catch(() => {});
+      }
+      return {
+        messageId: String(messageId),
+        conversationId: String(fsData.conversationId || ''),
+        senderId: String(fsData.senderId || ''),
+        status: nextStatus,
+        deliveredAt: fsData.deliveredAt || nowIso,
+        deliveredTo: Array.isArray(fsData.deliveredTo) ? fsData.deliveredTo : [],
+        conversation: null,
+      };
+    }
+    return null;
+  }
+  if (userIds.includes(msg.senderId)) {
     return null;
   }
 
@@ -596,6 +673,23 @@ export async function markMessageDelivered(
     }
   }
 
+  if (firebaseFirestore && changed) {
+    try {
+      await firebaseFirestore.collection('messages').doc(String(msg.id)).set({
+        status: nextStatus,
+        deliveredAt: (nextDeliveredAt || now).toISOString(),
+        deliveredTo,
+        updatedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
+      if (updatedConv) {
+        await firebaseFirestore.collection('conversations').doc(String(msg.conversationId)).set({
+          lastMessageStatus: updatedConv.lastMessageStatus,
+          updatedAt: FieldValue.serverTimestamp(),
+        }, { merge: true });
+      }
+    } catch (_fsDelErr) {}
+  }
+
   return {
     messageId: msg.id,
     conversationId: msg.conversationId,
@@ -625,7 +719,7 @@ export async function markConversationMessagesRead(
   const now = new Date();
   const nowIso = now.toISOString();
 
-  return sequelize.transaction(async (transaction) => {
+  const txResult = await sequelize.transaction(async (transaction) => {
     const meta = await CommConversationMeta.findByPk(conversationId, { transaction });
     if (meta && meta.type === 'dm') {
       const metaParticipants = safeJsonParse<string[]>(meta.participantIds, []);
@@ -828,6 +922,87 @@ export async function markConversationMessagesRead(
       lastReadSequence: committedSequence,
     };
   });
+
+  if (firebaseFirestore) {
+    try {
+      const batch = firebaseFirestore.batch();
+      let ops = 0;
+
+      if (txResult.updated.length > 0) {
+        for (const upd of txResult.updated) {
+          batch.set(
+            firebaseFirestore.collection('messages').doc(String(upd.messageId)),
+            {
+              status: upd.status,
+              isRead: upd.status === 'read',
+              deliveredAt: upd.deliveredAt,
+              readAt: upd.readAt,
+              deliveredTo: upd.deliveredTo,
+              readBy: upd.readBy,
+              updatedAt: FieldValue.serverTimestamp(),
+            },
+            { merge: true }
+          );
+          ops++;
+        }
+      } else {
+        // Serverless fallback: SQLite may be empty on cold start, so update Firestore messages directly
+        const fsMsgsSnap = await firebaseFirestore
+          .collection('messages')
+          .where('conversationId', '==', conversationId)
+          .get();
+        for (const docSnap of fsMsgsSnap.docs) {
+          const d = docSnap.data() || {};
+          const sId = String(d.senderId || '');
+          if (readerIds.includes(sId)) continue;
+          if (d.status !== 'read' && readReceiptsEnabled) {
+            batch.set(
+              docSnap.ref,
+              {
+                status: 'read',
+                isRead: true,
+                deliveredAt: d.deliveredAt || nowIso,
+                readAt: d.readAt || nowIso,
+                updatedAt: FieldValue.serverTimestamp(),
+              },
+              { merge: true }
+            );
+            ops++;
+            txResult.updated.push({
+              messageId: docSnap.id,
+              conversationId,
+              senderId: sId,
+              status: 'read',
+              deliveredAt: d.deliveredAt || nowIso,
+              readAt: d.readAt || nowIso,
+              deliveredTo: Array.isArray(d.deliveredTo) ? d.deliveredTo : [],
+              readBy: Array.isArray(d.readBy) ? d.readBy : [],
+            });
+          }
+        }
+      }
+
+      const convRef = firebaseFirestore.collection('conversations').doc(String(conversationId));
+      const unreadPatch: Record<string, any> = {
+        lastMessageIsRead: true,
+        ...(txResult.conversation ? { lastMessageStatus: txResult.conversation.lastMessageStatus } : { lastMessageStatus: 'read' }),
+        updatedAt: FieldValue.serverTimestamp(),
+      };
+      readerIds.forEach((id) => {
+        unreadPatch[`unreadCounts.${id.replace(/\./g, '_')}`] = txResult.unreadCount;
+      });
+      batch.set(convRef, unreadPatch, { merge: true });
+      ops++;
+
+      if (ops > 0) {
+        await batch.commit();
+      }
+    } catch (fsReadErr) {
+      console.warn('Firestore read receipt mirror warning:', fsReadErr);
+    }
+  }
+
+  return txResult;
 }
 
 export async function upsertPresence(

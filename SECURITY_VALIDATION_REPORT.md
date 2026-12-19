@@ -1,40 +1,62 @@
 # PMS Security Validation Report
 
-**Date:** 2026-12-18  
-**Branch:** `main` (synced with `security/master-hardening`, base `129563e` + latest security/architecture fixes)  
+**Date:** 2026-12-19  
 **Confirmed Firebase Project:** `project-m-s-6db6b`  
 **Production URL:** `https://project-system-zjwq.vercel.app/`  
-**Completion Classification:** `READY FOR PRODUCTION APPROVAL` (pending `--apply` migrations, index/rule deployment, Vercel deploy, and Android Gradle verification).
+**Status:** `READY FOR PRODUCTION APPROVAL` (no `--apply` migration executed, no production `firestore.rules` published, no production deployment performed).
 
 ---
 
-## 1. Security Findings & Corrected Implementations
+## 1. Security Fixes & Modified Files
 
-| Severity | File / Scope | Root Cause | Corrected Implementation |
-| :--- | :--- | :--- | :--- |
-| **Critical** | `backend-node/src/middleware/orgContext.ts` | Auto-created `org_default` `ROLE_ADMIN` membership or constructed synthetic admin memberships when `memberships.length === 0`. | Removed automatic admin membership creation and synthetic fallback; missing auth returns `401`, invalid/revoked membership returns `403`, and Firestore outage returns `503`. |
-| **Critical** | `backend-node/src/config/firebaseAdmin.ts` | Contained outdated `'projectsystem-3ab95'` fallback, lacked `FIREBASE_PROJECT_ID` vs service-account mismatch check, and called `verifyIdToken(idToken)` without revocation checking. | Removed `'projectsystem-3ab95'` fallback; added fail-closed `FIREBASE_PROJECT_ID !== serviceAccountProjectId` validation; enabled `verifyIdToken(idToken, true)` revocation check. |
-| **High** | `backend-node/src/config/cors.ts` | Allowed arbitrary `https://[a-z0-9-]+.vercel.app` origins. | Replaced wildcard regex with explicit `https://project-system-zjwq.vercel.app` (and configured `VERCEL_URL` / `ALLOWED_ORIGINS`). |
-| **High** | `backend-node/src/middleware/auth.ts` | Treated missing `active` field in Firestore `users/{uid}` as active in production. | Enforced `profile && profile.active !== true` rejection when `NODE_ENV === 'production'`, while preserving `active === false` and blocked status checks in all modes. |
-| **High** | `backend-node/src/controllers/notificationController.ts` | Allowed `ROLE_ADMIN` to bypass recipient ownership checks on `markAsRead`, `markAsUnread`, and `deleteNotification`. | Removed all `ROLE_ADMIN` ownership bypasses; enforced `recipientId`/`recipientUid` and `organizationId` ownership checks across SQLite and Firestore. |
-| **High** | `firestore.rules` | Previously lacked strict `users` `create/delete: if false`, `invitations` `role` field removal, `validDirectCallParticipants`, `calleeCandidates` receiver-only restriction, and `tasks` `projectId` org check. | Applied fail-closed `isActiveUser()`, `isActiveOrgMemberUid()`, `canManageInvitationRole`/`Update`, `validEmployeeTaskTransition`, `validDirectCallParticipants`, receiver-only `calleeCandidates`, and `allow create, delete: if false` on `users` and `calls` delete. |
-| **Medium** | `backend-node/src/scripts/migrateFirestoreSecurityBaseline.ts` | Could recreate memberships for deleted/deactivated users if `organizationMembers` doc was missing. | Quarantines inactive/deleted/revoked accounts instead of recreating memberships. |
-| **Medium** | `backend-node/src/scripts/migrateFirestoreNotifications.ts` | Guessed Firebase UIDs via `trimmed.length >= 16 && !/^\d+$/.test(trimmed)`. | Replaced guessing with verified `firebaseAdminAuth.listUsers()` + `users` collection UID/email registry. |
+- **[firestore.rules](file:///n:/PMS/firestore.rules)**:
+  - Fixed `taskSubmissions/{subId}` `allow create` (lines 492–504) so `status in ['PENDING', 'SUBMITTED', 'PENDING_REVIEW']` and `!hasAny(['reviewedBy', 'reviewedAt', 'approvedBy', 'approvedAt'])` are enforced for **all** submitting roles including `ROLE_ADMIN` and `ROLE_MANAGER` (Team Leader), preventing self-approval bypass at creation time.
+  - Enforced `organizationMembers` `allow update` explicit `active` (boolean) + `status` (`active | inactive | revoked | suspended`) consistency without permissive defaults.
+  - Preserved `isActiveOrgMemberUid` requiring both `status == 'active'` and `active == true`, and client `allow write: if false;` on `conversations` and `messages`.
+- **[backend-node/src/scripts/migrateFirestoreSecurityBaseline.ts](file:///n:/PMS/backend-node/src/scripts/migrateFirestoreSecurityBaseline.ts)**:
+  - Backfills `active: true` exclusively on verified `status == 'active'` `organizationMembers` docs (and `active: false` on suspended/revoked/deactivated/disabled/inactive/deleted docs without reactivating accounts).
+  - Backfills canonical `participantIds` on `conversations` from `participantUids` (or non-email `participants`).
+- **[backend-node/test-firestore-rules.mjs](file:///n:/PMS/backend-node/test-firestore-rules.mjs)**:
+  - Expanded Test 8 to verify `ROLE_MANAGER` and `ROLE_ADMIN` cannot create pre-approved `taskSubmissions` documents.
+  - Verified all 17 security assertions in the Firebase Auth + Firestore Emulator (`demo-pms`).
 
 ---
 
-## 2. Verification Results
+## 2. Migration Dry-Run Results (`--dry-run`)
 
-- **Firebase Auth + Firestore Emulator (`npx --yes firebase-tools emulators:exec --only auth,firestore --project demo-pms "npm --prefix backend-node run test:rules"`)**: `PASSED` (`SUMMARY: PASSED=16 FAILED=0`, exit code `0`)
+Command: `node backend-node/dist/scripts/migrateFirestoreSecurityBaseline.js --dry-run` — `PASSED` (exit code `0`)
+- `usersScanned`: `35`
+- `membershipsScanned`: `30` (`membershipsBackfilledActive: 30`, `invalidMembershipDocs: []`)
+- `membershipsCreatedOrVerified`: `28`
+- `conversationsScanned`: `8` (`conversationsBackfilledParticipantIds: 7`)
+- `messages` (verified via Admin SDK inspection): `52` docs (`missingConvId: 0`, `missingOrg: 0`)
+- `plaintextPasswordsFound`: `2` (`plaintextPasswordsRemoved: 0` pending `--apply`)
+- `quarantinedUsers`: `7` (`900000`, `999`, `GD1nYAX7NUVtp00Y7Obq8dwJEpE2`, `Tb6fMVz0weN1UOOR5iA9Q8bSJfu2`, `t7iDKHqfUXUhL5HqY4mwDrS7G142`, `tyqqqrdxXrblo8ECiPbuSaGVLlL2`, `wPbHLgiz5NTkfIK3iCTSrGdMgfx2` — missing `organizationId`)
+
+---
+
+## 3. Emulator, Backend Integration & Build Results
+
+- **Firebase Auth + Firestore Emulator (`npx --yes firebase-tools emulators:exec --only auth,firestore --project demo-pms "npm --prefix backend-node run test:rules"`)**: `PASSED` (`SUMMARY: PASSED=17 FAILED=0`, exit code `0`)
 - **Backend TypeScript Build (`cd backend-node; npm run build`)**: `PASSED` (exit code `0`)
-- **Frontend Production Build (`cd frontend; npm run build`)**: `PASSED` (exit code `0`)
-- **Backend Regression Suites (`backend-node/`)**:
-  - `test-communication-runtime.mjs`: `PASSED` (exit code `0`)
-  - `test-data-integrity.mjs`: `PASSED` (exit code `0`)
-  - `test-delete-member-e2e.mjs`: `PASSED` (exit code `0`)
-  - `test-multi-org-security.mjs`: `PASSED` (exit code `0`)
-  - `test-notification-sync.mjs`: `PASSED` (exit code `0`)
-  - `test-presence-auth.mjs`: `PASSED` (exit code `0`)
+- **Frontend Production Build (`cd frontend; npm run build`)**: `PASSED` (exit code `0`, `✓ built in 3.05s`)
+- **Backend Integration Suites (`backend-node/`)**:
+  - `test-communication-runtime.mjs`: `PASSED` (exit code `0` — backend message creation, `SENT -> DELIVERED -> READ`, edit/react/star/pin/pagination, deleted sender history, cross-org `403`)
   - `test-unread-sync-e2e.mjs`: `PASSED` (exit code `0`)
-- **Android Unit Tests (`cd frontend/android; .\gradlew.bat testDebugUnitTest`)**: `BLOCKED` (exit code `1` — `SocketTimeoutException: Connect timed out` downloading `https://services.gradle.org/distributions/gradle-8.13-bin.zip`)
-- **Credential Remediation Status**: `2` plaintext passwords identified in Firestore `users` via `--dry-run` (`migrateFirestoreSecurityBaseline.js` & `scrubFirestorePasswords.js`). Pending `--apply` execution after approval. Git history contains historical commits with `frontend/.env`, `backend-node/database.sqlite`, and `apk/ProjectSystem-debug.apk` (all now untracked via `git rm --cached`); credential rotation recommended if repo was ever public.
+  - `test-notification-sync.mjs`: `PASSED` (exit code `0`)
+  - `test-multi-org-security.mjs`: `PASSED` (exit code `0`)
+  - `test-project-permissions.mjs`: `PASSED` (exit code `0` — Admin, Team Leader, Employee `403`, 3 projects including identical names)
+  - `test-presence-auth.mjs`: `PASSED` (exit code `0`)
+  - `test-data-integrity.mjs`: `PASSED` (exit code `0`)
+
+---
+
+## 4. Approved Production Deployment Sequence (Pending User Approval)
+
+1. Back up Firestore (`users`, `organizationMembers`, `conversations`, `messages`, `notifications`, `projects`).
+2. Deploy indexes: `npx firebase-tools deploy --only firestore:indexes --project project-m-s-6db6b` (wait until `READY`).
+3. Apply migrations:
+   - `node backend-node/dist/scripts/migrateFirestoreSecurityBaseline.js --apply`
+   - `node backend-node/dist/scripts/scrubFirestorePasswords.js --apply`
+4. Publish `firestore.rules`: `npx firebase-tools deploy --only firestore:rules --project project-m-s-6db6b`.
+5. Deploy Vercel application (`npx vercel --prod` / push verified `main` to GitHub).

@@ -160,9 +160,15 @@ service cloud.firestore {
           'roleCode', 'status', 'active', 'updatedAt', 'userEmail'
         ]) &&
         request.resource.data.get('roleCode', '') in ['ROLE_ADMIN', 'ROLE_MANAGER', 'ROLE_EMPLOYEE'] &&
-        request.resource.data.get('status', 'active') in ['active', 'inactive', 'revoked', 'suspended'] &&
-        request.resource.data.get('active', true) is bool &&
-        ((request.resource.data.get('status', 'active') == 'active') == request.resource.data.get('active', true)) &&
+        request.resource.data.keys().hasAll(['active', 'status']) &&
+        request.resource.data.get('active', null) is bool &&
+        request.resource.data.get('status', '') in [
+          'active',
+          'inactive',
+          'revoked',
+          'suspended'
+        ] &&
+        ((request.resource.data.status == 'active') == request.resource.data.active) &&
         isOrgAdmin(resource.data.get('organizationId', ''));
       // Prevent direct client deletion of membership records; revoke via status update or Admin SDK
       allow delete: if false;
@@ -486,14 +492,12 @@ service cloud.firestore {
       allow create: if isMemberOfOrg(request.resource.data.get('organizationId', '')) &&
         request.resource.data.get('submittedBy', '') == request.auth.uid &&
         request.resource.data.get('taskId', '') != '' &&
+        request.resource.data.get('status', 'PENDING') in ['PENDING', 'SUBMITTED', 'PENDING_REVIEW', 'pending', 'submitted', 'pending_review'] &&
+        !request.resource.data.keys().hasAny(['reviewedBy', 'reviewedAt', 'approvedBy', 'approvedAt']) &&
         exists(/databases/$(database)/documents/tasks/$(request.resource.data.get('taskId', ''))) &&
         get(/databases/$(database)/documents/tasks/$(request.resource.data.get('taskId', ''))).data.get('organizationId', '') == request.resource.data.get('organizationId', '') && (
-          (
-            (get(/databases/$(database)/documents/tasks/$(request.resource.data.get('taskId', ''))).data.get('assigneeId', '') == request.auth.uid ||
-             get(/databases/$(database)/documents/tasks/$(request.resource.data.get('taskId', ''))).data.get('creatorId', '') == request.auth.uid) &&
-            request.resource.data.get('status', 'PENDING') in ['PENDING', 'SUBMITTED', 'PENDING_REVIEW'] &&
-            !request.resource.data.keys().hasAny(['reviewedBy', 'reviewedAt', 'approvedBy', 'approvedAt'])
-          ) ||
+          get(/databases/$(database)/documents/tasks/$(request.resource.data.get('taskId', ''))).data.get('assigneeId', '') == request.auth.uid ||
+          get(/databases/$(database)/documents/tasks/$(request.resource.data.get('taskId', ''))).data.get('creatorId', '') == request.auth.uid ||
           isOrgAdmin(request.resource.data.get('organizationId', '')) ||
           isOrgManager(request.resource.data.get('organizationId', ''))
         );

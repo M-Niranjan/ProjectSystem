@@ -466,6 +466,7 @@ export class FirebaseAdminService {
           designation: roleCode === 'ROLE_ADMIN' ? 'System Administrator' : roleCode === 'ROLE_MANAGER' ? 'Project Lead' : 'Software Engineer',
           department: roleCode === 'ROLE_ADMIN' ? 'Executive' : roleCode === 'ROLE_MANAGER' ? 'Management' : 'Engineering',
           status: 'active',
+          active: true,
           joinedAt: FieldValue.serverTimestamp(),
           updatedAt: FieldValue.serverTimestamp(),
         };
@@ -736,6 +737,7 @@ export class FirebaseAdminService {
       role: string;
       roleCode: string;
       status?: string;
+      active?: boolean;
       department?: string;
       designation?: string;
     }
@@ -753,6 +755,7 @@ export class FirebaseAdminService {
       role: member.role,
       roleCode: member.roleCode,
       status: member.status || 'active',
+      active: member.active !== undefined ? Boolean(member.active) : String(member.status || 'active').toLowerCase() === 'active',
       department: member.department || 'Engineering',
       designation: member.designation || 'Member',
       joinedAt: FieldValue.serverTimestamp(),

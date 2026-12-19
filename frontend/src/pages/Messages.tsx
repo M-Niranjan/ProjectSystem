@@ -950,7 +950,7 @@ export default function Messages() {
         const qConversations = query(
           collection(firebaseDb, 'conversations'),
           where('organizationId', '==', orgId),
-          where('participants', 'array-contains', fbUid)
+          where('participantIds', 'array-contains', fbUid)
         );
 
         const unsubscribe = onSnapshot(
@@ -1566,15 +1566,16 @@ export default function Messages() {
       setMessages([]);
     }
 
-    // Set up Firestore listener ONLY for AI Assistant when Firebase Auth is ready (SQLite + Socket.IO is authoritative for DM/Channel/Team)
+    // Set up Firestore realtime listener for active conversation when Firebase Auth is ready
     try {
       const fbUid = firebaseAuth?.currentUser?.uid;
-      if (firebaseDb && fbUid && orgId && selectedConversationType === 'ai') {
+      if (firebaseDb && fbUid && orgId && selectedConversationId) {
         const q = query(
           collection(firebaseDb, 'messages'),
-          where('conversationId', '==', selectedConversationId),
           where('organizationId', '==', orgId),
-          limit(100)
+          where('conversationId', '==', selectedConversationId),
+          orderBy('createdAt', 'desc'),
+          limit(50)
         );
 
         const unsubscribe = onSnapshot(

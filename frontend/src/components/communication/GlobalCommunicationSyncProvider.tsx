@@ -473,38 +473,13 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
             );
 
             if (isCurrentlyViewingConv) {
-              updateDoc(doc(firebaseDb, 'messages', docSnap.id), {
-                status: 'read',
-                isRead: true,
-                readAt: serverTimestamp(),
-                readBy: arrayUnion(String(currentUid)),
-              }).catch(() => {});
-
               if (convId) {
-                const clearPayload: Record<string, any> = {
-                  lastMessageIsRead: true,
-                  lastMessageStatus: 'read',
-                };
-                myIds.forEach((id) => {
-                  clearPayload[`unreadCounts.${id}`] = 0;
-                  clearPayload[`unreadCounts.${id.replace(/\./g, '_')}`] = 0;
-                });
-                updateDoc(doc(firebaseDb, 'conversations', convId), clearPayload).catch(() => {});
+                void markConversationReadRealtime(convId, docSnap.id).catch(() => {});
               }
             } else {
               const muted = convId ? useCommunicationStore.getState().mutedConversations.has(convId) : false;
               if (!muted) shouldPlayChime = true;
-              updateDoc(doc(firebaseDb, 'messages', docSnap.id), {
-                status: 'delivered',
-                deliveredAt: serverTimestamp(),
-                deliveredTo: arrayUnion(String(currentUid)),
-              }).catch(() => {});
-
-              if (convId) {
-                updateDoc(doc(firebaseDb, 'conversations', convId), {
-                  lastMessageStatus: 'delivered',
-                }).catch(() => {});
-              }
+              acknowledgeMessageDelivered(docSnap.id);
             }
           });
 

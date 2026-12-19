@@ -124,9 +124,15 @@ const run = async () => {
       await assertSucceeds(leadADb.collection('tasks').doc('task_a').update({ status: 'COMPLETED', progress: 100 }));
       await assertFails(empADb.collection('tasks').doc('task_a').update({ status: 'IN_PROGRESS' }));
     });
-    await check('8. Employees cannot create fraudulent approved submissions', async () => {
+    await check('8. Employees, Team Leaders & Admins cannot create fraudulent approved submissions', async () => {
       await assertFails(empADb.collection('taskSubmissions').doc('sub_fake').set({
         organizationId: 'org_a', taskId: 'task_a', submittedBy: 'emp_a', status: 'APPROVED'
+      }));
+      await assertFails(leadADb.collection('taskSubmissions').doc('sub_fake_lead').set({
+        organizationId: 'org_a', taskId: 'task_a', submittedBy: 'lead_a', status: 'APPROVED', approvedBy: 'lead_a'
+      }));
+      await assertFails(adminADb.collection('taskSubmissions').doc('sub_fake_admin').set({
+        organizationId: 'org_a', taskId: 'task_a', submittedBy: 'admin_a', status: 'APPROVED'
       }));
       await assertSucceeds(empADb.collection('taskSubmissions').doc('sub_ok').set({
         organizationId: 'org_a', taskId: 'task_a', submittedBy: 'emp_a', status: 'PENDING'
@@ -223,6 +229,21 @@ const run = async () => {
       await assertFails(empADb.collection('tasks').doc('task_cross_proj').set({
         organizationId: 'org_a', projectId: 'proj_b_nonexistent', creatorId: 'emp_a', assigneeId: 'emp_a', status: 'TODO', progress: 0
       }));
+    });
+    await check('17. Membership update requires explicit active/status consistency & denies missing active', async () => {
+      await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        const db = ctx.firestore();
+        await db.collection('users').doc('legacy_no_active').set({ organizationId: 'org_a', active: true, role: 'ROLE_EMPLOYEE' });
+        await db.collection('organizationMembers').doc('org_a_legacy_no_active').set({
+          organizationId: 'org_a', userId: 'legacy_no_active', roleCode: 'ROLE_EMPLOYEE', status: 'active'
+        });
+      });
+      const legacyDb = testEnv.authenticatedContext('legacy_no_active').firestore();
+      await assertFails(legacyDb.collection('projects').doc('proj_a').get());
+      await assertFails(adminADb.collection('organizationMembers').doc('org_a_legacy_no_active').update({ roleCode: 'ROLE_MANAGER' }));
+      await assertFails(adminADb.collection('organizationMembers').doc('org_a_emp_a').update({ status: 'revoked', active: true }));
+      await assertSucceeds(adminADb.collection('organizationMembers').doc('org_a_emp_a').update({ status: 'revoked', active: false }));
+      await assertFails(empADb.collection('projects').doc('proj_a').get());
     });
 
     console.log(`SUMMARY: PASSED=${passed} FAILED=${failed}`);

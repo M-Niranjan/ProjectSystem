@@ -6,7 +6,13 @@ import { firebaseFirestore, FieldValue } from '../config/firebaseAdmin';
 interface SecurityMigrationReport {
   mode: 'dry-run' | 'apply';
   usersScanned: number;
+  membershipsScanned: number;
+  membershipsBackfilledActive: number;
+  membershipsConsistent: number;
   membershipsCreatedOrVerified: number;
+  invalidMembershipDocs: Array<{ docId: string; reason: string }>;
+  conversationsScanned: number;
+  conversationsBackfilledParticipantIds: number;
   plaintextPasswordsFound: number;
   plaintextPasswordsRemoved: number;
   quarantinedUsers: Array<{ uid: string; reason: string }>;
@@ -29,11 +35,106 @@ export async function migrateFirestoreSecurityBaseline(options: { dryRun: boolea
   const report: SecurityMigrationReport = {
     mode: options.dryRun ? 'dry-run' : 'apply',
     usersScanned: 0,
+    membershipsScanned: 0,
+    membershipsBackfilledActive: 0,
+    membershipsConsistent: 0,
     membershipsCreatedOrVerified: 0,
+    invalidMembershipDocs: [],
+    conversationsScanned: 0,
+    conversationsBackfilledParticipantIds: 0,
     plaintextPasswordsFound: 0,
     plaintextPasswordsRemoved: 0,
     quarantinedUsers: [],
   };
+
+  // Phase 1: Backfill missing boolean `active` on existing organizationMembers documents
+  let lastMemberDoc: FirebaseFirestore.QueryDocumentSnapshot | null = null;
+  const MEM_PAGE_SIZE = 300;
+  while (true) {
+    let mq = firebaseFirestore.collection('organizationMembers').orderBy('__name__').limit(MEM_PAGE_SIZE);
+    if (lastMemberDoc) mq = mq.startAfter(lastMemberDoc);
+    const mSnap = await mq.get();
+    if (mSnap.empty) break;
+
+    const mBatch = firebaseFirestore.batch();
+    let mWrites = 0;
+
+    for (const mDoc of mSnap.docs) {
+      report.membershipsScanned++;
+      const mData = mDoc.data() || {};
+      const mOrgId = String(mData.organizationId || '').trim();
+      const mUserId = String(mData.userId || '').trim();
+      const expectedId = `${mOrgId}_${mUserId}`;
+      const rawStatus = String(mData.status || '').trim().toLowerCase();
+
+      if (!mOrgId || !mUserId || mDoc.id !== expectedId) {
+        report.invalidMembershipDocs.push({
+          docId: mDoc.id,
+          reason: !mOrgId || !mUserId ? 'Missing organizationId or userId' : `Doc ID mismatch (expected ${expectedId})`,
+        });
+        continue;
+      }
+
+      if (rawStatus === 'active' && mData.active !== true) {
+        report.membershipsBackfilledActive++;
+        if (!options.dryRun) {
+          mBatch.set(mDoc.ref, { active: true, migratedAt: new Date().toISOString() }, { merge: true });
+          mWrites++;
+        }
+      } else if (
+        ['suspended', 'revoked', 'deactivated', 'disabled', 'inactive', 'deleted'].includes(rawStatus) &&
+        mData.active !== false
+      ) {
+        report.membershipsBackfilledActive++;
+        if (!options.dryRun) {
+          mBatch.set(mDoc.ref, { active: false, migratedAt: new Date().toISOString() }, { merge: true });
+          mWrites++;
+        }
+      } else if (typeof mData.active === 'boolean') {
+        report.membershipsConsistent++;
+      } else {
+        report.invalidMembershipDocs.push({
+          docId: mDoc.id,
+          reason: `Ambiguous membership status '${rawStatus || 'empty'}'`,
+        });
+      }
+    }
+
+    if (!options.dryRun && mWrites > 0) {
+      await mBatch.commit();
+    }
+    lastMemberDoc = mSnap.docs[mSnap.docs.length - 1];
+    if (mSnap.size < MEM_PAGE_SIZE) break;
+  }
+
+  // Phase 1b: Backfill canonical `participantIds` on existing conversations from `participantUids`
+  const convSnap = await firebaseFirestore.collection('conversations').get();
+  if (!convSnap.empty) {
+    const cBatch = firebaseFirestore.batch();
+    let cWrites = 0;
+    for (const cDoc of convSnap.docs) {
+      report.conversationsScanned++;
+      const cData = cDoc.data() || {};
+      if (!Array.isArray(cData.participantIds) || cData.participantIds.length === 0) {
+        const candidateList = Array.isArray(cData.participantUids) && cData.participantUids.length > 0
+          ? cData.participantUids
+          : Array.isArray(cData.participants)
+            ? cData.participants.filter((p: unknown) => typeof p === 'string' && !p.includes('@'))
+            : [];
+        const cleanIds = Array.from(new Set(candidateList.map((x: unknown) => String(x).trim()).filter(Boolean)));
+        if (cleanIds.length > 0) {
+          report.conversationsBackfilledParticipantIds++;
+          if (!options.dryRun) {
+            cBatch.set(cDoc.ref, { participantIds: cleanIds, migratedAt: new Date().toISOString() }, { merge: true });
+            cWrites++;
+          }
+        }
+      }
+    }
+    if (!options.dryRun && cWrites > 0) {
+      await cBatch.commit();
+    }
+  }
 
   let lastDoc: FirebaseFirestore.QueryDocumentSnapshot | null = null;
   const PAGE_SIZE = 300;

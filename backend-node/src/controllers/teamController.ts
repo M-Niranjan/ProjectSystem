@@ -1064,6 +1064,7 @@ export class TeamController {
         try {
           await firebaseFirestore.collection('organizationMembers').doc(memberDocId).set({
             status: newStatus,
+            active: newStatus === 'active',
             updatedAt: FieldValue.serverTimestamp(),
           }, { merge: true });
         } catch (_mErr) {}
