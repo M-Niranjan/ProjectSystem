@@ -30,6 +30,22 @@ function resolveFreshUploadUrl(rawUrl: string | null | undefined, orgId: string)
   return trimmed;
 }
 
+function stripUndefinedDeep<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => stripUndefinedDeep(item)) as unknown as T;
+  }
+  if (value && typeof value === 'object' && !(value instanceof Date)) {
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(value as Record<string, any>)) {
+      if (v !== undefined) {
+        out[k] = stripUndefinedDeep(v);
+      }
+    }
+    return out as T;
+  }
+  return value;
+}
+
 export function safeJsonParse<T>(raw: string | null | undefined, fallback: T): T {
   if (!raw) return fallback;
   try {
@@ -425,15 +441,24 @@ export async function createAndPersistMessage(input: CreateMessageInput) {
       try {
         const msgObj = serializeCommMessage(result.message);
         const convObj = serializeConversationMeta(result.conversation);
+        const msgDoc = stripUndefinedDeep({
+          ...msgObj,
+          messageId: msgObj.id,
+          receiverId: msgObj.receiverId || null,
+          recipientId: msgObj.recipientId || null,
+          createdAt: msgObj.sentAt || now.toISOString(),
+        });
+        const convDoc = stripUndefinedDeep({
+          ...convObj,
+          id: convObj.conversationId,
+          participantIds: convObj.participantIds,
+          participants: convObj.participantIds,
+        });
         const batch = firebaseFirestore.batch();
         batch.set(
           firebaseFirestore.collection('messages').doc(String(msgObj.id)),
           {
-            ...msgObj,
-            messageId: msgObj.id,
-            receiverId: msgObj.receiverId || null,
-            recipientId: msgObj.recipientId || null,
-            createdAt: msgObj.sentAt || now.toISOString(),
+            ...msgDoc,
             updatedAt: FieldValue.serverTimestamp(),
           },
           { merge: true }
@@ -441,10 +466,7 @@ export async function createAndPersistMessage(input: CreateMessageInput) {
         batch.set(
           firebaseFirestore.collection('conversations').doc(String(convObj.conversationId)),
           {
-            ...convObj,
-            id: convObj.conversationId,
-            participantIds: convObj.participantIds,
-            participants: convObj.participantIds,
+            ...convDoc,
             updatedAt: FieldValue.serverTimestamp(),
           },
           { merge: true }

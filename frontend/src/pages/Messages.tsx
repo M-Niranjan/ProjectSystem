@@ -1989,8 +1989,16 @@ export default function Messages() {
     sock?.on('conversation:update', onConversationUpdate);
     window.addEventListener('pms-comm-outbox-flushed', onOutboxFlushed);
 
+    const fallbackPollTimer = window.setInterval(() => {
+      if (cancelled || !isAppTabActive()) return;
+      if (!firestoreUnsubscribeRef.current && !getSocket()?.connected) {
+        void loadBackendMessages();
+      }
+    }, 5000);
+
     return () => {
       cancelled = true;
+      window.clearInterval(fallbackPollTimer);
       controller.abort();
       leaveConversationRoom(selectedConversationId);
       sock?.off('message:new', onMessageNew);

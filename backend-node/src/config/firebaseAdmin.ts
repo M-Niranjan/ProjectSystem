@@ -84,6 +84,11 @@ try {
   if (appInstance) {
     firebaseAdminAuth = getAuth(appInstance);
     firebaseFirestore = getFirestore(appInstance);
+    try {
+      firebaseFirestore.settings({ ignoreUndefinedProperties: true });
+    } catch (_settingsErr) {
+      // Ignore if Firestore settings were already initialized in this process
+    }
     firebaseMessaging = getMessaging(appInstance);
   }
 } catch (err) {

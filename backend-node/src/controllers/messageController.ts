@@ -340,6 +340,75 @@ export class MessageController {
         order: [['lastMessageAt', 'DESC']],
       });
 
+      if (rows.length === 0 && firebaseFirestore && callerIds.length > 0) {
+        const fsSnap = await firebaseFirestore
+          .collection('conversations')
+          .where('organizationId', '==', orgId)
+          .where('participantIds', 'array-contains-any', callerIds.slice(0, 10))
+          .limit(100)
+          .get();
+
+        const fsConvs = fsSnap.docs
+          .map((d) => {
+            const data = d.data() || {};
+            const participants: string[] = Array.isArray(data.participantIds)
+              ? data.participantIds.map(String)
+              : Array.isArray(data.participants)
+                ? data.participants.map(String)
+                : [];
+            const convType = String(data.type || 'dm');
+            if (convType === 'dm' && participants.length > 0 && !hasVerifiedMembership(callerIds, participants)) {
+              return null;
+            }
+            let lastAtIso: string | null = null;
+            if (data.lastMessageAt?.toDate) {
+              lastAtIso = data.lastMessageAt.toDate().toISOString();
+            } else if (data.lastMessageAt?.seconds) {
+              lastAtIso = new Date(data.lastMessageAt.seconds * 1000).toISOString();
+            } else if (typeof data.lastMessageAt === 'string') {
+              lastAtIso = data.lastMessageAt;
+            }
+
+            const rawUnreads = data.unreadCounts && typeof data.unreadCounts === 'object' ? data.unreadCounts : {};
+            let authCount = 0;
+            callerIds.forEach((id) => {
+              const safeId = id.replace(/\./g, '_');
+              if (typeof rawUnreads[id] === 'number') authCount = Math.max(authCount, rawUnreads[id]);
+              if (typeof rawUnreads[safeId] === 'number') authCount = Math.max(authCount, rawUnreads[safeId]);
+            });
+            const normalizedCounts: Record<string, number> = { ...rawUnreads };
+            callerIds.forEach((id) => {
+              normalizedCounts[id] = authCount;
+            });
+
+            return {
+              id: d.id,
+              conversationId: String(data.conversationId || d.id),
+              organizationId: String(data.organizationId || orgId),
+              type: convType,
+              title: String(data.title || 'Conversation'),
+              participantIds: participants,
+              lastMessageId: data.lastMessageId || null,
+              lastMessageText: data.lastMessageText || '',
+              lastMessageAt: lastAtIso,
+              lastSenderId: data.lastSenderId || null,
+              lastSenderName: data.lastSenderName || null,
+              lastMessageStatus: data.lastMessageStatus || 'sent',
+              unreadCount: authCount,
+              unreadCounts: normalizedCounts,
+              revision: Number(data.unreadRevision || data.revision || 0),
+              directKey: data.directKey || null,
+              mutedBy: Array.isArray(data.mutedBy) ? data.mutedBy : [],
+              archivedBy: Array.isArray(data.archivedBy) ? data.archivedBy : [],
+              pinnedBy: Array.isArray(data.pinnedBy) ? data.pinnedBy : [],
+            };
+          })
+          .filter((item): item is NonNullable<typeof item> => Boolean(item))
+          .sort((a, b) => new Date(b.lastMessageAt || 0).getTime() - new Date(a.lastMessageAt || 0).getTime());
+
+        return res.json(fsConvs);
+      }
+
       const authorizedConvs = rows
         .map(serializeConversationMeta)
         .filter((c) => {

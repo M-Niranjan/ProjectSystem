@@ -27,10 +27,17 @@ All code changes, local builds, backend integration tests, Firebase Auth + Fires
    - `frontend/src/components/communication/GlobalCommunicationSyncProvider.tsx` (lines 475–508) now calls authorized backend receipt endpoints: `markConversationReadRealtime(convId, docSnap.id)` and `acknowledgeMessageDelivered(docSnap.id)`.
    - `backend-node/src/services/commService.ts` (`markMessageDelivered`, `markConversationMessagesRead`) now mirrors `status`, `deliveredAt`, `readAt`, `isRead`, `deliveredTo`, `readBy`, and `unreadCounts` to Firestore (and handles Vercel serverless cold-start cases where SQLite has no local rows by updating Firestore directly).
 
+4. **Firestore `undefined`-Property Rejection & Serverless Conversation Fallback**
+   - `backend-node/src/config/firebaseAdmin.ts` now configures `firebaseFirestore.settings({ ignoreUndefinedProperties: true })`, and `backend-node/src/services/commService.ts` adds `stripUndefinedDeep()` before `batch.set(...)` so `serializeCommMessage()` optional fields (`clientTempId`, `fileUrl`, `sender.profilePhoto`, etc.) never cause silent `batch.commit()` failures.
+   - `backend-node/src/controllers/messageController.ts` (`getConversations`) now falls back to Firestore (`conversations` filtered by `organizationId` and `participantIds` `array-contains-any`) when SQLite has no rows (e.g., Vercel serverless cold start).
+   - `frontend/src/pages/Messages.tsx` adds a visibility-aware 5-second REST fallback poll (`loadBackendMessages()`) that runs **only** when neither the Firestore `onSnapshot` listener nor a Socket.IO connection is active.
+
 ---
 
 ## 3. Modified & Added Files
 
+- `backend-node/src/config/firebaseAdmin.ts`
+- `backend-node/src/controllers/messageController.ts`
 - `backend-node/src/services/commService.ts`
 - `backend-node/src/scripts/migrateFirestoreConversations.ts` (new idempotent `--dry-run` / `--apply` migration script)
 - `firestore.indexes.json`
@@ -64,7 +71,7 @@ No production Firestore records were modified during the dry run.
 | Communication Runtime Tests | `node test-communication-runtime.mjs` | `PASSED` | `ALL COMMUNICATION RUNTIME TESTS PASSED` (exit code `0`) |
 | Unread Sync E2E Tests | `node test-unread-sync-e2e.mjs` | `PASSED` | `ALL UNREAD SYNC E2E TESTS PASSED` (exit code `0`) |
 | Multi-Org Security Tests | `node test-multi-org-security.mjs` | `PASSED` | `ALL MULTI-ORG SECURITY TESTS PASSED` (exit code `0`) |
-| Frontend Production Build | `cd frontend; npm run build` | `PASSED` | `✓ built in 1.13s` (exit code `0`) |
+| Frontend Production Build | `cd frontend; npm run build` | `PASSED` | `✓ built in 4.26s` (exit code `0`) |
 | Firebase Emulator Rules Suite | `npx --yes firebase-tools emulators:exec --only auth,firestore --project demo-pms "npm --prefix backend-node run test:rules"` | `PASSED` | `SUMMARY: PASSED=17 FAILED=0` (exit code `0`) |
 | Migration Dry Run | `migrateFirestoreConversations` `--dry-run` | `PASSED` | Exit code `0`; 48/52 messages migratable, 2 conversations quarantined |
 | Physical Laptop ↔ Android Live Test | Live cross-device verification | `NOT VERIFIED` | Pending production index deployment, migration `--apply`, and Vercel deploy |
