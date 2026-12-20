@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Phone, PhoneOff, Video, Sparkles } from 'lucide-react';
+import { Phone, PhoneOff, Video, Users } from 'lucide-react';
 import { useCallStore } from '../../store/useCallStore';
 
 export const IncomingCallPopup: React.FC = () => {
@@ -11,6 +11,11 @@ export const IncomingCallPopup: React.FC = () => {
   if (!incomingCall) return null;
 
   const isVideo = incomingCall.callType === 'video';
+  const isConference = Boolean(incomingCall.isConference);
+  const participantSummary =
+    incomingCall.participantNames && incomingCall.participantNames.length > 0
+      ? `With ${incomingCall.participantNames.slice(0, 3).join(', ')}${incomingCall.participantNames.length > 3 ? ` +${incomingCall.participantNames.length - 3}` : ''}`
+      : 'Ringing...';
 
   return (
     <AnimatePresence>
@@ -45,17 +50,25 @@ export const IncomingCallPopup: React.FC = () => {
 
             {/* Caller Info & Badges */}
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5">
-                <span className="text-[11px] font-bold tracking-wider uppercase px-2 py-0.5 rounded-full bg-[var(--accent-light)] text-[var(--accent-primary)] border border-[var(--border-glass-highlight)]">
-                  Incoming {isVideo ? 'Video' : 'Audio'} Call
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="text-[11px] font-bold tracking-wider uppercase px-2 py-0.5 rounded-full bg-[var(--accent-light)] text-[var(--accent-primary)] border border-[var(--border-glass-highlight)] inline-flex items-center gap-1">
+                  {isConference && <Users className="w-3 h-3" />}
+                  {isConference ? 'Conference' : 'Incoming'} {isVideo ? 'Video' : 'Audio'} Call
                 </span>
+                {isConference && incomingCall.participantCount && (
+                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-blue-500/15 text-blue-400">
+                    {incomingCall.participantCount} people
+                  </span>
+                )}
               </div>
               <h4 className="text-base font-bold text-[var(--text-primary)] truncate mt-1">
-                {incomingCall.callerName}
+                {isConference && incomingCall.title ? incomingCall.title : incomingCall.callerName}
               </h4>
-              <p className="text-xs text-[var(--text-secondary)] flex items-center gap-1.5 mt-0.5">
-                <span className="w-2 h-2 rounded-full bg-[var(--status-success)] animate-pulse" />
-                <span>Ringing...</span>
+              <p className="text-xs text-[var(--text-secondary)] flex items-center gap-1.5 mt-0.5 truncate">
+                <span className="w-2 h-2 rounded-full bg-[var(--status-success)] animate-pulse shrink-0" />
+                <span className="truncate">
+                  {isConference ? `${incomingCall.callerName} invited • ${participantSummary}` : 'Ringing...'}
+                </span>
               </p>
             </div>
           </div>
@@ -79,7 +92,7 @@ export const IncomingCallPopup: React.FC = () => {
               title="Accept Call"
             >
               <Phone className="w-4 h-4 fill-current" />
-              <span>Accept</span>
+              <span>{isConference ? 'Join Call' : 'Accept'}</span>
             </button>
           </div>
         </motion.div>

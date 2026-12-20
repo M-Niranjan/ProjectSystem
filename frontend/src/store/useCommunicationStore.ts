@@ -100,6 +100,7 @@ interface CommunicationState {
   typingUsers: Record<string, { userId: number | string; userName: string; activity?: 'typing' | 'recording' | 'uploading' }>;
   unreadCounts: Record<string, number>; // key: "ch_1" or "dm_101"
   unreadRevisions: Record<string, number>;
+  orgContacts: ContactItem[];
   applyUnreadUpdate: (update: { conversationId: string; count: number; revision: number }) => void;
   mutedConversations: Set<string>;
   archivedConversations: Set<string>;
@@ -123,6 +124,7 @@ interface CommunicationState {
   setMessageSearchQuery: (query: string) => void;
 
   setOnlineStatus: (userId: number | string, online: boolean, info?: Partial<PresenceInfo>) => void;
+  setOrgContacts: (contacts: ContactItem[]) => void;
   setPresenceBatch: (entries: Array<{ userId: string; sqlUserId?: number | null } & PresenceInfo>) => void;
   setTypingStatus: (key: string, user: { userId: number | string; userName: string; activity?: 'typing' | 'recording' | 'uploading' } | null) => void;
   clearUnread: (key: string) => void;
@@ -158,6 +160,7 @@ export const useCommunicationStore = create<CommunicationState>((set, get) => ({
   typingUsers: {},
   unreadCounts: {},
   unreadRevisions: {},
+  orgContacts: [],
   mutedConversations: new Set<string>(),
   archivedConversations: new Set<string>(),
   socketConnected: false,
@@ -344,6 +347,7 @@ export const useCommunicationStore = create<CommunicationState>((set, get) => ({
   setArchivedConversations: (keys) => set({ archivedConversations: new Set(keys) }),
 
   setSocketConnected: (connected) => set({ socketConnected: connected }),
+  setOrgContacts: (contacts) => set({ orgContacts: contacts }),
 
   setReplyToMessage: (msg) => set({ replyToMessage: msg }),
   setEditingMessage: (msg) => set({ editingMessage: msg }),

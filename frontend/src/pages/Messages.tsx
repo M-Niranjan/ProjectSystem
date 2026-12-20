@@ -112,6 +112,8 @@ import MessageComposer from '../components/communication/MessageComposer';
 import PremiumPdfViewerModal from '../components/common/PremiumPdfViewerModal';
 import MessageStatus from '../components/communication/MessageStatus';
 import MessageInfoModal from '../components/communication/MessageInfoModal';
+import ConferenceCallPickerModal from '../components/communication/ConferenceCallPickerModal';
+import { ConferenceParticipantProfile } from '../services/webrtc';
 import {
   getSocket,
   joinConversationRoom,
@@ -234,8 +236,12 @@ export default function Messages() {
 
   // Navigation rail tab & filter
   const [navRailTab, setNavRailTab] = useState<'chats' | 'teams' | 'channels' | 'calls' | 'ai' | 'starred' | 'settings'>('chats');
-  const [chatFilter, setChatFilter] = useState<'all' | 'unread' | 'dms' | 'teams' | 'channels'>('all');
+  const [chatFilter, setChatFilter] = useState<'all' | 'unread' | 'dms' | 'teams' | 'channels' | 'calls'>('all');
   const [mobileView, setMobileView] = useState<'list' | 'chat'>('list');
+
+  const [isConferencePickerOpen, setIsConferencePickerOpen] = useState(false);
+  const [conferencePickerCallType, setConferencePickerCallType] = useState<'video' | 'audio'>('video');
+  const [conferencePickerTitle, setConferencePickerTitle] = useState<string>('');
 
   // Lock document scroll and rubber-banding on mobile so page is 100% constant / immoveable
   useEffect(() => {
@@ -745,6 +751,7 @@ export default function Messages() {
       } catch (err) { }
 
       setContacts([AI_CONTACT, ...memberList]);
+      useCommunicationStore.getState().setOrgContacts(memberList);
     } catch (e) { }
 
     // Channels / Projects (strictly derived from actual authorized workspace projects/channels — no fake channels)
@@ -2769,6 +2776,13 @@ export default function Messages() {
 
   // Real WebRTC Call Action
   const initiateCall = useCallStore((s) => s.initiateCall);
+  const initiateConferenceCall = useCallStore((s) => s.initiateConferenceCall);
+
+  const openConferencePicker = (type: 'video' | 'audio' = 'video', title: string = '') => {
+    setConferencePickerCallType(type);
+    setConferencePickerTitle(title);
+    setIsConferencePickerOpen(true);
+  };
 
   const handleStartCall = (type: 'video' | 'audio') => {
     if (selectedConversationType === 'dm' && selectedUserId) {
@@ -2783,8 +2797,14 @@ export default function Messages() {
         receiverAvatar,
         callType: type,
       });
+    } else if (selectedConversationType === 'channel' || selectedConversationType === 'team') {
+      const groupName =
+        selectedConversationType === 'channel'
+          ? activeChannelObj?.name || 'Channel Conference'
+          : activeTeamObj?.name || 'Team Conference';
+      openConferencePicker(type, groupName);
     } else {
-      showToast('Calls are supported for 1-on-1 direct conversations');
+      openConferencePicker(type, '');
     }
   };
 
@@ -3365,6 +3385,21 @@ export default function Messages() {
             )}
           </button>
 
+          {/* Calls & Conference Hub Icon */}
+          <button
+            onClick={() => {
+              setNavRailTab('calls');
+              setChatFilter('calls');
+            }}
+            className={`w-10 h-10 rounded-xl flex items-center justify-center relative transition-all cursor-pointer ${navRailTab === 'calls'
+              ? 'bg-[var(--bg-active-nav)] text-emerald-400'
+              : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)] hover:bg-[var(--bg-active-nav)]'
+              }`}
+            title="Calls & Conference"
+          >
+            <Phone className="w-5 h-5" />
+          </button>
+
           {/* AI Assistant Icon */}
           <button
             onClick={() => handleSelectConversation('ai', AI_ASSISTANT_ID)}
@@ -3604,18 +3639,22 @@ export default function Messages() {
           <div className="hidden md:flex p-3.5 sm:p-4 border-b border-[var(--border-color)] bg-[var(--bg-elevated)] items-center justify-between shrink-0">
             <div className="flex items-center gap-2">
               <h2 className="font-semibold text-xl text-[var(--text-primary)] tracking-tight">
-                {chatFilter === 'channels'
-                  ? 'Team Channels'
-                  : chatFilter === 'teams'
-                    ? 'Team Chats'
-                    : chatFilter === 'unread'
-                      ? 'Unread Messages'
-                      : chatFilter === 'dms'
-                        ? 'Direct Messages'
-                        : 'All Messages'}
+                {chatFilter === 'calls'
+                  ? 'Calls & Conference'
+                  : chatFilter === 'channels'
+                    ? 'Team Channels'
+                    : chatFilter === 'teams'
+                      ? 'Team Chats'
+                      : chatFilter === 'unread'
+                        ? 'Unread Messages'
+                        : chatFilter === 'dms'
+                          ? 'Direct Messages'
+                          : 'All Messages'}
               </h2>
               <span className="px-2 py-0.5 rounded-full bg-[var(--bg-card)] border border-[var(--border-color)] text-[11px] font-semibold text-[var(--text-secondary)]">
-                {unifiedSortedList.length}
+                {chatFilter === 'calls'
+                  ? contacts.filter((c) => c.id !== AI_ASSISTANT_ID).length
+                  : unifiedSortedList.length}
               </span>
             </div>
 
@@ -3683,6 +3722,16 @@ export default function Messages() {
                   </button>
                   <button
                     onClick={() => {
+                      openConferencePicker('video', '');
+                      setIsHeaderMenuOpen(false);
+                    }}
+                    className="w-full px-4 py-2.5 text-left hover:bg-[var(--bg-active-nav)] flex items-center gap-2.5 text-[var(--text-secondary)] cursor-pointer"
+                  >
+                    <Video className="w-4 h-4 text-emerald-400" />
+                    <span>New conference call</span>
+                  </button>
+                  <button
+                    onClick={() => {
                       setIsDocumentPickerOpen(true);
                       setIsHeaderMenuOpen(false);
                     }}
@@ -3734,6 +3783,7 @@ export default function Messages() {
               { id: 'dms', label: 'Direct', count: dmUnreadCount },
               { id: 'teams', label: 'Groups', count: teamUnreadCount },
               { id: 'channels', label: 'Channels', count: channelUnreadCount },
+              { id: 'calls', label: 'Calls', count: 0 },
             ].map((f) => (
               <button
                 key={f.id}
@@ -3742,6 +3792,8 @@ export default function Messages() {
                   if (f.id === 'dms') setNavRailTab('chats');
                   if (f.id === 'teams') setNavRailTab('teams');
                   if (f.id === 'channels') setNavRailTab('channels');
+                  if (f.id === 'calls') setNavRailTab('calls');
+                  if (f.id === 'all' || f.id === 'unread') setNavRailTab('chats');
                 }}
                 className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer flex items-center gap-1.5 ${chatFilter === f.id
                   ? 'bg-blue-600 text-white font-bold shadow-md shadow-blue-500/25 border border-blue-400/30'
@@ -3758,8 +3810,125 @@ export default function Messages() {
             ))}
           </div>
 
-          {/* Dynamic Scrollable Conversation List */}
+          {/* Dynamic Scrollable Conversation List OR Calls & Conference Section */}
           <div className="flex-1 overflow-y-auto overscroll-contain divide-y divide-[var(--border-color)] custom-scroll-area pb-24">
+            {chatFilter === 'calls' ? (
+              <div className="divide-y divide-[var(--border-color)]">
+                {/* Conference Call Starter Banner */}
+                <div className="p-3.5 space-y-2.5 bg-[var(--bg-elevated)]/40">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                      Start Conference Call
+                    </span>
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-400">
+                      2–8 People
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openConferencePicker('video', '')}
+                      className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-sm transition-all cursor-pointer active:scale-95"
+                    >
+                      <Video className="w-4 h-4" />
+                      <span>Video Conference</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openConferencePicker('audio', '')}
+                      className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-sm transition-all cursor-pointer active:scale-95"
+                    >
+                      <Phone className="w-4 h-4" />
+                      <span>Audio Conference</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Quick Direct Dial List */}
+                <div className="px-3.5 py-2 bg-[var(--bg-card)]">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                    Quick Call Teammates
+                  </span>
+                </div>
+                {contacts
+                  .filter((c) => {
+                    if (c.id === AI_ASSISTANT_ID) return false;
+                    if (!searchQuery.trim()) return true;
+                    const q = searchQuery.toLowerCase();
+                    return (
+                      c.name?.toLowerCase().includes(q) ||
+                      c.email?.toLowerCase().includes(q)
+                    );
+                  })
+                  .map((contact) => {
+                    const cUid = String(contact.uid || contact.id);
+                    const isOnline = Boolean(presenceMap[cUid]?.isOnline ?? contact.isOnline);
+                    return (
+                      <div
+                        key={cUid}
+                        className="flex items-center justify-between gap-3 px-3.5 py-3 hover:bg-[var(--bg-elevated)] transition-colors"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="relative shrink-0">
+                            <img
+                              src={resolveAvatar(contact.profilePhoto, contact.name)}
+                              alt={contact.name}
+                              className="w-10 h-10 rounded-full object-cover ring-1 ring-[var(--border-color)]"
+                            />
+                            <span
+                              className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-[var(--bg-card)] ${
+                                isOnline ? 'bg-emerald-500' : 'bg-[var(--text-muted)]'
+                              }`}
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-[var(--text-primary)] truncate">
+                              {contact.name}
+                            </p>
+                            <p className="text-[11px] text-[var(--text-muted)] truncate">
+                              {contact.designation || contact.department || contact.email}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              initiateCall({
+                                receiverId: cUid,
+                                receiverName: contact.name,
+                                receiverAvatar: contact.profilePhoto,
+                                callType: 'audio',
+                              })
+                            }
+                            className="p-2 rounded-full bg-[var(--bg-elevated)] hover:bg-emerald-500/20 text-[var(--text-secondary)] hover:text-emerald-400 transition-colors cursor-pointer"
+                            title={`Audio Call ${contact.name}`}
+                          >
+                            <Phone className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              initiateCall({
+                                receiverId: cUid,
+                                receiverName: contact.name,
+                                receiverAvatar: contact.profilePhoto,
+                                callType: 'video',
+                              })
+                            }
+                            className="p-2 rounded-full bg-[var(--bg-elevated)] hover:bg-blue-500/20 text-[var(--text-secondary)] hover:text-blue-400 transition-colors cursor-pointer"
+                            title={`Video Call ${contact.name}`}
+                          >
+                            <Video className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+              </div>
+            ) : (
+            <>
             {unifiedSortedList.map((item) => {
               const isSelected = selectedConversationId === item.convId;
 
@@ -3878,6 +4047,8 @@ export default function Messages() {
                 )}
               </div>
             )}
+            </>
+            )}
           </div>
 
           {/* Floating Action Button */}
@@ -3939,7 +4110,7 @@ export default function Messages() {
               Select an employee or project channel from the directory to start messaging. Send project files, collaborate with teammates, or consult the AI Assistant.
             </p>
 
-            <div className="grid grid-cols-3 gap-6 sm:gap-10 max-w-md w-full mb-12">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-5 sm:gap-8 max-w-xl w-full mb-12">
               <button
                 onClick={() => setIsDocumentPickerOpen(true)}
                 className="flex flex-col items-center gap-2 group cursor-pointer focus:outline-none"
@@ -3967,6 +4138,21 @@ export default function Messages() {
                     Add contact
                   </span>
                   <span className="text-[10px] text-[var(--text-muted)]">Start direct message</span>
+                </div>
+              </button>
+
+              <button
+                onClick={() => openConferencePicker('video', '')}
+                className="flex flex-col items-center gap-2 group cursor-pointer focus:outline-none"
+              >
+                <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-[var(--bg-elevated)] group-hover:bg-[var(--bg-active-nav)] border border-emerald-500/40 text-emerald-400 flex items-center justify-center shadow-lg transition-all duration-200 group-hover:scale-110 active:scale-95">
+                  <Video className="w-6 h-6 sm:w-7 sm:h-7" />
+                </div>
+                <div className="text-center">
+                  <span className="block text-xs sm:text-sm font-semibold text-[var(--text-primary)] group-hover:text-emerald-400 transition-colors">
+                    Conference call
+                  </span>
+                  <span className="text-[10px] text-[var(--text-muted)]">Group audio or video</span>
                 </div>
               </button>
 
@@ -5815,6 +6001,23 @@ export default function Messages() {
         isGroup={selectedConversationType === 'channel' || selectedConversationType === 'team'}
         contacts={contacts}
         onClose={() => setMessageInfoTarget(null)}
+      />
+
+      {/* Multi-Party Conference Call Picker Modal */}
+      <ConferenceCallPickerModal
+        isOpen={isConferencePickerOpen}
+        onClose={() => setIsConferencePickerOpen(false)}
+        mode="new"
+        defaultCallType={conferencePickerCallType}
+        defaultTitle={conferencePickerTitle}
+        contacts={contacts}
+        onConfirm={async (participants: ConferenceParticipantProfile[], callType, title) => {
+          await initiateConferenceCall({
+            participants,
+            callType,
+            title,
+          });
+        }}
       />
     </div>
   );
