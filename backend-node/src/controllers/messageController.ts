@@ -346,7 +346,8 @@ export class MessageController {
         order: [['lastMessageAt', 'DESC']],
       });
 
-      if (rows.length === 0 && firebaseFirestore && callerIds.length > 0) {
+      let fsConvs: any[] = [];
+      if (firebaseFirestore && callerIds.length > 0) {
         const fsSnap = await firebaseFirestore
           .collection('conversations')
           .where('organizationId', '==', orgId)
@@ -354,7 +355,7 @@ export class MessageController {
           .limit(100)
           .get();
 
-        const fsConvs = fsSnap.docs
+        fsConvs = fsSnap.docs
           .map((d) => {
             const data = d.data() || {};
             const participants: string[] = Array.isArray(data.participantIds)
@@ -377,11 +378,25 @@ export class MessageController {
 
             const rawUnreads = data.unreadCounts && typeof data.unreadCounts === 'object' ? data.unreadCounts : {};
             let authCount = 0;
+            let foundNested = false;
             callerIds.forEach((id) => {
               const safeId = id.replace(/\./g, '_');
-              if (typeof rawUnreads[id] === 'number') authCount = Math.max(authCount, rawUnreads[id]);
-              if (typeof rawUnreads[safeId] === 'number') authCount = Math.max(authCount, rawUnreads[safeId]);
+              if (typeof rawUnreads[id] === 'number') {
+                authCount = Math.max(authCount, rawUnreads[id]);
+                foundNested = true;
+              }
+              if (typeof rawUnreads[safeId] === 'number') {
+                authCount = Math.max(authCount, rawUnreads[safeId]);
+                foundNested = true;
+              }
             });
+            if (!foundNested) {
+              callerIds.forEach((id) => {
+                const safeId = id.replace(/\./g, '_');
+                if (typeof data[`unreadCounts.${id}`] === 'number') authCount = Math.max(authCount, data[`unreadCounts.${id}`]);
+                if (typeof data[`unreadCounts.${safeId}`] === 'number') authCount = Math.max(authCount, data[`unreadCounts.${safeId}`]);
+              });
+            }
             const normalizedCounts: Record<string, number> = { ...rawUnreads };
             callerIds.forEach((id) => {
               normalizedCounts[id] = authCount;
@@ -412,7 +427,9 @@ export class MessageController {
           .filter((item): item is NonNullable<typeof item> => Boolean(item))
           .sort((a, b) => new Date(b.lastMessageAt || 0).getTime() - new Date(a.lastMessageAt || 0).getTime());
 
-        return res.json(fsConvs);
+        if (rows.length === 0) {
+          return res.json(fsConvs);
+        }
       }
 
       const authorizedConvs = rows
@@ -474,6 +491,31 @@ export class MessageController {
           unreadCounts: normalizedCounts,
         };
       });
+
+      if (fsConvs.length > 0) {
+        const byConvId = new Map<string, any>();
+        for (const fc of fsConvs) {
+          byConvId.set(fc.conversationId, fc);
+        }
+        for (const sc of filtered) {
+          const existing = byConvId.get(sc.conversationId);
+          if (!existing) {
+            byConvId.set(sc.conversationId, sc);
+          } else {
+            const scRev = Number(sc.revision || 0);
+            const fsRev = Number(existing.revision || 0);
+            const scTime = sc.lastMessageAt ? new Date(sc.lastMessageAt).getTime() : 0;
+            const fsTime = existing.lastMessageAt ? new Date(existing.lastMessageAt).getTime() : 0;
+            if (scRev > fsRev || (scRev === fsRev && scTime > fsTime)) {
+              byConvId.set(sc.conversationId, sc);
+            }
+          }
+        }
+        const mergedConvs = Array.from(byConvId.values()).sort(
+          (a, b) => new Date(b.lastMessageAt || 0).getTime() - new Date(a.lastMessageAt || 0).getTime()
+        );
+        return res.json(mergedConvs);
+      }
 
       return res.json(filtered);
     } catch (err: any) {

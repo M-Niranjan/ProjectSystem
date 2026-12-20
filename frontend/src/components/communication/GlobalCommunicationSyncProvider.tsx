@@ -81,22 +81,20 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
 
   const myIdsKey = myIds.join(',');
   const deliveryUnsubRef = useRef<(() => void) | null>(null);
+  const convSyncUnsubRef = useRef<(() => void) | null>(null);
   const openConvRef = useRef<string | null>(currentOpenConversationId);
 
   useEffect(() => {
     openConvRef.current = currentOpenConversationId;
   }, [currentOpenConversationId]);
 
-  // 1. SOCKET.IO REAL-TIME CONNECTION, HEARTBEAT, PRESENCE & RECEIPTS
+  // 1. SOCKET.IO + SERVERLESS REST HYDRATION, HEARTBEAT, PRESENCE & RECEIPTS
   useEffect(() => {
     if (!token || !user) {
       disconnectSocket();
       useCommunicationStore.getState().setSocketConnected(false);
       return;
     }
-
-    const socket = connectSocket(token, orgId);
-    if (!socket) return;
 
     const flushOutbox = async () => {
       if (!navigator.onLine) return;
@@ -133,6 +131,12 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
             const conversationId = String(conv.conversationId || conv.id || '');
             if (!conversationId) continue;
 
+            const isViewingNow = Boolean(
+              openConvRef.current &&
+                openConvRef.current === conversationId &&
+                isAppTabActive()
+            );
+
             if (
               Number.isSafeInteger(conv.unreadCount) &&
               conv.unreadCount >= 0 &&
@@ -141,7 +145,7 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
             ) {
               useCommunicationStore.getState().applyUnreadUpdate({
                 conversationId,
-                count: conv.unreadCount,
+                count: isViewingNow ? 0 : conv.unreadCount,
                 revision: conv.revision,
               });
             }
@@ -167,6 +171,30 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
         }
       } catch {}
     };
+
+    const socket = connectSocket(token, orgId);
+    if (!socket) {
+      useCommunicationStore.getState().setSocketConnected(false);
+      void hydrateBackendCommunicationState();
+      void flushOutbox();
+
+      const handleOnlineFallback = () => {
+        void hydrateBackendCommunicationState();
+        void flushOutbox();
+      };
+      const handleVisibilityFallback = () => {
+        if (document.visibilityState === 'visible') {
+          void hydrateBackendCommunicationState();
+        }
+      };
+
+      window.addEventListener('online', handleOnlineFallback);
+      window.addEventListener('visibilitychange', handleVisibilityFallback);
+      return () => {
+        window.removeEventListener('online', handleOnlineFallback);
+        window.removeEventListener('visibilitychange', handleVisibilityFallback);
+      };
+    }
 
     const onConnect = () => {
       useCommunicationStore.getState().setSocketConnected(true);
@@ -503,9 +531,113 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
         deliveryUnsubRef.current = null;
       }
     };
-  }, [currentUid, myIdsKey, token, currentOpenConversationId]);
+  }, [currentUid, fbAuthUid, orgId, myIdsKey, token, currentOpenConversationId]);
 
-  // 4. Authoritative SQLite + Socket.IO handles all ordinary conversation unread counts (no Firestore unread overwrite).
+  // 4. FIRESTORE GLOBAL CONVERSATIONS UNREAD SYNC (ensures live unread badges across Navbar, Sidebar & Messages on Vercel/serverless)
+  useEffect(() => {
+    if (!firebaseDb || !fbAuthUid || !orgId || !token) {
+      if (convSyncUnsubRef.current) {
+        convSyncUnsubRef.current();
+        convSyncUnsubRef.current = null;
+      }
+      return;
+    }
+
+    try {
+      const qConvs = query(
+        collection(firebaseDb, 'conversations'),
+        where('organizationId', '==', orgId),
+        where('participantIds', 'array-contains', fbAuthUid)
+      );
+
+      const unsubscribe = onSnapshot(
+        qConvs,
+        (snapshot) => {
+          const mutedKeys: string[] = [];
+          const archivedKeys: string[] = [];
+
+          snapshot.docs.forEach((docSnap) => {
+            const data = docSnap.data() || {};
+            const conversationId = String(data.conversationId || docSnap.id || '').trim();
+            if (!conversationId) return;
+
+            let unreadForMe = 0;
+            let foundNested = false;
+            if (data.unreadCounts && typeof data.unreadCounts === 'object') {
+              for (const id of myIds) {
+                const safeId = id.replace(/\./g, '_');
+                if (typeof data.unreadCounts[id] === 'number') {
+                  unreadForMe = Math.max(unreadForMe, data.unreadCounts[id]);
+                  foundNested = true;
+                }
+                if (typeof data.unreadCounts[safeId] === 'number') {
+                  unreadForMe = Math.max(unreadForMe, data.unreadCounts[safeId]);
+                  foundNested = true;
+                }
+              }
+            }
+            if (!foundNested) {
+              for (const id of myIds) {
+                const safeId = id.replace(/\./g, '_');
+                if (typeof data[`unreadCounts.${id}`] === 'number') {
+                  unreadForMe = Math.max(unreadForMe, data[`unreadCounts.${id}`]);
+                }
+                if (typeof data[`unreadCounts.${safeId}`] === 'number') {
+                  unreadForMe = Math.max(unreadForMe, data[`unreadCounts.${safeId}`]);
+                }
+              }
+            }
+
+            const lastSender = String(data.lastSenderId || '');
+            const isFromMe = myIds.includes(lastSender);
+            if (!isFromMe && data.lastMessageIsRead === false && unreadForMe === 0) {
+              unreadForMe = 1;
+            }
+
+            const isViewingNow = Boolean(
+              openConvRef.current &&
+                openConvRef.current === conversationId &&
+                isAppTabActive()
+            );
+
+            const rawRev = Number(data.unreadRevision ?? data.revision ?? 0);
+            const revision = Number.isSafeInteger(rawRev) && rawRev >= 0 ? rawRev : 0;
+
+            useCommunicationStore.getState().applyUnreadUpdate({
+              conversationId,
+              count: isViewingNow ? 0 : unreadForMe,
+              revision,
+            });
+
+            if (Array.isArray(data.mutedBy) && data.mutedBy.some((id: string) => myIds.includes(String(id)))) {
+              mutedKeys.push(conversationId);
+            }
+            if (Array.isArray(data.archivedBy) && data.archivedBy.some((id: string) => myIds.includes(String(id)))) {
+              archivedKeys.push(conversationId);
+            }
+          });
+
+          if (mutedKeys.length > 0) useCommunicationStore.getState().setMutedConversations(mutedKeys);
+          if (archivedKeys.length > 0) useCommunicationStore.getState().setArchivedConversations(archivedKeys);
+        },
+        (err) => {
+          console.warn('Global conversations unread sync notice:', err.message);
+        }
+      );
+
+      convSyncUnsubRef.current = unsubscribe;
+    } catch (err) {
+      console.warn('Could not establish global conversations unread listener:', err);
+    }
+
+    return () => {
+      if (convSyncUnsubRef.current) {
+        convSyncUnsubRef.current();
+        convSyncUnsubRef.current = null;
+      }
+    };
+  }, [fbAuthUid, orgId, myIdsKey, token]);
+
   return <>{children}</>;
 };
 

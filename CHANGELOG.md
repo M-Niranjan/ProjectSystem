@@ -2,6 +2,19 @@
 
 All notable changes to this repository must be documented here with date, affected module, root cause, modified files, implemented solution, security/database impact, test results, and remaining limitations.
 
+## 2026-12-20 — Real-Time Unread Message Badges & Serverless Conversation Sync Fix
+- **Affected Modules**: `frontend/src/components/communication/GlobalCommunicationSyncProvider.tsx`, `frontend/src/pages/Messages.tsx`, `backend-node/src/services/commService.ts`, `backend-node/src/controllers/messageController.ts`.
+- **Root Causes**:
+  - `Messages.tsx` `conversations` Firestore `onSnapshot` computed `newUnreads` and `unreadCount` into `convMetaMap` but discarded them without calling `useCommunicationStore.getState().applyUnreadUpdate(...)` or `setUnreadMap`, while DM rows read `storeUnreadCounts[convId]` and Channel/Team rows read `unreadMap[convId]`.
+  - `GlobalCommunicationSyncProvider.tsx` returned early when Socket.IO was disabled (`connectSocket` returns `null` on Vercel deployments), skipping initial `/api/messages/conversations` hydration and lacking a real-time Firestore `conversations` unread listener.
+  - `commService.ts` wrote dot-notation `'unreadCounts.<id>'` keys via `batch.set(..., { merge: true })` and did not seed existing Firestore `unreadCounts`/`unreadRevision` on serverless cold starts, while `MessageController.getConversations` skipped Firestore whenever local `/tmp/database.sqlite` contained even one partial row.
+- **Implemented Solution**:
+  - Updated `GlobalCommunicationSyncProvider.tsx` to hydrate backend communication state even when `socket` is `null` (serverless/Vercel) and added a real-time Firestore `conversations` `onSnapshot` listener calling `applyUnreadUpdate` (zeroing only the actively viewed visible conversation).
+  - Updated `Messages.tsx` to dispatch `applyUnreadUpdate` + `setUnreadMap` from Firestore `conversations` snapshots and backend hydration (checking live `currentOpenConversationId` instead of stale closure state), removed the duplicate `setConvMetaMap` pass, and unified Channel/Team/DM unread lookup (`resolveUnreadCount`) across `storeUnreadCounts`, `storeUnreadRevisions`, `unreadMap`, and `meta.unreadCount`.
+  - Updated `commService.ts` to seed Firestore `unreadCounts`/`unreadRevision` on cold-start sends, write nested `unreadCounts` + monotonic `unreadRevision` on reads, and updated `MessageController.getConversations` to merge Firestore conversations alongside partial SQLite rows when `firebaseFirestore` is active.
+- **Security & Database Impact**: Preserves strict `organizationId`, `participantIds`, and active-tab visibility isolation; prevents stale flat dot-notation unread keys and serverless cold-start unread resets.
+- **Test Results**: `backend-node` `npm run build` (`PASSED`), `frontend` `npm run build` (`PASSED`), `oxlint` on `GlobalCommunicationSyncProvider.tsx` (`PASSED` — 0 errors, 2 pre-existing warnings), `test-unread-sync-e2e.mjs` (`PASSED`), `test-communication-runtime.mjs` (`PASSED`), `test-multi-org-security.mjs` (`PASSED`). Live Vercel/mobile multi-user UI test remains `NOT VERIFIED` in the offline sandbox.
+
 ## 2026-12-20 — Sender-Side Duplicate Message Elimination, Deduplication & Socket/Serverless Optimization
 - **Affected Modules**: `frontend/src/utils/messageMerge.ts`, `frontend/src/store/useCommunicationStore.ts`, `frontend/src/components/communication/MessageComposer.tsx`, `frontend/src/pages/Messages.tsx`, `backend-node/src/services/commService.ts`, `backend-node/src/services/socketService.ts`, `backend-node/src/controllers/messageController.ts`.
 - **Root Causes**:

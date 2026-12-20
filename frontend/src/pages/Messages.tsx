@@ -298,11 +298,7 @@ export default function Messages() {
 
   const setCurrentOpenConversationId = useCommunicationStore((s) => s.setCurrentOpenConversationId);
   const storeUnreadCounts = useCommunicationStore((s) => s.unreadCounts);
-  const getConversationUnreadCount = useCallback((conversationId: string | undefined): number => {
-    if (!conversationId) return 0;
-    const count = storeUnreadCounts[conversationId];
-    return Number.isSafeInteger(count) && count > 0 ? count : 0;
-  }, [storeUnreadCounts]);
+  const storeUnreadRevisions = useCommunicationStore((s) => s.unreadRevisions);
   const presenceMap = useCommunicationStore((s) => s.presenceMap);
   const storeTypingUsers = useCommunicationStore((s) => s.typingUsers);
   const mutedConversations = useCommunicationStore((s) => s.mutedConversations);
@@ -985,59 +981,71 @@ export default function Messages() {
               ].filter(Boolean)));
 
               let unreadForMe = 0;
-              // 1. Nested map check
+              let foundNestedUnread = false;
+              // 1. Nested map check (authoritative)
               if (data.unreadCounts && typeof data.unreadCounts === 'object') {
                 for (const id of myIds) {
                   const safeId = id.replace(/\./g, '_');
                   if (typeof data.unreadCounts[id] === 'number') {
                     unreadForMe = Math.max(unreadForMe, data.unreadCounts[id]);
+                    foundNestedUnread = true;
                   }
                   if (typeof data.unreadCounts[safeId] === 'number') {
                     unreadForMe = Math.max(unreadForMe, data.unreadCounts[safeId]);
+                    foundNestedUnread = true;
                   }
                 }
               }
-              // 2. Flat dot-notation check
-              for (const id of myIds) {
-                const safeId = id.replace(/\./g, '_');
-                const flatKey = `unreadCounts.${id}`;
-                if (typeof data[flatKey] === 'number') {
-                  unreadForMe = Math.max(unreadForMe, data[flatKey]);
-                }
-                const safeFlatKey = `unreadCounts.${safeId}`;
-                if (typeof data[safeFlatKey] === 'number') {
-                  unreadForMe = Math.max(unreadForMe, data[safeFlatKey]);
+              // 2. Flat dot-notation fallback ONLY when nested map has no matching entry
+              if (!foundNestedUnread) {
+                for (const id of myIds) {
+                  const safeId = id.replace(/\./g, '_');
+                  const flatKey = `unreadCounts.${id}`;
+                  if (typeof data[flatKey] === 'number') {
+                    unreadForMe = Math.max(unreadForMe, data[flatKey]);
+                  }
+                  const safeFlatKey = `unreadCounts.${safeId}`;
+                  if (typeof data[safeFlatKey] === 'number') {
+                    unreadForMe = Math.max(unreadForMe, data[safeFlatKey]);
+                  }
                 }
               }
 
-              // 3. Dot fallback if last message was sent by someone else and not marked read
+              // 3. Fallback if last message was sent by someone else and not marked read
               const lastSender = String(data.lastSenderId || '');
               const isMe = myIds.includes(lastSender);
               if (!isMe && data.lastMessageIsRead === false && unreadForMe === 0) {
                 unreadForMe = 1;
               }
 
-              // If user currently has this exact conversation open, unread count is strictly 0
-              const isOpen =
-                (selectedConversationId && selectedConversationId === docSnap.id) ||
-                (selectedUserId && (
-                  String(data.targetId) === String(selectedUserId) ||
-                  (Array.isArray(data.participants) && data.participants.includes(String(selectedUserId)))
-                ));
+              const canonicalConvId = String(data.conversationId || docSnap.id);
+              const liveOpenConvId = useCommunicationStore.getState().currentOpenConversationId;
+              // If user currently has this exact conversation open and tab visible, unread count is strictly 0
+              const isOpen = Boolean(
+                isAppTabActive() &&
+                liveOpenConvId &&
+                liveOpenConvId === canonicalConvId
+              );
 
-              if (isOpen) {
-                unreadForMe = 0;
-              }
+              const effectiveUnread = isOpen ? 0 : unreadForMe;
+              const rawRevision = Number(data.unreadRevision ?? data.revision ?? 0);
+              const revision = Number.isSafeInteger(rawRevision) && rawRevision >= 0 ? rawRevision : 0;
+
+              useCommunicationStore.getState().applyUnreadUpdate({
+                conversationId: canonicalConvId,
+                count: effectiveUnread,
+                revision,
+              });
 
               // Key by conversation ID
-              newUnreads[docSnap.id] = unreadForMe;
+              newUnreads[canonicalConvId] = effectiveUnread;
 
               // Also key by the other participant's ID so contact list rows map reliably
               if (Array.isArray(data.participants)) {
                 data.participants.forEach((p: any) => {
                   const pid = String(p || '');
                   if (!myIds.includes(pid)) {
-                    newUnreads[pid] = unreadForMe;
+                    newUnreads[pid] = effectiveUnread;
                   }
                 });
               }
@@ -1045,15 +1053,15 @@ export default function Messages() {
                 data.participantUids.forEach((p: any) => {
                   const pid = String(p || '');
                   if (!myIds.includes(pid)) {
-                    newUnreads[pid] = unreadForMe;
+                    newUnreads[pid] = effectiveUnread;
                   }
                 });
               }
               if (data.targetId && !myIds.includes(String(data.targetId))) {
-                newUnreads[String(data.targetId)] = unreadForMe;
+                newUnreads[String(data.targetId)] = effectiveUnread;
               }
               if (!isMe && lastSender) {
-                newUnreads[lastSender] = unreadForMe;
+                newUnreads[lastSender] = effectiveUnread;
               }
 
               const metaObj = {
@@ -1063,10 +1071,10 @@ export default function Messages() {
                 lastSenderName: data.lastSenderName || 'Member',
                 lastMessageIsRead: Boolean(data.lastMessageIsRead),
                 lastMessageStatus: data.lastMessageStatus || (data.lastMessageIsRead ? 'read' : 'sent'),
-                unreadCount: unreadForMe
+                unreadCount: effectiveUnread
               };
 
-              newMetaMap[docSnap.id] = metaObj;
+              newMetaMap[canonicalConvId] = metaObj;
               if (Array.isArray(data.participants)) {
                 data.participants.forEach((p: any) => {
                   const pid = String(p || '');
@@ -1083,13 +1091,7 @@ export default function Messages() {
               }
             });
 
-            setConvMetaMap((prev) => {
-              const merged = { ...prev, ...newMetaMap };
-              try {
-                localStorage.setItem(`pms_conv_meta_${orgId}_${String(user?.uid || user?.id || 'anon')}`, JSON.stringify(merged));
-              } catch (e) { }
-              return merged;
-            });
+            setUnreadMap((prev) => ({ ...prev, ...newUnreads }));
 
             setConvMetaMap((prev) => {
               const rank: Record<string, number> = { failed: 0, pending: 1, sending: 1, sent: 2, delivered: 3, read: 4 };
@@ -1145,6 +1147,24 @@ export default function Messages() {
           delivered: 3,
           read: 4,
         };
+        res.data.forEach((conv: any) => {
+          const cid = String(conv.conversationId || conv.id || '');
+          if (!cid) return;
+          const liveOpenConvId = useCommunicationStore.getState().currentOpenConversationId;
+          const isViewingNow = Boolean(liveOpenConvId && liveOpenConvId === cid && isAppTabActive());
+          if (
+            Number.isSafeInteger(conv.unreadCount) &&
+            conv.unreadCount >= 0 &&
+            Number.isSafeInteger(conv.revision) &&
+            conv.revision >= 0
+          ) {
+            useCommunicationStore.getState().applyUnreadUpdate({
+              conversationId: cid,
+              count: isViewingNow ? 0 : conv.unreadCount,
+              revision: conv.revision,
+            });
+          }
+        });
         setConvMetaMap((prev) => {
           const next = { ...prev };
           res.data.forEach((conv: any) => {
@@ -2921,6 +2941,32 @@ export default function Messages() {
       return 'sent';
     };
 
+    const resolveUnreadCount = (keys: string[], meta?: any, isCurrentlyOpen?: boolean): number => {
+      if (isCurrentlyOpen && isAppTabActive()) return 0;
+      let maxFromStore = 0;
+      let foundInStore = false;
+      for (const rawKey of keys) {
+        const k = String(rawKey || '').trim();
+        if (!k) continue;
+        if (storeUnreadRevisions[k] !== undefined || storeUnreadCounts[k] !== undefined) {
+          foundInStore = true;
+          const val = storeUnreadCounts[k];
+          if (Number.isSafeInteger(val) && val > maxFromStore) {
+            maxFromStore = val;
+          }
+        }
+      }
+      if (foundInStore) return maxFromStore;
+      for (const rawKey of keys) {
+        const k = String(rawKey || '').trim();
+        if (!k) continue;
+        const val = unreadMap[k];
+        if (Number.isSafeInteger(val) && val > 0) return val;
+      }
+      const metaUnread = meta?.unreadCount;
+      return Number.isSafeInteger(metaUnread) && metaUnread > 0 ? metaUnread : 0;
+    };
+
     // 1. AI Assistant
     const aiConvId = getConversationId('ai', orgId, AI_ASSISTANT_ID, currentUid);
     const aiMeta = convMetaMap[aiConvId];
@@ -2949,7 +2995,7 @@ export default function Messages() {
       const meta = convMetaMap[convId] || convMetaMap[ch.id];
       const lastTime = meta?.lastMessageAt ? new Date(meta.lastMessageAt).getTime() : 1000;
       const isCurrentlyOpen = selectedConversationId === convId || String(selectedChannelId) === String(ch.id);
-      const rawUnread = isCurrentlyOpen ? 0 : (unreadMap[convId] ?? unreadMap[ch.id] ?? 0);
+      const rawUnread = resolveUnreadCount([convId, String(ch.id)], meta, isCurrentlyOpen);
       list.push({
         convId,
         type: 'channel',
@@ -2974,7 +3020,7 @@ export default function Messages() {
       const meta = convMetaMap[convId] || convMetaMap[t.id];
       const lastTime = meta?.lastMessageAt ? new Date(meta.lastMessageAt).getTime() : 1000;
       const isCurrentlyOpen = selectedConversationId === convId || String(selectedTeamId) === String(t.id);
-      const rawUnread = isCurrentlyOpen ? 0 : (unreadMap[convId] ?? unreadMap[t.id] ?? 0);
+      const rawUnread = resolveUnreadCount([convId, String(t.id)], meta, isCurrentlyOpen);
       list.push({
         convId,
         type: 'team',
@@ -3011,7 +3057,24 @@ export default function Messages() {
         convMetaMap[String((c as any).firebaseUid || '')] ||
         convMetaMap[String(c.email || '').toLowerCase()];
       const lastTime = meta?.lastMessageAt ? new Date(meta.lastMessageAt).getTime() : 1000;
-      const rawUnread = storeUnreadCounts[convId] ?? 0;
+      const isCurrentlyOpen =
+        selectedConversationId === convId ||
+        (altConvIdSql !== '' && selectedConversationId === altConvIdSql) ||
+        (altConvIdFb !== '' && selectedConversationId === altConvIdFb) ||
+        String(selectedUserId || '') === contactUid ||
+        String(selectedUserId || '') === String(c.id);
+      const rawUnread = resolveUnreadCount(
+        [
+          convId,
+          altConvIdSql,
+          altConvIdFb,
+          contactUid,
+          String(c.id || ''),
+          String((c as any).firebaseUid || ''),
+        ],
+        meta,
+        isCurrentlyOpen
+      );
       list.push({
         convId,
         type: 'dm',
@@ -3041,7 +3104,7 @@ export default function Messages() {
       }
     }
     return Array.from(uniqueByConvId.values());
-  }, [channels, teams, contacts, convMetaMap, unreadMap, storeUnreadCounts, getConversationUnreadCount, orgId, currentUid, user, selectedConversationId, selectedUserId, selectedChannelId, selectedTeamId]);
+  }, [channels, teams, contacts, convMetaMap, unreadMap, storeUnreadCounts, storeUnreadRevisions, orgId, currentUid, user, selectedConversationId, selectedUserId, selectedChannelId, selectedTeamId]);
 
   // Sort by latest conversation activity (Requirement 3: Most recent chat moves to top)
   const unifiedSortedList = useMemo(() => {

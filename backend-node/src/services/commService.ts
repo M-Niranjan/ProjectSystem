@@ -370,6 +370,22 @@ export async function createAndPersistMessage(input: CreateMessageInput) {
 
   const msgId = `msg_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
 
+  let fsMetaSeed: Record<string, any> | null = null;
+  if (firebaseFirestore) {
+    try {
+      const existingSqlMeta = await CommConversationMeta.findByPk(input.conversationId);
+      if (!existingSqlMeta) {
+        const fsConvSnap = await firebaseFirestore
+          .collection('conversations')
+          .doc(String(input.conversationId))
+          .get();
+        if (fsConvSnap.exists) {
+          fsMetaSeed = fsConvSnap.data() || null;
+        }
+      }
+    } catch {}
+  }
+
   try {
     const result = await sequelize.transaction(async (transaction) => {
       let meta = await CommConversationMeta.findByPk(input.conversationId, { transaction });
@@ -423,11 +439,17 @@ export async function createAndPersistMessage(input: CreateMessageInput) {
         { transaction }
       );
 
-      const existingUnreads = meta ? safeJsonParse<Record<string, number>>(meta.unreadCounts, {}) : {};
+      const seededUnreads =
+        !meta && fsMetaSeed?.unreadCounts && typeof fsMetaSeed.unreadCounts === 'object'
+          ? (fsMetaSeed.unreadCounts as Record<string, number>)
+          : {};
+      const existingUnreads = meta
+        ? safeJsonParse<Record<string, number>>(meta.unreadCounts, {})
+        : seededUnreads;
       const nextUnreads: Record<string, number> = { ...existingUnreads };
 
       nonSenderRecipients.forEach((rid) => {
-        nextUnreads[rid] = (nextUnreads[rid] || 0) + 1;
+        nextUnreads[rid] = (Number(nextUnreads[rid]) || 0) + 1;
       });
 
       const previewText =
@@ -440,7 +462,10 @@ export async function createAndPersistMessage(input: CreateMessageInput) {
               ? `Attachment: ${input.fileName}`
               : 'Message');
 
-      const nextRevision = Number(meta?.unreadRevision || 0) + 1;
+      const baseRevision = meta
+        ? Number(meta.unreadRevision || 0)
+        : Number(fsMetaSeed?.unreadRevision ?? fsMetaSeed?.revision ?? 0);
+      const nextRevision = baseRevision + 1;
       const computedDirectKey =
         (input.conversationType || 'dm') === 'dm' && uniqueParticipants.length >= 2
           ? (() => {
@@ -452,13 +477,17 @@ export async function createAndPersistMessage(input: CreateMessageInput) {
           : null;
 
       if (!meta) {
+        const seededParticipants = Array.isArray(fsMetaSeed?.participantIds)
+          ? fsMetaSeed.participantIds.map(String)
+          : [];
+        const combinedParticipants = Array.from(new Set([...seededParticipants, ...uniqueParticipants]));
         meta = await CommConversationMeta.create(
           {
             conversationId: input.conversationId,
             organizationId: input.organizationId || 'org_default',
             type: input.conversationType || 'dm',
-            title: input.title || 'Conversation',
-            participantIds: JSON.stringify(uniqueParticipants),
+            title: input.title || String(fsMetaSeed?.title || '') || 'Conversation',
+            participantIds: JSON.stringify(combinedParticipants),
             lastMessageId: created.id,
             lastMessageText: previewText,
             lastMessageAt: now,
@@ -469,9 +498,9 @@ export async function createAndPersistMessage(input: CreateMessageInput) {
             unreadRevision: nextRevision,
             readPositions: JSON.stringify({}),
             directKey: computedDirectKey,
-            mutedBy: JSON.stringify([]),
-            archivedBy: JSON.stringify([]),
-            pinnedBy: JSON.stringify([]),
+            mutedBy: JSON.stringify(Array.isArray(fsMetaSeed?.mutedBy) ? fsMetaSeed.mutedBy : []),
+            archivedBy: JSON.stringify(Array.isArray(fsMetaSeed?.archivedBy) ? fsMetaSeed.archivedBy : []),
+            pinnedBy: JSON.stringify(Array.isArray(fsMetaSeed?.pinnedBy) ? fsMetaSeed.pinnedBy : []),
           },
           { transaction }
         );
@@ -518,6 +547,8 @@ export async function createAndPersistMessage(input: CreateMessageInput) {
         const convDoc = stripUndefinedDeep({
           ...convObj,
           id: convObj.conversationId,
+          unreadRevision: convObj.revision,
+          lastMessageIsRead: false,
           participantIds: convObj.participantIds,
           participants: convObj.participantIds,
         });
@@ -1082,14 +1113,28 @@ export async function markConversationMessagesRead(
       }
 
       const convRef = firebaseFirestore.collection('conversations').doc(String(conversationId));
+      const convSnap = await convRef.get();
+      const existingFsConv = convSnap.exists ? convSnap.data() || {} : {};
+      const nextFsUnreads: Record<string, number> = {
+        ...(existingFsConv.unreadCounts && typeof existingFsConv.unreadCounts === 'object'
+          ? existingFsConv.unreadCounts
+          : {}),
+      };
+      readerIds.forEach((id) => {
+        nextFsUnreads[id] = txResult.unreadCount;
+        nextFsUnreads[id.replace(/\./g, '_')] = txResult.unreadCount;
+      });
+      const existingFsRev = Number(existingFsConv.unreadRevision ?? existingFsConv.revision ?? 0);
+      const nextFsRev = Math.max(txResult.revision, existingFsRev + 1);
+
       const unreadPatch: Record<string, any> = {
         lastMessageIsRead: true,
         ...(txResult.conversation ? { lastMessageStatus: txResult.conversation.lastMessageStatus } : { lastMessageStatus: 'read' }),
+        unreadCounts: nextFsUnreads,
+        unreadRevision: nextFsRev,
+        revision: nextFsRev,
         updatedAt: FieldValue.serverTimestamp(),
       };
-      readerIds.forEach((id) => {
-        unreadPatch[`unreadCounts.${id.replace(/\./g, '_')}`] = txResult.unreadCount;
-      });
       batch.set(convRef, unreadPatch, { merge: true });
       ops++;
 
