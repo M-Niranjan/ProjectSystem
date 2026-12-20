@@ -72,6 +72,7 @@ export default function MessageComposer({
   const audioChunksRef = useRef<Blob[]>([]);
   const recordingTimerRef = useRef<any>(null);
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
+  const isSubmittingRef = useRef(false);
 
   // Populate text when editing an existing message
   useEffect(() => {
@@ -118,6 +119,7 @@ export default function MessageComposer({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.nativeEvent?.isComposing || (e as any).keyCode === 229) return;
     if (e.key === 'Enter') {
       if (enterToSend) {
         if (!e.shiftKey) {
@@ -235,7 +237,7 @@ export default function MessageComposer({
   };
 
   const handleFormSubmit = () => {
-    if (isUploading) return;
+    if (isUploading || isSubmittingRef.current) return;
 
     if (audioBlob) {
       handleSendVoice();
@@ -244,13 +246,24 @@ export default function MessageComposer({
 
     if (!text.trim() && !attachedFile) return;
 
-    onSendMessage(text, attachedFile || undefined);
+    isSubmittingRef.current = true;
+    const payloadText = text;
+    const payloadFile = attachedFile || undefined;
+
     setText('');
     setAttachedFile(null);
     setShowEmojiPicker(false);
     setShowMentionMenu(false);
     if (onClearReply) onClearReply();
     if (onClearEdit) onClearEdit();
+
+    try {
+      onSendMessage(payloadText, payloadFile);
+    } finally {
+      setTimeout(() => {
+        isSubmittingRef.current = false;
+      }, 120);
+    }
   };
 
   const insertMention = (memberName: string) => {
@@ -368,8 +381,9 @@ export default function MessageComposer({
   };
 
   const handleSendVoice = async () => {
-    if (!audioBlob) return;
+    if (!audioBlob || isUploading || isSubmittingRef.current) return;
 
+    isSubmittingRef.current = true;
     try {
       const fileName = `Voice_Note_${new Date().toISOString().replace(/[:.]/g, '-')}.webm`;
       const audioFile = new File([audioBlob], fileName, { type: audioBlob.type || 'audio/webm' });
@@ -396,6 +410,9 @@ export default function MessageComposer({
       handleDiscardVoice();
     } finally {
       setIsUploading(false);
+      setTimeout(() => {
+        isSubmittingRef.current = false;
+      }, 120);
     }
   };
 

@@ -18,6 +18,7 @@ import {
 } from '../services/commService';
 import {
   emitToConversation,
+  emitToConversationAndUsers,
   emitToUser,
   getSocketServer,
   isUserConnected,
@@ -122,7 +123,12 @@ export class MessageController {
           .where('organizationId', '==', orgId);
 
         const snap = await q.limit(limit).get();
-        const messages = snap.docs.map(d => ({ id: d.id, messageId: d.id, ...d.data() }));
+        const messages = snap.docs
+          .map((d) => ({ id: d.id, messageId: d.id, ...d.data() }))
+          .filter((m: any) => {
+            const deletedFor = Array.isArray(m.deletedFor) ? m.deletedFor : [];
+            return !deletedFor.some((id: any) => callerIds.includes(String(id)));
+          });
 
         messages.sort((a: any, b: any) => {
           const tA = new Date(a.createdAt || a.timestamp || 0).getTime();
@@ -553,7 +559,6 @@ export class MessageController {
       const serializedConv = result.conversation ? serializeConversationMeta(result.conversation) : null;
 
       if (!result.deduped) {
-        emitToConversation(String(conversationId), 'message:new', serializedMsg);
         const notifyIds = Array.from(
           new Set([
             ...(Array.isArray(participantIds) ? participantIds.map(String) : []),
@@ -561,7 +566,7 @@ export class MessageController {
             ...callerIds,
           ].filter(Boolean))
         );
-        emitToUser(notifyIds, 'message:new', serializedMsg);
+        emitToConversationAndUsers(String(conversationId), notifyIds, 'message:new', serializedMsg);
         if (serializedConv) {
           emitToUser(notifyIds, 'conversation:update', serializedConv);
           if (conversationType !== 'dm') {

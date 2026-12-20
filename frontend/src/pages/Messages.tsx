@@ -124,6 +124,7 @@ import {
   removeOutboxMessage,
   formatLastSeen as formatWhatsAppLastSeen,
 } from '../services/socketService';
+import { mergeMessages, pickHigherMessageStatus } from '../utils/messageMerge';
 
 // Team Channel Item Interface
 export interface TeamChannelItem {
@@ -1459,12 +1460,13 @@ export default function Messages() {
         if (raw) {
           const parsed = JSON.parse(raw);
           if (Array.isArray(parsed) && parsed.length > 0 && parsed.every((m: any) => !m.conversationId || m.conversationId === convId)) {
-            nextInitialMessages = type === 'ai'
+            const filtered = type === 'ai'
               ? parsed
               : parsed.filter((m: any) => {
                   const idStr = String(m.id || '');
                   return idStr.startsWith('msg_') || idStr.startsWith('temp_') || idStr.startsWith('gen-init-');
                 });
+            nextInitialMessages = mergeMessages([], filtered, convId);
             if (nextInitialMessages.length > 0) {
               messagesCacheRef.current[convId] = nextInitialMessages;
             }
@@ -1537,7 +1539,7 @@ export default function Messages() {
         if (Array.isArray(parsed) && parsed.length > 0) {
           const isValid = parsed.every((m: any) => !m.conversationId || m.conversationId === selectedConversationId);
           if (isValid) {
-            setMessages(parsed);
+            setMessages(mergeMessages([], parsed, selectedConversationId));
           } else {
             // Contaminated cache detected -> purge immediately
             localStorage.removeItem(localCacheKey);
@@ -1633,6 +1635,7 @@ export default function Messages() {
               loadedMessages.push({
                 id: docSnap.id,
                 messageId: docSnap.id,
+                clientTempId: data.clientTempId || undefined,
                 conversationId: data.conversationId || selectedConversationId,
                 organizationId: data.organizationId || orgId,
                 senderId: senderUid,
@@ -1672,41 +1675,7 @@ export default function Messages() {
             const trimmedMessages = loadedMessages.length > 60 ? loadedMessages.slice(-60) : loadedMessages;
 
             setMessages((prev) => {
-              const statusRank: Record<string, number> = {
-                failed: 0,
-                pending: 1,
-                sending: 1,
-                sent: 2,
-                delivered: 3,
-                read: 4,
-              };
-              const byId = new Map<string, ChatMessage>();
-              prev.forEach((m) => {
-                if (!m.conversationId || m.conversationId === selectedConversationId) {
-                  byId.set(String(m.id), m);
-                }
-              });
-              trimmedMessages.forEach((fm) => {
-                const existing = byId.get(String(fm.id));
-                if (!existing) {
-                  byId.set(String(fm.id), fm);
-                } else {
-                  const existingRank = statusRank[String(existing.status || 'sent')] ?? 2;
-                  const incomingRank = statusRank[String(fm.status || 'sent')] ?? 2;
-                  const bestStatus = incomingRank >= existingRank ? fm.status : existing.status;
-                  byId.set(String(fm.id), {
-                    ...existing,
-                    ...fm,
-                    status: bestStatus as any,
-                    isRead: bestStatus === 'read' || Boolean(existing.isRead) || Boolean(fm.isRead),
-                    deliveredAt: fm.deliveredAt || existing.deliveredAt || null,
-                    readAt: fm.readAt || existing.readAt || null,
-                  });
-                }
-              });
-              const merged = Array.from(byId.values()).sort(
-                (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-              );
+              const merged = mergeMessages(prev, trimmedMessages, selectedConversationId);
               try {
                 localStorage.setItem(localCacheKey, JSON.stringify(merged));
               } catch (e) { }
@@ -1857,46 +1826,12 @@ export default function Messages() {
           if (firstUnread) setFirstUnreadMsgId(firstUnread.id);
 
           setMessages((prev) => {
-            const rank: Record<string, number> = {
-              failed: 0,
-              pending: 1,
-              sending: 1,
-              sent: 2,
-              delivered: 3,
-              read: 4,
-            };
-            const byId = new Map<string, ChatMessage>();
-            prev.forEach((m) => {
-              if (!m.conversationId || m.conversationId === selectedConversationId) {
-                // Only keep SQLite/pending messages for non-AI conversations so stale Firestore IDs never linger
-                const idStr = String(m.id);
-                if (idStr.startsWith('msg_') || idStr.startsWith('temp_') || idStr.startsWith('gen-init-')) {
-                  byId.set(idStr, m);
-                }
-              }
+            const retainedPrev = prev.filter((m) => {
+              if (m.conversationId && m.conversationId !== selectedConversationId) return false;
+              const idStr = String(m.id);
+              return idStr.startsWith('msg_') || idStr.startsWith('temp_') || idStr.startsWith('gen-init-');
             });
-            rows.forEach((m) => {
-              const existing = byId.get(String(m.id));
-              if (!existing) {
-                byId.set(String(m.id), m);
-              } else {
-                const exRank = rank[String(existing.status || 'sent')] ?? 2;
-                const incRank = rank[String(m.status || 'sent')] ?? 2;
-                const bestStatus = exRank > incRank ? existing.status : m.status;
-                byId.set(String(m.id), {
-                  ...existing,
-                  ...m,
-                  status: bestStatus as any,
-                  isRead: bestStatus === 'read' || Boolean(existing.isRead) || Boolean(m.isRead),
-                  deliveredAt: existing.deliveredAt || m.deliveredAt || null,
-                  readAt: existing.readAt || m.readAt || null,
-                });
-              }
-            });
-            const merged = Array.from(byId.values()).sort(
-              (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-            );
-            return merged;
+            return mergeMessages(retainedPrev, rows, selectedConversationId);
           });
         }
 
@@ -1911,47 +1846,10 @@ export default function Messages() {
 
     loadBackendMessages();
 
-    const statusRank: Record<string, number> = {
-      failed: 0,
-      pending: 1,
-      sending: 1,
-      sent: 2,
-      delivered: 3,
-      read: 4,
-    };
-    const pickHigherStatus = (a?: string, b?: string) => {
-      const sa = String(a || 'sent');
-      const sb = String(b || 'sent');
-      return (statusRank[sa] ?? 2) >= (statusRank[sb] ?? 2) ? sa : sb;
-    };
-
     const sock = getSocket();
     const onMessageNew = (incoming: any) => {
       if (!incoming || String(incoming.conversationId) !== String(selectedConversationId)) return;
-      setMessages((prev) => {
-        const idx = prev.findIndex(
-          (m) =>
-            String(m.id) === String(incoming.id) ||
-            (incoming.clientTempId && String(m.id) === String(incoming.clientTempId))
-        );
-        if (idx >= 0) {
-          const copy = [...prev];
-          const existing = copy[idx];
-          const bestStatus = pickHigherStatus(existing.status, incoming.status);
-          copy[idx] = {
-            ...existing,
-            ...incoming,
-            status: bestStatus as any,
-            isRead: bestStatus === 'read' || Boolean(existing.isRead) || Boolean(incoming.isRead),
-            deliveredAt: existing.deliveredAt || incoming.deliveredAt || null,
-            readAt: existing.readAt || incoming.readAt || null,
-          };
-          return copy;
-        }
-        return [...prev, incoming].sort(
-          (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-        );
-      });
+      setMessages((prev) => mergeMessages(prev, [incoming], selectedConversationId));
 
       const sId = String(incoming.senderId || incoming.sender?.id || '');
       const myIds = [
@@ -1972,7 +1870,7 @@ export default function Messages() {
       setMessages((prev) =>
         prev.map((m) => {
           if (String(m.id) !== String(upd.messageId)) return m;
-          const nextStatus = pickHigherStatus(m.status, upd.status || m.status);
+          const nextStatus = pickHigherMessageStatus(m.status, upd.status || m.status);
           return {
             ...m,
             status: nextStatus as any,
@@ -1990,7 +1888,7 @@ export default function Messages() {
         if (cur.lastMessageId && upd.messageId && String(cur.lastMessageId) !== String(upd.messageId)) {
           return prev;
         }
-        const nextStatus = pickHigherStatus(cur.lastMessageStatus, upd.status || cur.lastMessageStatus);
+        const nextStatus = pickHigherMessageStatus(cur.lastMessageStatus, upd.status || cur.lastMessageStatus);
         if (nextStatus === cur.lastMessageStatus) return prev;
         return {
           ...prev,
@@ -2020,8 +1918,10 @@ export default function Messages() {
       if (!detail?.clientTempId || !detail?.message) return;
       if (String(detail.message.conversationId) !== String(selectedConversationId)) return;
       setMessages((prev) =>
-        prev.map((m) =>
-          String(m.id) === String(detail.clientTempId) ? { ...m, ...detail.message } : m
+        mergeMessages(
+          prev,
+          [{ ...detail.message, clientTempId: detail.message.clientTempId || detail.clientTempId }],
+          selectedConversationId
         )
       );
     };
@@ -2239,6 +2139,7 @@ export default function Messages() {
     const newMsg: ChatMessage = {
       id: tempId,
       messageId: tempId,
+      clientTempId: tempId,
       conversationId: selectedConversationId,
       organizationId: orgId,
       senderId: String(currentUid),
@@ -2272,8 +2173,7 @@ export default function Messages() {
 
     // Immediate optimistic local update with pending Clock icon state
     setMessages((prev) => {
-      const sanitizedPrev = prev.filter(m => !m.conversationId || m.conversationId === selectedConversationId);
-      const next = [...sanitizedPrev, newMsg];
+      const next = mergeMessages(prev, [newMsg], selectedConversationId);
       try {
         localStorage.setItem(`pms_chat_cache_${orgId}_${String(currentUid || 'anon')}_${selectedConversationId}`, JSON.stringify(next));
       } catch (e) { }
@@ -2349,29 +2249,24 @@ export default function Messages() {
       const rtResult = await sendRealtimeMessage(socketPayload);
       if (rtResult.ok && rtResult.message) {
         const srv = rtResult.message;
-        const rank: Record<string, number> = { failed: 0, pending: 1, sending: 1, sent: 2, delivered: 3, read: 4 };
-        const pickBest = (a?: string, b?: string) =>
-          (rank[String(a || 'sent')] ?? 2) >= (rank[String(b || 'sent')] ?? 2) ? String(a || 'sent') : String(b || 'sent');
-        setMessages((prev) =>
-          prev.map((m) => {
-            if (String(m.id) !== tempId && String(m.id) !== String(srv.id)) return m;
-            const best = pickBest(m.status, srv.status || 'sent');
-            return {
-              ...m,
-              ...srv,
-              id: srv.id,
-              messageId: srv.id,
-              status: best as any,
-              isRead: best === 'read' || Boolean(m.isRead) || Boolean(srv.isRead),
-              deliveredAt: m.deliveredAt || srv.deliveredAt || null,
-              readAt: m.readAt || srv.readAt || null,
-            };
-          })
-        );
+        const reconciledMsg: ChatMessage = {
+          ...srv,
+          clientTempId: srv.clientTempId || tempId,
+        };
+        setMessages((prev) => {
+          const next = mergeMessages(prev, [reconciledMsg], selectedConversationId);
+          try {
+            localStorage.setItem(
+              `pms_chat_cache_${orgId}_${String(currentUid || 'anon')}_${selectedConversationId}`,
+              JSON.stringify(next)
+            );
+          } catch { }
+          return next;
+        });
         setConvMetaMap((prev) => {
           const cur = prev[selectedConversationId];
           if (!cur) return prev;
-          const best = pickBest(cur.lastMessageStatus, srv.status || 'sent');
+          const best = pickHigherMessageStatus(cur.lastMessageStatus, srv.status || 'sent');
           return {
             ...prev,
             [selectedConversationId]: {
@@ -2503,9 +2398,23 @@ export default function Messages() {
 
       if (rtResult.ok && rtResult.message) {
         removeOutboxMessage(orgId, String(failedId), String(currentUid));
-        setMessages((prev) =>
-          prev.map((m) => (m.id === failedId ? { ...m, ...rtResult.message } : m))
-        );
+        setMessages((prev) => {
+          const next = mergeMessages(
+            prev,
+            [{ ...rtResult.message, clientTempId: rtResult.message.clientTempId || String(failedId) }],
+            failedMsg.conversationId || selectedConversationId
+          );
+          try {
+            const convKey = failedMsg.conversationId || selectedConversationId;
+            if (convKey) {
+              localStorage.setItem(
+                `pms_chat_cache_${orgId}_${String(currentUid || 'anon')}_${convKey}`,
+                JSON.stringify(next)
+              );
+            }
+          } catch { }
+          return next;
+        });
         return;
       }
 

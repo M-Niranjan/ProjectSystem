@@ -271,7 +271,7 @@ export async function createAndPersistMessage(input: CreateMessageInput) {
   const cleanContent = sanitizeMessageText(input.content);
   const now = new Date();
 
-  // Prevent duplicate sends on retries using clientTempId scoped by senderId
+  // Prevent duplicate sends on retries using clientTempId scoped by senderId (SQLite + Firestore)
   if (input.clientTempId) {
     const existing = await CommMessage.findOne({
       where: {
@@ -288,6 +288,73 @@ export async function createAndPersistMessage(input: CreateMessageInput) {
         conversation: meta,
         deduped: true,
       };
+    }
+
+    if (firebaseFirestore) {
+      try {
+        const fsExistingSnap = await firebaseFirestore
+          .collection('messages')
+          .where('conversationId', '==', input.conversationId)
+          .where('clientTempId', '==', input.clientTempId)
+          .limit(5)
+          .get();
+
+        const targetOrg = input.organizationId || 'org_default';
+        const matchedDoc = fsExistingSnap.docs.find((d) => {
+          const data = d.data() || {};
+          const docOrg = String(data.organizationId || 'org_default');
+          const docSender = String(data.senderId || '');
+          return docOrg === targetOrg && (docSender === input.senderId || input.senderIds.includes(docSender));
+        });
+
+        if (matchedDoc) {
+          const data = matchedDoc.data() || {};
+          const [hydratedMsg] = await CommMessage.findOrCreate({
+            where: { id: matchedDoc.id },
+            defaults: {
+              id: matchedDoc.id,
+              clientTempId: input.clientTempId,
+              conversationId: input.conversationId,
+              organizationId: targetOrg,
+              conversationType: String(data.conversationType || input.conversationType || 'dm'),
+              senderId: String(data.senderId || input.senderId),
+              senderName: String(data.senderName || input.senderName),
+              senderPhoto: data.senderPhoto || null,
+              senderRole: data.senderRole || null,
+              recipientId: data.recipientId || data.receiverId || null,
+              participantIds: JSON.stringify(Array.isArray(data.participantIds) ? data.participantIds : []),
+              content: String(data.content || data.text || ''),
+              messageType: String(data.messageType || data.type || 'text'),
+              fileUrl: normalizeStoredUploadUrl(data.fileUrl),
+              fileName: data.fileName || null,
+              fileType: data.fileType || null,
+              fileSize: data.fileSize || null,
+              replyTo: data.replyTo ? JSON.stringify(data.replyTo) : null,
+              forwardedFrom: data.forwardedFrom ? JSON.stringify(data.forwardedFrom) : null,
+              status: String(data.status || 'sent'),
+              sentAt: data.sentAt ? new Date(data.sentAt) : now,
+              deliveredAt: data.deliveredAt ? new Date(data.deliveredAt) : null,
+              readAt: data.readAt ? new Date(data.readAt) : null,
+              deliveredTo: JSON.stringify(Array.isArray(data.deliveredTo) ? data.deliveredTo : []),
+              readBy: JSON.stringify(Array.isArray(data.readBy) ? data.readBy : []),
+              reactions: JSON.stringify(data.reactions && typeof data.reactions === 'object' ? data.reactions : {}),
+              isEdited: Boolean(data.isEdited),
+              isDeleted: Boolean(data.isDeleted),
+              deletedFor: JSON.stringify(Array.isArray(data.deletedFor) ? data.deletedFor : []),
+              isPinned: Boolean(data.isPinned),
+              starredBy: JSON.stringify(Array.isArray(data.starredBy) ? data.starredBy : []),
+            },
+          });
+          const meta = await CommConversationMeta.findByPk(input.conversationId);
+          return {
+            message: hydratedMsg,
+            conversation: meta,
+            deduped: true,
+          };
+        }
+      } catch (fsDedupErr) {
+        console.warn('Firestore clientTempId dedup check warning:', fsDedupErr);
+      }
     }
   }
 

@@ -9,6 +9,7 @@ export interface Reaction {
 export interface ChatMessage {
   id: number | string;
   messageId?: string;
+  clientTempId?: string;
   conversationId?: string;
   organizationId?: string;
   senderId?: string;

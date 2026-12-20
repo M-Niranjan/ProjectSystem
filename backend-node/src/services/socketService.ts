@@ -60,17 +60,39 @@ export function resolveConnectedUserName(userId: string): string {
 
 export function emitToUser(userIds: string | string[], event: string, payload: any): void {
   if (!ioInstance) return;
-  const list = Array.isArray(userIds) ? userIds : [userIds];
-  list.forEach((uid) => {
-    if (uid) {
-      ioInstance?.to(`user:${uid}`).emit(event, payload);
-    }
-  });
+  const rooms = Array.from(
+    new Set(
+      (Array.isArray(userIds) ? userIds : [userIds])
+        .map((uid) => String(uid || '').trim())
+        .filter(Boolean)
+        .map((uid) => `user:${uid}`)
+    )
+  );
+  if (rooms.length === 0) return;
+  ioInstance.to(rooms).emit(event, payload);
 }
 
 export function emitToConversation(conversationId: string, event: string, payload: any): void {
   if (!ioInstance || !conversationId) return;
   ioInstance.to(`conv:${conversationId}`).emit(event, payload);
+}
+
+export function emitToConversationAndUsers(
+  conversationId: string,
+  userIds: string | string[],
+  event: string,
+  payload: any
+): void {
+  if (!ioInstance) return;
+  const rooms = new Set<string>();
+  if (conversationId) rooms.add(`conv:${conversationId}`);
+  const list = Array.isArray(userIds) ? userIds : [userIds];
+  list.forEach((uid) => {
+    const clean = String(uid || '').trim();
+    if (clean) rooms.add(`user:${clean}`);
+  });
+  if (rooms.size === 0) return;
+  ioInstance.to(Array.from(rooms)).emit(event, payload);
 }
 
 function registerSocketForUser(ctx: ConnectedSocketUser, socketId: string): boolean {
@@ -366,8 +388,7 @@ export function initSocketServer(httpServer: HttpServer): SocketIOServer {
           : null;
 
         if (!result.deduped) {
-          // Broadcast to conversation room + all recipient user rooms + sender's other devices
-          emitToConversation(conversationId, 'message:new', serializedMsg);
+          // Broadcast once per connected socket across conversation & user rooms
           const notifyIds = Array.from(
             new Set([
               ...participantIds,
@@ -375,12 +396,19 @@ export function initSocketServer(httpServer: HttpServer): SocketIOServer {
               ...ctx.allIds,
             ].filter(Boolean))
           );
-          emitToUser(notifyIds, 'message:new', serializedMsg);
+          emitToConversationAndUsers(conversationId, notifyIds, 'message:new', serializedMsg);
 
           if (serializedConv) {
-            emitToUser(notifyIds, 'conversation:update', serializedConv);
             if (payload?.conversationType !== 'dm') {
-              io.to(`org:${ctx.organizationId}`).emit('conversation:update', serializedConv);
+              emitToConversationAndUsers(
+                conversationId,
+                notifyIds,
+                'conversation:update',
+                serializedConv
+              );
+              io.to(`org:${ctx.organizationId}`).except(Array.from(new Set(notifyIds.map((id) => `user:${id}`)))).emit('conversation:update', serializedConv);
+            } else {
+              emitToUser(notifyIds, 'conversation:update', serializedConv);
             }
           }
         }

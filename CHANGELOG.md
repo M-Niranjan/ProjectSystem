@@ -2,6 +2,20 @@
 
 All notable changes to this repository must be documented here with date, affected module, root cause, modified files, implemented solution, security/database impact, test results, and remaining limitations.
 
+## 2026-12-20 — Sender-Side Duplicate Message Elimination, Deduplication & Socket/Serverless Optimization
+- **Affected Modules**: `frontend/src/utils/messageMerge.ts`, `frontend/src/store/useCommunicationStore.ts`, `frontend/src/components/communication/MessageComposer.tsx`, `frontend/src/pages/Messages.tsx`, `backend-node/src/services/commService.ts`, `backend-node/src/services/socketService.ts`, `backend-node/src/controllers/messageController.ts`.
+- **Root Causes**:
+  - When a sender sent a message, `Messages.tsx` added an optimistic entry with `id: temp_...`. Because `createAndPersistMessage` mirrored the persisted message (`id: msg_...`, `clientTempId: temp_...`) to Firestore before the HTTP/socket acknowledgement resolved, Firestore `onSnapshot` (or `loadBackendMessages`) often arrived before `rtResult` and inserted `msg_...` without reconciling `clientTempId`. When `rtResult` then resolved, `prev.map(...)` converted `temp_...` into a second `msg_...` entry, causing the sender's device to display the single sent message twice while the recipient saw it once.
+  - `MessageComposer.tsx` lacked a synchronous double-submit lock and IME composition guard on mobile keyboards.
+  - `commService.ts` checked `clientTempId` idempotency only in local SQLite (ephemeral on Vercel serverless), `socketService.ts` emitted `message:new` separately across `conv:` and `user:` rooms, and `MessageController.getConversationMessages` Firestore fallback did not filter `deletedFor`.
+- **Implemented Solution**:
+  - Created `frontend/src/utils/messageMerge.ts` (`mergeMessages`, `pickHigherMessageStatus`) to deterministically reconcile and deduplicate messages by canonical `id` and `clientTempId` while preserving monotonic status progression (`failed < pending/sending < sent < delivered < read`).
+  - Added `clientTempId` to `ChatMessage`, extracted `clientTempId` in Firestore `onSnapshot`, and unified optimistic send, `rtResult`, `onSnapshot`, `loadBackendMessages`, `onMessageNew`, `onOutboxFlushed`, retry, and `localStorage` cache hydration in `Messages.tsx` through `mergeMessages`.
+  - Added synchronous `isSubmittingRef` submit lock and IME `isComposing` guard in `MessageComposer.tsx`.
+  - Added Firestore `clientTempId` idempotency lookup/hydration in `commService.ts`, unified multi-room Socket.IO emission (`emitToConversationAndUsers`) in `socketService.ts`, and `deletedFor` filtering in `MessageController.getConversationMessages` Firestore fallback.
+- **Security & Database Impact**: Preserves strict `organizationId`, `senderId`, and `deletedFor` isolation; prevents duplicate message persistence across serverless cold starts and duplicate socket frames.
+- **Test Results**: `backend-node` `npm run build` (`PASSED`), `frontend` `npm run build` (`PASSED`), `test-message-merge.mjs` (`PASSED`), `test-communication-runtime.mjs` (`PASSED`), `test-unread-sync-e2e.mjs` (`PASSED`), `test-multi-org-security.mjs` (`PASSED`). Live mobile/Vercel end-to-end UI testing remains `NOT VERIFIED` in the offline sandbox.
+
 ## 2026-12-18 — Durable Project Persistence, Instant Cache & Realtime Synchronization
 - **Affected Modules**: `backend-node/src/config/firebaseAdmin.ts`, `backend-node/src/controllers/projectController.ts`, `frontend/src/hooks/useProjectsQuery.ts`, `frontend/src/components/CreateProjectModal.tsx`, `frontend/src/pages/Projects.tsx`, `frontend/src/App.tsx`.
 - **Root Causes**:
