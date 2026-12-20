@@ -24,9 +24,7 @@ import {
   onSnapshot,
   doc,
   setDoc,
-  updateDoc,
   serverTimestamp,
-  arrayUnion,
 } from 'firebase/firestore';
 
 /**
@@ -124,6 +122,11 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
         }
 
         if (Array.isArray(convsRes?.data)) {
+          window.dispatchEvent(
+            new CustomEvent('pms-comm-conversations-synced', {
+              detail: { conversations: convsRes.data },
+            })
+          );
           const mutedKeys: string[] = [];
           const archivedKeys: string[] = [];
 

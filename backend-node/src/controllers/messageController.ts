@@ -2,15 +2,19 @@ import { Response } from 'express';
 import { DirectMessage, User, Task, CommMessage, CommConversationMeta, UserPresence } from '../models';
 import { AuthRequest } from '../middleware/auth';
 import { Op } from 'sequelize';
-import { firebaseFirestore } from '../config/firebaseAdmin';
+import { firebaseFirestore, FieldValue } from '../config/firebaseAdmin';
 import { NotificationService } from '../services/notificationService';
 import {
   buildUserIdSet,
   createAndPersistMessage,
   getUserPrivacyPreferences,
   hasVerifiedMembership,
+  loadOrHydrateCommMessage,
+  loadOrHydrateConversationMeta,
   markConversationMessagesRead,
   markMessageDelivered,
+  mirrorConversationPatchToFirestore,
+  mirrorMessagePatchToFirestore,
   safeJsonParse,
   sanitizeMessageText,
   serializeCommMessage,
@@ -43,15 +47,37 @@ const hasConversationMetaAccess = (meta: CommConversationMeta, callerIds: string
   return hasVerifiedMembership(callerIds, participants);
 };
 
-const isDirectConversationParticipant = (conversationId: string, callerIds: string[]): boolean => {
+const isAuthorizedConversationAccess = (
+  conversationId: string,
+  callerIds: string[],
+  orgId: string
+): boolean => {
   const cid = String(conversationId || '').trim();
   if (!cid) return false;
-  if (cid.startsWith('ch_') || cid.startsWith('team_')) return true;
+  if (cid.startsWith('ch_') || cid.startsWith('team_')) {
+    const cleanOrg = String(orgId || '').trim();
+    if (!cleanOrg) return false;
+    if (cid.startsWith(`ch_${cleanOrg}_`) || cid.startsWith(`team_${cleanOrg}_`)) {
+      return true;
+    }
+    if (/^(?:ch|team)_org_/.test(cid)) {
+      return false;
+    }
+    return true;
+  }
   if (cid.startsWith('ai_')) {
     return callerIds.some((c) => cid.endsWith(`_${c}`));
   }
   const participants = cid.split('_');
   return participants.some((p) => callerIds.some((c) => c.toLowerCase() === p.toLowerCase()));
+};
+
+const isDirectConversationParticipant = (
+  conversationId: string,
+  callerIds: string[],
+  orgId?: string
+): boolean => {
+  return isAuthorizedConversationAccess(conversationId, callerIds, orgId || '');
 };
 
 export class MessageController {
@@ -77,27 +103,25 @@ export class MessageController {
         email: req.user.email,
       });
 
-      // Validate conversation participation for direct chats
-      if (!conversationId.startsWith('ch_') && !conversationId.startsWith('team_') && !conversationId.startsWith('ai_')) {
-        const participants = conversationId.split('_');
-        const isParticipant = participants.some((p) => callerIds.some((c) => c.toLowerCase() === p.toLowerCase()));
-        if (!isParticipant) {
-          return res.status(403).json({ message: 'Access denied: You are not a participant in this conversation.' });
-        }
+      // Validate conversation participation and organization scoping
+      if (!isAuthorizedConversationAccess(conversationId, callerIds, orgId)) {
+        return res.status(403).json({ message: 'Access denied: You are not a participant in this conversation.' });
+      }
+      const existingMeta = await CommConversationMeta.findByPk(conversationId);
+      if (existingMeta && !hasConversationMetaAccess(existingMeta, callerIds, orgId)) {
+        return res.status(403).json({ message: 'Access denied: You are not authorized for this conversation.' });
       }
 
       const limit = Math.min(150, Math.max(1, Number(req.query.limit) || 60));
       const beforeIso = typeof req.query.before === 'string' ? req.query.before : null;
+      const beforeMs = beforeIso && !isNaN(new Date(beforeIso).getTime()) ? new Date(beforeIso).getTime() : null;
 
       const whereClause: any = {
         conversationId,
         organizationId: orgId,
       };
-      if (beforeIso) {
-        const beforeDate = new Date(beforeIso);
-        if (!isNaN(beforeDate.getTime())) {
-          whereClause.sentAt = { [Op.lt]: beforeDate };
-        }
+      if (beforeMs !== null) {
+        whereClause.sentAt = { [Op.lt]: new Date(beforeMs) };
       }
 
       const sqlRows = await CommMessage.findAll({
@@ -106,37 +130,57 @@ export class MessageController {
         limit: limit + 1,
       });
 
-      if (sqlRows.length > 0) {
-        const hasMore = sqlRows.length > limit;
-        const pageRows = hasMore ? sqlRows.slice(0, limit) : sqlRows;
-        res.setHeader('X-Has-More', hasMore ? 'true' : 'false');
-        const ordered = pageRows
-          .reverse()
-          .map((m) => serializeCommMessage(m, callerIds))
-          .filter((m) => !(m.deletedFor || []).some((id) => callerIds.includes(String(id))));
-        return res.json(ordered);
-      }
+      const sqlOrdered = sqlRows
+        .slice(0, limit)
+        .reverse()
+        .map((m) => serializeCommMessage(m, callerIds))
+        .filter((m) => !(m.deletedFor || []).some((id) => callerIds.includes(String(id))));
 
-      if (firebaseFirestore) {
-        let q: FirebaseFirestore.Query = firebaseFirestore.collection('messages')
+      if (firebaseFirestore && sqlRows.length < limit) {
+        const snap = await firebaseFirestore
+          .collection('messages')
           .where('conversationId', '==', conversationId)
-          .where('organizationId', '==', orgId);
+          .where('organizationId', '==', orgId)
+          .limit(limit + 50)
+          .get();
 
-        const snap = await q.limit(limit).get();
-        const messages = snap.docs
-          .map((d) => ({ id: d.id, messageId: d.id, ...d.data() }))
+        const fsMessages = snap.docs
+          .map((d) => ({ id: d.id, messageId: d.id, ...d.data() } as any))
           .filter((m: any) => {
             const deletedFor = Array.isArray(m.deletedFor) ? m.deletedFor : [];
-            return !deletedFor.some((id: any) => callerIds.includes(String(id)));
+            if (deletedFor.some((id: any) => callerIds.includes(String(id)))) return false;
+            if (beforeMs !== null) {
+              const t = new Date(m.sentAt || m.createdAt || m.timestamp || 0).getTime();
+              if (!Number.isFinite(t) || t >= beforeMs) return false;
+            }
+            return true;
+          })
+          .sort((a: any, b: any) => {
+            const tA = new Date(a.sentAt || a.createdAt || a.timestamp || 0).getTime();
+            const tB = new Date(b.sentAt || b.createdAt || b.timestamp || 0).getTime();
+            return tA - tB;
           });
 
-        messages.sort((a: any, b: any) => {
-          const tA = new Date(a.createdAt || a.timestamp || 0).getTime();
-          const tB = new Date(b.createdAt || b.timestamp || 0).getTime();
+        const byId = new Map<string, any>();
+        for (const fm of fsMessages) byId.set(String(fm.id), fm);
+        for (const sm of sqlOrdered) byId.set(String(sm.id), sm);
+
+        const combined = Array.from(byId.values()).sort((a: any, b: any) => {
+          const tA = new Date(a.sentAt || a.createdAt || a.timestamp || 0).getTime();
+          const tB = new Date(b.sentAt || b.createdAt || b.timestamp || 0).getTime();
           return tA - tB;
         });
 
-        return res.json(messages);
+        const hasMore = combined.length > limit || sqlRows.length > limit;
+        const page = combined.length > limit ? combined.slice(-limit) : combined;
+        res.setHeader('X-Has-More', hasMore ? 'true' : 'false');
+        return res.json(page);
+      }
+
+      if (sqlRows.length > 0) {
+        const hasMore = sqlRows.length > limit;
+        res.setHeader('X-Has-More', hasMore ? 'true' : 'false');
+        return res.json(sqlOrdered);
       }
 
       return res.json([]);
@@ -160,6 +204,12 @@ export class MessageController {
         const convId = [callerUid, contactParam].sort().join('_');
         req.params.conversationId = convId;
         return MessageController.getConversationMessages(req, res);
+      }
+
+      const orgId = req.organizationId || (req.headers['x-organization-id'] as string) || 'org_default';
+      const targetUser = await User.findByPk(contactId);
+      if (targetUser && targetUser.organizationId && orgId && targetUser.organizationId !== orgId) {
+        return res.status(403).json({ message: 'Forbidden: Contact belongs to another organization.' });
       }
 
       const messages = await DirectMessage.findAll({
@@ -208,8 +258,14 @@ export class MessageController {
         return res.status(400).send('Recipient ID is required');
       }
 
+      const targetOrgId = req.organizationId || (req.headers['x-organization-id'] as string) || (req.user as any)?.organizationId || 'org_default';
+      const recipientUser = await User.findByPk(Number(targetRecipientId));
+      if (recipientUser && recipientUser.organizationId && targetOrgId && recipientUser.organizationId !== targetOrgId) {
+        return res.status(403).json({ message: 'Forbidden: Recipient belongs to another organization.' });
+      }
+
       const dm = await DirectMessage.create({
-        content: content || '',
+        content: sanitizeMessageText(content || ''),
         senderId,
         recipientId: targetRecipientId,
         taskId: taskId ? Number(taskId) : null,
@@ -225,17 +281,17 @@ export class MessageController {
       });
 
       // Dispatch targeted notification to recipient
-      const targetOrgId = req.organizationId || (req.headers['x-organization-id'] as string) || (req.user as any)?.organizationId || 'org_default';
       const senderName = req.user.name || 'User';
 
-      // Check for mentions
+      // Check for mentions (strictly scoped to the current organization)
       const mentionMatches = (content || '').match(/@([\w.-]+)/g);
       if (mentionMatches && mentionMatches.length > 0) {
         for (const match of mentionMatches) {
           const mentionName = match.replace('@', '').toLowerCase();
           const mentionedUser = await User.findOne({
             where: {
-              name: { [Op.like]: `%${mentionName}%` }
+              name: { [Op.like]: `%${mentionName}%` },
+              organizationId: targetOrgId,
             }
           });
           if (mentionedUser && mentionedUser.id !== req.user.id) {
@@ -573,7 +629,7 @@ export class MessageController {
       if (!String(content).trim() && !fileUrl) {
         return res.status(400).json({ message: 'Message content or attachment is required.' });
       }
-      if (conversationType === 'dm' && !isDirectConversationParticipant(String(conversationId), callerIds)) {
+      if (!isDirectConversationParticipant(String(conversationId), callerIds, orgId)) {
         return res.status(403).json({ message: 'Access denied: You are not a participant in this conversation.' });
       }
       if (
@@ -660,7 +716,7 @@ export class MessageController {
         firebaseUid: req.firebaseUid,
         email: req.user.email,
       });
-      if (!isDirectConversationParticipant(conversationId, callerIds)) {
+      if (!isDirectConversationParticipant(conversationId, callerIds, orgId)) {
         return res.status(403).json({ message: 'Access denied: You are not a participant in this conversation.' });
       }
       const existingMeta = await CommConversationMeta.findByPk(conversationId);
@@ -766,9 +822,6 @@ export class MessageController {
   public static async getMessageInfo(req: AuthRequest, res: Response) {
     try {
       if (!req.user) return res.status(401).json({ message: 'Unauthorized' });
-      const msg = await CommMessage.findByPk(req.params.id);
-      if (!msg) return res.status(404).json({ message: 'Message not found' });
-
       const orgId = req.organizationId || (req.headers['x-organization-id'] as string) || 'org_default';
       const callerIds = buildUserIdSet({
         id: req.user.id,
@@ -776,6 +829,41 @@ export class MessageController {
         firebaseUid: req.firebaseUid,
         email: req.user.email,
       });
+
+      const msg = await CommMessage.findByPk(req.params.id);
+      if (!msg) {
+        if (firebaseFirestore) {
+          const fsSnap = await firebaseFirestore.collection('messages').doc(String(req.params.id)).get();
+          if (fsSnap.exists) {
+            const d = fsSnap.data() || {};
+            if (d.organizationId && orgId && d.organizationId !== orgId) {
+              return res.status(403).json({ message: 'Access denied' });
+            }
+            const fsParticipants: string[] = Array.isArray(d.participantIds) ? d.participantIds.map(String) : [];
+            if (
+              d.conversationType === 'dm' &&
+              !callerIds.includes(String(d.senderId || '')) &&
+              !(d.recipientId && callerIds.includes(String(d.recipientId))) &&
+              !fsParticipants.some((p) => callerIds.includes(p))
+            ) {
+              return res.status(403).json({ message: 'Access denied' });
+            }
+            return res.json({
+              messageId: fsSnap.id,
+              conversationId: d.conversationId,
+              conversationType: d.conversationType || 'dm',
+              status: d.status || 'sent',
+              sentAt: d.sentAt || d.createdAt || null,
+              deliveredAt: d.deliveredAt || null,
+              readAt: d.readAt || null,
+              deliveredTo: Array.isArray(d.deliveredTo) ? d.deliveredTo : [],
+              readBy: Array.isArray(d.readBy) ? d.readBy : [],
+              participantIds: fsParticipants.filter((p) => p !== String(d.senderId || '')),
+            });
+          }
+        }
+        return res.status(404).json({ message: 'Message not found' });
+      }
 
       const participants = safeJsonParse<string[]>(msg.participantIds, []);
       if (!hasMessageAccess(msg, callerIds, orgId)) {
@@ -805,16 +893,17 @@ export class MessageController {
   public static async editCommMessage(req: AuthRequest, res: Response) {
     try {
       if (!req.user) return res.status(401).json({ message: 'Unauthorized' });
-      const msg = await CommMessage.findByPk(req.params.id);
+      const msg = await loadOrHydrateCommMessage(req.params.id);
       if (!msg) return res.status(404).json({ message: 'Message not found' });
 
+      const orgId = req.organizationId || (req.headers['x-organization-id'] as string) || 'org_default';
       const callerIds = buildUserIdSet({
         id: req.user.id,
         uid: (req.user as any).uid,
         firebaseUid: req.firebaseUid,
         email: req.user.email,
       });
-      if (!callerIds.includes(msg.senderId)) {
+      if (!hasMessageAccess(msg, callerIds, orgId) || !callerIds.includes(msg.senderId)) {
         return res.status(403).json({ message: 'Only the sender can edit this message.' });
       }
       if (msg.isDeleted) {
@@ -828,10 +917,21 @@ export class MessageController {
       const cleanContent = sanitizeMessageText(req.body?.content || '');
       if (!cleanContent) return res.status(400).json({ message: 'Content cannot be empty.' });
 
-      await msg.update({ content: cleanContent, isEdited: true, editedAt: new Date() });
+      const editedAt = new Date();
+      await msg.update({ content: cleanContent, isEdited: true, editedAt });
+      await mirrorMessagePatchToFirestore(msg.id, {
+        content: cleanContent,
+        text: cleanContent,
+        isEdited: true,
+        editedAt: editedAt.toISOString(),
+      });
       const serialized = serializeCommMessage(msg, callerIds);
-      emitToConversation(msg.conversationId, 'message:updated', serialized);
-      emitToUser(safeJsonParse<string[]>(msg.participantIds, []), 'message:updated', serialized);
+      emitToConversationAndUsers(
+        msg.conversationId,
+        safeJsonParse<string[]>(msg.participantIds, []),
+        'message:updated',
+        serialized
+      );
       return res.json(serialized);
     } catch (err: any) {
       if (err?.message === 'Invalid read acknowledgement' || err?.message === 'Invalid message read position') {
@@ -844,7 +944,7 @@ export class MessageController {
   public static async deleteCommMessage(req: AuthRequest, res: Response) {
     try {
       if (!req.user) return res.status(401).json({ message: 'Unauthorized' });
-      const msg = await CommMessage.findByPk(req.params.id);
+      const msg = await loadOrHydrateCommMessage(req.params.id);
       if (!msg) return res.status(404).json({ message: 'Message not found' });
 
       const orgId = req.organizationId || (req.headers['x-organization-id'] as string) || 'org_default';
@@ -875,16 +975,28 @@ export class MessageController {
           fileUrl: null,
           fileName: null,
         });
+        await mirrorMessagePatchToFirestore(msg.id, {
+          isDeleted: true,
+          content: 'This message was deleted',
+          text: 'This message was deleted',
+          fileUrl: null,
+          fileName: null,
+        });
         const serialized = serializeCommMessage(msg, callerIds);
-        emitToConversation(msg.conversationId, 'message:updated', serialized);
-        emitToUser(safeJsonParse<string[]>(msg.participantIds, []), 'message:updated', serialized);
+        emitToConversationAndUsers(
+          msg.conversationId,
+          safeJsonParse<string[]>(msg.participantIds, []),
+          'message:updated',
+          serialized
+        );
         return res.json(serialized);
       }
 
       const deletedFor = safeJsonParse<string[]>(msg.deletedFor, []);
-      if (!deletedFor.includes(callerUid)) {
+      if (!deletedFor.some((id) => callerIds.includes(String(id)))) {
         deletedFor.push(callerUid);
         await msg.update({ deletedFor: JSON.stringify(deletedFor) });
+        await mirrorMessagePatchToFirestore(msg.id, { deletedFor });
       }
       emitToUser(callerIds, 'message:deleted_for_me', {
         messageId: msg.id,
@@ -902,11 +1014,11 @@ export class MessageController {
   public static async toggleReaction(req: AuthRequest, res: Response) {
     try {
       if (!req.user) return res.status(401).json({ message: 'Unauthorized' });
-      const msg = await CommMessage.findByPk(req.params.id);
+      const msg = await loadOrHydrateCommMessage(req.params.id);
       if (!msg) return res.status(404).json({ message: 'Message not found' });
 
       const emoji = String(req.body?.emoji || '').trim();
-      if (!emoji) return res.status(400).json({ message: 'Emoji is required.' });
+      if (!emoji || emoji.length > 16) return res.status(400).json({ message: 'Emoji is required.' });
 
       const orgId = req.organizationId || (req.headers['x-organization-id'] as string) || 'org_default';
       const callerUid = req.firebaseUid || String((req.user as any).uid || req.user.id);
@@ -916,7 +1028,7 @@ export class MessageController {
         firebaseUid: req.firebaseUid,
         email: req.user.email,
       });
-      if (!hasMessageAccess(msg, callerIds, orgId)) {
+      if (!hasMessageAccess(msg, callerIds, orgId) || msg.isDeleted) {
         return res.status(403).json({ message: 'Access denied' });
       }
 
@@ -928,9 +1040,14 @@ export class MessageController {
       else reactions[emoji] = next;
 
       await msg.update({ reactions: JSON.stringify(reactions) });
+      await mirrorMessagePatchToFirestore(msg.id, { reactions });
       const serialized = serializeCommMessage(msg, callerIds);
-      emitToConversation(msg.conversationId, 'message:updated', serialized);
-      emitToUser(safeJsonParse<string[]>(msg.participantIds, []), 'message:updated', serialized);
+      emitToConversationAndUsers(
+        msg.conversationId,
+        safeJsonParse<string[]>(msg.participantIds, []),
+        'message:updated',
+        serialized
+      );
       return res.json(serialized);
     } catch (err: any) {
       if (err?.message === 'Invalid read acknowledgement' || err?.message === 'Invalid message read position') {
@@ -943,7 +1060,7 @@ export class MessageController {
   public static async togglePinMessage(req: AuthRequest, res: Response) {
     try {
       if (!req.user) return res.status(401).json({ message: 'Unauthorized' });
-      const msg = await CommMessage.findByPk(req.params.id);
+      const msg = await loadOrHydrateCommMessage(req.params.id);
       if (!msg) return res.status(404).json({ message: 'Message not found' });
 
       const orgId = req.organizationId || (req.headers['x-organization-id'] as string) || 'org_default';
@@ -959,7 +1076,11 @@ export class MessageController {
       }
       const nextPinned = !msg.isPinned;
       await msg.update({ isPinned: nextPinned, pinnedBy: nextPinned ? callerUid : null });
-      const serialized = serializeCommMessage(msg, [callerUid]);
+      await mirrorMessagePatchToFirestore(msg.id, {
+        isPinned: nextPinned,
+        pinnedBy: nextPinned ? callerUid : null,
+      });
+      const serialized = serializeCommMessage(msg, callerIds);
       emitToConversation(msg.conversationId, 'message:updated', serialized);
       return res.json(serialized);
     } catch (err: any) {
@@ -973,7 +1094,7 @@ export class MessageController {
   public static async toggleStarMessage(req: AuthRequest, res: Response) {
     try {
       if (!req.user) return res.status(401).json({ message: 'Unauthorized' });
-      const msg = await CommMessage.findByPk(req.params.id);
+      const msg = await loadOrHydrateCommMessage(req.params.id);
       if (!msg) return res.status(404).json({ message: 'Message not found' });
 
       const orgId = req.organizationId || (req.headers['x-organization-id'] as string) || 'org_default';
@@ -992,6 +1113,7 @@ export class MessageController {
       const has = starred.some((id) => callerIds.includes(id));
       const next = has ? starred.filter((id) => !callerIds.includes(id)) : [...starred, callerUid];
       await msg.update({ starredBy: JSON.stringify(next) });
+      await mirrorMessagePatchToFirestore(msg.id, { starredBy: next });
       return res.json(serializeCommMessage(msg, callerIds));
     } catch (err: any) {
       if (err?.message === 'Invalid read acknowledgement' || err?.message === 'Invalid message read position') {
@@ -1014,12 +1136,12 @@ export class MessageController {
         email: req.user.email,
       });
 
-      if (!isDirectConversationParticipant(conversationId, callerIds)) {
+      if (!isDirectConversationParticipant(conversationId, callerIds, orgId)) {
         return res.status(403).json({ message: 'Access denied: You are not a participant in this conversation.' });
       }
 
       const duration = typeof req.body?.duration === 'string' ? req.body.duration : 'always';
-      let meta = await CommConversationMeta.findByPk(conversationId);
+      let meta = await loadOrHydrateConversationMeta(conversationId);
       if (!meta) {
         meta = await CommConversationMeta.create({
           conversationId,
@@ -1028,6 +1150,7 @@ export class MessageController {
           mutedBy: JSON.stringify([callerUid]),
           archivedBy: JSON.stringify([]),
         });
+        await mirrorConversationPatchToFirestore(conversationId, { mutedBy: [callerUid] });
         return res.json({ ...serializeConversationMeta(meta), muteDuration: duration });
       }
       if (!hasConversationMetaAccess(meta, callerIds, orgId)) {
@@ -1040,6 +1163,7 @@ export class MessageController {
         ? mutedBy.filter((u) => !callerIds.includes(String(u)))
         : [...mutedBy, callerUid];
       await meta.update({ mutedBy: JSON.stringify(next) });
+      await mirrorConversationPatchToFirestore(conversationId, { mutedBy: next });
       return res.json({ ...serializeConversationMeta(meta), muteDuration: isCurrentlyMuted ? null : duration });
     } catch (err: any) {
       if (err?.message === 'Invalid read acknowledgement' || err?.message === 'Invalid message read position') {
@@ -1062,7 +1186,11 @@ export class MessageController {
         email: req.user.email,
       });
 
-      let meta = await CommConversationMeta.findByPk(conversationId);
+      if (!isDirectConversationParticipant(conversationId, callerIds, orgId)) {
+        return res.status(403).json({ message: 'Access denied: You are not a participant in this conversation.' });
+      }
+
+      let meta = await loadOrHydrateConversationMeta(conversationId);
       if (!meta) {
         meta = await CommConversationMeta.create({
           conversationId,
@@ -1071,6 +1199,7 @@ export class MessageController {
           mutedBy: JSON.stringify([]),
           archivedBy: JSON.stringify([callerUid]),
         });
+        await mirrorConversationPatchToFirestore(conversationId, { archivedBy: [callerUid] });
         return res.json(serializeConversationMeta(meta));
       }
       if (!hasConversationMetaAccess(meta, callerIds, orgId)) {
@@ -1078,10 +1207,12 @@ export class MessageController {
       }
 
       const archivedBy = safeJsonParse<string[]>(meta.archivedBy, []);
-      const next = archivedBy.includes(callerUid)
-        ? archivedBy.filter((u) => u !== callerUid)
+      const isArchived = archivedBy.some((u) => callerIds.includes(String(u)));
+      const next = isArchived
+        ? archivedBy.filter((u) => !callerIds.includes(String(u)))
         : [...archivedBy, callerUid];
       await meta.update({ archivedBy: JSON.stringify(next) });
+      await mirrorConversationPatchToFirestore(conversationId, { archivedBy: next });
       return res.json(serializeConversationMeta(meta));
     } catch (err: any) {
       if (err?.message === 'Invalid read acknowledgement' || err?.message === 'Invalid message read position') {
@@ -1104,7 +1235,11 @@ export class MessageController {
         email: req.user.email,
       });
 
-      let meta = await CommConversationMeta.findByPk(conversationId);
+      if (!isDirectConversationParticipant(conversationId, callerIds, orgId)) {
+        return res.status(403).json({ message: 'Access denied: You are not a participant in this conversation.' });
+      }
+
+      let meta = await loadOrHydrateConversationMeta(conversationId);
       if (!meta) {
         meta = await CommConversationMeta.create({
           conversationId,
@@ -1114,6 +1249,7 @@ export class MessageController {
           archivedBy: JSON.stringify([]),
           pinnedBy: JSON.stringify([callerUid]),
         });
+        await mirrorConversationPatchToFirestore(conversationId, { pinnedBy: [callerUid] });
         return res.json(serializeConversationMeta(meta));
       }
       if (!hasConversationMetaAccess(meta, callerIds, orgId)) {
@@ -1121,10 +1257,12 @@ export class MessageController {
       }
 
       const pinnedBy = safeJsonParse<string[]>(meta.pinnedBy, []);
-      const next = pinnedBy.includes(callerUid)
-        ? pinnedBy.filter((u) => u !== callerUid)
+      const isPinned = pinnedBy.some((u) => callerIds.includes(String(u)));
+      const next = isPinned
+        ? pinnedBy.filter((u) => !callerIds.includes(String(u)))
         : [...pinnedBy, callerUid];
       await meta.update({ pinnedBy: JSON.stringify(next) });
+      await mirrorConversationPatchToFirestore(conversationId, { pinnedBy: next });
       return res.json(serializeConversationMeta(meta));
     } catch (err: any) {
       if (err?.message === 'Invalid read acknowledgement' || err?.message === 'Invalid message read position') {
@@ -1147,7 +1285,11 @@ export class MessageController {
         email: req.user.email,
       });
 
-      const meta = await CommConversationMeta.findByPk(conversationId);
+      if (!isDirectConversationParticipant(conversationId, callerIds, orgId)) {
+        return res.status(403).json({ message: 'Access denied: You are not a participant in this conversation.' });
+      }
+
+      const meta = await loadOrHydrateConversationMeta(conversationId);
       if (!meta) return res.status(404).json({ message: 'Conversation not found' });
       if (!hasConversationMetaAccess(meta, callerIds, orgId)) {
         return res.status(403).json({ message: 'Access denied' });
@@ -1160,6 +1302,11 @@ export class MessageController {
       });
       const nextRev = Number(meta.unreadRevision || 0) + 1;
       await meta.update({ unreadCounts: JSON.stringify(unreadMap), unreadRevision: nextRev });
+      await mirrorConversationPatchToFirestore(conversationId, {
+        unreadCounts: unreadMap,
+        unreadRevision: nextRev,
+        revision: nextRev,
+      });
       emitToUser(callerIds, 'conversation:unread:update', {
         conversationId,
         count: nextCount,
@@ -1187,11 +1334,11 @@ export class MessageController {
         email: req.user.email,
       });
 
-      if (!isDirectConversationParticipant(conversationId, callerIds)) {
+      if (!isDirectConversationParticipant(conversationId, callerIds, orgId)) {
         return res.status(403).json({ message: 'Access denied: You are not a participant in this conversation.' });
       }
 
-      const meta = await CommConversationMeta.findByPk(conversationId);
+      const meta = await loadOrHydrateConversationMeta(conversationId);
       if (meta && !hasConversationMetaAccess(meta, callerIds, orgId)) {
         return res.status(403).json({ message: 'Access denied' });
       }
@@ -1208,17 +1355,55 @@ export class MessageController {
         }
       }
 
+      let clearedCount = rows.length;
+      if (firebaseFirestore) {
+        try {
+          const fsMsgs = await firebaseFirestore
+            .collection('messages')
+            .where('conversationId', '==', conversationId)
+            .where('organizationId', '==', orgId)
+            .get();
+          const batch = firebaseFirestore.batch();
+          let fsOps = 0;
+          for (const dSnap of fsMsgs.docs) {
+            const dData = dSnap.data() || {};
+            const delFor: string[] = Array.isArray(dData.deletedFor) ? [...dData.deletedFor] : [];
+            if (!delFor.some((id) => callerIds.includes(String(id)))) {
+              delFor.push(callerUid);
+              batch.set(
+                dSnap.ref,
+                { deletedFor: delFor, updatedAt: FieldValue.serverTimestamp() },
+                { merge: true }
+              );
+              fsOps++;
+            }
+          }
+          if (fsOps > 0) {
+            await batch.commit();
+            clearedCount = Math.max(clearedCount, fsOps);
+          }
+        } catch (fsClearErr) {
+          console.warn('Firestore clearChat mirror warning:', fsClearErr);
+        }
+      }
+
       if (meta) {
         const unreads = safeJsonParse<Record<string, number>>(meta.unreadCounts, {});
         callerIds.forEach((id) => {
           unreads[id] = 0;
         });
-        await meta.update({ unreadCounts: JSON.stringify(unreads) });
+        const nextRev = Number(meta.unreadRevision || 0) + 1;
+        await meta.update({ unreadCounts: JSON.stringify(unreads), unreadRevision: nextRev });
+        await mirrorConversationPatchToFirestore(conversationId, {
+          unreadCounts: unreads,
+          unreadRevision: nextRev,
+          revision: nextRev,
+        });
         emitToUser(callerIds, 'conversation:update', serializeConversationMeta(meta));
       }
 
       emitToUser(callerIds, 'conversation:cleared', { conversationId });
-      return res.json({ success: true, conversationId, clearedCount: rows.length });
+      return res.json({ success: true, conversationId, clearedCount });
     } catch (err: any) {
       if (err?.message === 'Invalid read acknowledgement' || err?.message === 'Invalid message read position') {
         return res.status(400).json({ message: err.message });

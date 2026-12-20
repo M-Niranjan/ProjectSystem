@@ -119,6 +119,7 @@ import {
   emitActivity as emitSocketActivity,
   isAppTabActive,
   markConversationReadRealtime,
+  invalidateReadAckCache,
   sendRealtimeMessage,
   enqueueOutboxMessage,
   removeOutboxMessage,
@@ -380,9 +381,11 @@ export default function Messages() {
   const [forwardModalData, setForwardModalData] = useState<{
     isOpen: boolean;
     messageText: string;
+    sourceMessage?: ChatMessage | null;
   }>({
     isOpen: false,
     messageText: '',
+    sourceMessage: null,
   });
 
   // Delete Confirmation Modal State (Delete for me vs Delete for everyone)
@@ -1134,85 +1137,93 @@ export default function Messages() {
       } catch (e) { }
     }
 
-    // Hydrate authoritative conversation metadata from SQLite/Firestore backend & listen globally across ALL conversations
+    // Apply authoritative conversation metadata from backend/GlobalCommunicationSyncProvider without redundant polling
+    const applyConversationsPayload = (convsData: any[]) => {
+      if (!Array.isArray(convsData)) return;
+      const statusRank: Record<string, number> = {
+        failed: 0,
+        pending: 1,
+        sending: 1,
+        sent: 2,
+        delivered: 3,
+        read: 4,
+      };
+      const backendUnreadPatch: Record<string, number> = {};
+      convsData.forEach((conv: any) => {
+        const cid = String(conv.conversationId || conv.id || '');
+        if (!cid) return;
+        const liveOpenConvId = useCommunicationStore.getState().currentOpenConversationId;
+        const isViewingNow = Boolean(liveOpenConvId && liveOpenConvId === cid && isAppTabActive());
+        const effectiveUnread = isViewingNow
+          ? 0
+          : (Number.isSafeInteger(conv.unreadCount) && conv.unreadCount >= 0 ? conv.unreadCount : 0);
+        backendUnreadPatch[cid] = effectiveUnread;
+        if (
+          Number.isSafeInteger(conv.unreadCount) &&
+          conv.unreadCount >= 0 &&
+          Number.isSafeInteger(conv.revision) &&
+          conv.revision >= 0
+        ) {
+          useCommunicationStore.getState().applyUnreadUpdate({
+            conversationId: cid,
+            count: effectiveUnread,
+            revision: conv.revision,
+          });
+        }
+      });
+      setUnreadMap((prev) => ({ ...prev, ...backendUnreadPatch }));
+      setConvMetaMap((prev) => {
+        const next = { ...prev };
+        convsData.forEach((conv: any) => {
+          const cid = String(conv.conversationId || conv.id || '');
+          if (!cid) return;
+          const cur = next[cid];
+          const incomingStatus = conv.lastMessageStatus || 'sent';
+          const sameMsg = cur?.lastMessageId && conv.lastMessageId && String(cur.lastMessageId) === String(conv.lastMessageId);
+          const resolvedStatus = sameMsg
+            ? ((statusRank[incomingStatus] ?? 2) >= (statusRank[String(cur.lastMessageStatus || 'sent')] ?? 2)
+              ? incomingStatus
+              : cur.lastMessageStatus)
+            : incomingStatus;
+          const liveOpenConvId = useCommunicationStore.getState().currentOpenConversationId;
+          const isViewingNow = Boolean(liveOpenConvId && liveOpenConvId === cid && isAppTabActive());
+          next[cid] = {
+            ...(cur || {}),
+            lastMessageId: conv.lastMessageId || cur?.lastMessageId,
+            lastMessageText: conv.lastMessageText || cur?.lastMessageText || '',
+            lastMessageAt: conv.lastMessageAt || cur?.lastMessageAt || new Date().toISOString(),
+            lastSenderId: conv.lastSenderId || cur?.lastSenderId || '',
+            lastSenderName: conv.lastSenderName || cur?.lastSenderName || '',
+            lastMessageStatus: resolvedStatus,
+            lastMessageIsRead: resolvedStatus === 'read',
+            unreadCount: isViewingNow ? 0 : (Number.isSafeInteger(conv.unreadCount) ? conv.unreadCount : cur?.unreadCount || 0),
+          };
+        });
+        try {
+          localStorage.setItem(`pms_conv_meta_${orgId}_${String(user?.uid || user?.id || 'anon')}`, JSON.stringify(next));
+        } catch { }
+        return next;
+      });
+    };
+
     const hydrateBackendConversations = async () => {
       try {
         const res = await api.get('/api/messages/conversations');
-        if (!Array.isArray(res.data)) return;
-        const statusRank: Record<string, number> = {
-          failed: 0,
-          pending: 1,
-          sending: 1,
-          sent: 2,
-          delivered: 3,
-          read: 4,
-        };
-        const backendUnreadPatch: Record<string, number> = {};
-        res.data.forEach((conv: any) => {
-          const cid = String(conv.conversationId || conv.id || '');
-          if (!cid) return;
-          const liveOpenConvId = useCommunicationStore.getState().currentOpenConversationId;
-          const isViewingNow = Boolean(liveOpenConvId && liveOpenConvId === cid && isAppTabActive());
-          const effectiveUnread = isViewingNow ? 0 : (Number.isSafeInteger(conv.unreadCount) && conv.unreadCount >= 0 ? conv.unreadCount : 0);
-          backendUnreadPatch[cid] = effectiveUnread;
-          if (
-            Number.isSafeInteger(conv.unreadCount) &&
-            conv.unreadCount >= 0 &&
-            Number.isSafeInteger(conv.revision) &&
-            conv.revision >= 0
-          ) {
-            useCommunicationStore.getState().applyUnreadUpdate({
-              conversationId: cid,
-              count: effectiveUnread,
-              revision: conv.revision,
-            });
-          }
-        });
-        setUnreadMap((prev) => ({ ...prev, ...backendUnreadPatch }));
-        setConvMetaMap((prev) => {
-          const next = { ...prev };
-          res.data.forEach((conv: any) => {
-            const cid = String(conv.conversationId || conv.id || '');
-            if (!cid) return;
-            const cur = next[cid];
-            const incomingStatus = conv.lastMessageStatus || 'sent';
-            const sameMsg = cur?.lastMessageId && conv.lastMessageId && String(cur.lastMessageId) === String(conv.lastMessageId);
-            const resolvedStatus = sameMsg
-              ? ((statusRank[incomingStatus] ?? 2) >= (statusRank[String(cur.lastMessageStatus || 'sent')] ?? 2)
-                ? incomingStatus
-                : cur.lastMessageStatus)
-              : incomingStatus;
-            const liveOpenConvId = useCommunicationStore.getState().currentOpenConversationId;
-            const isViewingNow = Boolean(liveOpenConvId && liveOpenConvId === cid && isAppTabActive());
-            next[cid] = {
-              ...(cur || {}),
-              lastMessageId: conv.lastMessageId || cur?.lastMessageId,
-              lastMessageText: conv.lastMessageText || cur?.lastMessageText || '',
-              lastMessageAt: conv.lastMessageAt || cur?.lastMessageAt || new Date().toISOString(),
-              lastSenderId: conv.lastSenderId || cur?.lastSenderId || '',
-              lastSenderName: conv.lastSenderName || cur?.lastSenderName || '',
-              lastMessageStatus: resolvedStatus,
-              lastMessageIsRead: resolvedStatus === 'read',
-              unreadCount: isViewingNow ? 0 : (Number.isSafeInteger(conv.unreadCount) ? conv.unreadCount : cur?.unreadCount || 0),
-            };
-          });
-          try {
-            localStorage.setItem(`pms_conv_meta_${orgId}_${String(user?.uid || user?.id || 'anon')}`, JSON.stringify(next));
-          } catch { }
-          return next;
-        });
+        if (Array.isArray(res.data)) {
+          applyConversationsPayload(res.data);
+        }
       } catch { }
     };
 
-    hydrateBackendConversations();
+    const onGlobalSynced = (e: Event) => {
+      const convs = (e as CustomEvent)?.detail?.conversations;
+      if (Array.isArray(convs)) {
+        applyConversationsPayload(convs);
+      }
+    };
+    window.addEventListener('pms-comm-conversations-synced', onGlobalSynced);
 
-    const backendConvPollTimer = !socketConnected
-      ? window.setInterval(() => {
-          if (isAppTabActive() && navigator.onLine) {
-            void hydrateBackendConversations();
-          }
-        }, 4000)
-      : null;
+    hydrateBackendConversations();
 
     const sock = getSocket();
     const onGlobalConvUpdate = (conv: any) => {
@@ -1315,9 +1326,7 @@ export default function Messages() {
     sock?.on('message:new', onGlobalMsgNew);
 
     return () => {
-      if (backendConvPollTimer) {
-        window.clearInterval(backendConvPollTimer);
-      }
+      window.removeEventListener('pms-comm-conversations-synced', onGlobalSynced);
       sock?.off('conversation:update', onGlobalConvUpdate);
       sock?.off('message:status', onGlobalMsgStatus);
       sock?.off('message:new', onGlobalMsgNew);
@@ -1994,11 +2003,27 @@ export default function Messages() {
       if (!firestoreMessagesHealthyRef.current && !getSocket()?.connected) {
         void loadBackendMessages();
       }
-    }, 2500);
+    }, 3000);
+
+    const handleReturnToTab = () => {
+      if (cancelled || !isAppTabActive() || !selectedConversationId) return;
+      const latestInCache = messagesCacheRef.current[selectedConversationId];
+      const latestMsg = Array.isArray(latestInCache) && latestInCache.length > 0
+        ? latestInCache[latestInCache.length - 1]
+        : null;
+      if (latestMsg && latestMsg.id && !String(latestMsg.id).startsWith('temp_')) {
+        void acknowledgeConversationRead(selectedConversationId, String(latestMsg.id));
+      }
+    };
+
+    window.addEventListener('visibilitychange', handleReturnToTab);
+    window.addEventListener('focus', handleReturnToTab);
 
     return () => {
       cancelled = true;
       window.clearInterval(fallbackPollTimer);
+      window.removeEventListener('visibilitychange', handleReturnToTab);
+      window.removeEventListener('focus', handleReturnToTab);
       controller.abort();
       leaveConversationRoom(selectedConversationId);
       sock?.off('message:new', onMessageNew);
@@ -2046,7 +2071,11 @@ export default function Messages() {
   // Scroll to bottom when messages update & mirror latest authoritative message status into left sidebar
   useEffect(() => {
     if (selectedConversationId) {
-      messagesCacheRef.current[selectedConversationId] = messages;
+      const cacheKeys = Object.keys(messagesCacheRef.current);
+      if (cacheKeys.length >= 15 && !messagesCacheRef.current[selectedConversationId]) {
+        delete messagesCacheRef.current[cacheKeys[0]];
+      }
+      messagesCacheRef.current[selectedConversationId] = messages.slice(-60);
     }
     const isInitialConvSwitch = lastScrolledConvRef.current !== selectedConversationId;
     if (messages.length > 0) {
@@ -2096,32 +2125,55 @@ export default function Messages() {
     if (!content.trim() && !fileAttachment) return;
     if (!selectedConversationId) return;
 
-    // Handle Edit Mode
+    // Handle Edit Mode (with rollback on authorization/window failure)
     if (editingMessage) {
       const editId = String(editingMessage.id);
+      const prevMsgSnapshot = { ...editingMessage };
       setMessages((prev) =>
         prev.map((m) => (String(m.id) === editId ? { ...m, content, text: content, isEdited: true } : m))
       );
       setEditingMessage(null);
-      showToast('Message updated');
 
-      const sock = getSocket();
-      if (sock?.connected) {
-        sock.emit('message:edit', { messageId: editId, content });
-      } else {
-        api.put(`/api/messages/${encodeURIComponent(editId)}/edit`, { content }).catch(() => { });
-      }
-
-      if (firebaseDb) {
-        try {
+      try {
+        const sock = getSocket();
+        let editOk = false;
+        let editErrMsg = '';
+        if (sock?.connected) {
+          const ack = await new Promise<any>((resolve) => {
+            const timer = setTimeout(() => resolve(null), 3500);
+            sock.emit('message:edit', { messageId: editId, content }, (resp: any) => {
+              clearTimeout(timer);
+              resolve(resp);
+            });
+          });
+          if (ack?.ok) {
+            editOk = true;
+          } else if (ack?.error) {
+            editErrMsg = ack.error;
+          }
+        }
+        if (!editOk && !editErrMsg && !editId.startsWith('temp_')) {
+          await api.put(`/api/messages/${encodeURIComponent(editId)}/edit`, { content });
+          editOk = true;
+        }
+        if (!editOk && editErrMsg) {
+          throw new Error(editErrMsg);
+        }
+        if (firebaseDb && !editId.startsWith('temp_')) {
           await updateDoc(doc(firebaseDb, 'messages', editId), {
             content,
             text: content,
             message: content,
             isEdited: true,
             updatedAt: serverTimestamp()
-          });
-        } catch (e) { }
+          }).catch(() => {});
+        }
+        showToast('Message updated');
+      } catch (err: any) {
+        setMessages((prev) =>
+          prev.map((m) => (String(m.id) === editId ? prevMsgSnapshot : m))
+        );
+        showToast(err?.response?.data?.message || err?.message || 'Unable to edit message');
       }
       return;
     }
@@ -2586,21 +2638,23 @@ export default function Messages() {
   const handleMarkCurrentUnread = async () => {
     if (!selectedConversationId) return;
     const convId = selectedConversationId;
+    invalidateReadAckCache(convId);
+    lastAckedReadMsgIdRef.current = null;
     setUnreadMap((prev) => ({ ...prev, [convId]: Math.max(1, prev[convId] || 1) }));
     useCommunicationStore.getState().updateUnreadCounts({ [convId]: Math.max(1, storeUnreadCounts[convId] || 1) });
     showToast('Marked as unread');
     api.post(`/api/messages/conversations/${encodeURIComponent(convId)}/unread`).catch(() => { });
   };
 
-  // Delete Message: Delete for me vs Delete for everyone
+  // Delete Message: Delete for me vs Delete for everyone (with rollback on error)
   const handleConfirmDeleteMessage = async (mode: 'me' | 'everyone' = 'everyone') => {
     if (!deleteConfirmMsgId) return;
     const msgId = deleteConfirmMsgId;
+    const prevSnapshot = messages.find((m) => String(m.id) === String(msgId));
     setDeleteConfirmMsgId(null);
 
     if (mode === 'me') {
       setMessages((prev) => prev.filter((m) => String(m.id) !== String(msgId)));
-      showToast('Deleted for you');
     } else {
       setMessages((prev) =>
         prev.map((m) =>
@@ -2609,28 +2663,48 @@ export default function Messages() {
             : m
         )
       );
-      showToast('Deleted for everyone');
     }
 
-    const sock = getSocket();
-    if (typeof msgId === 'string' && !msgId.startsWith('temp_')) {
-      if (sock?.connected) {
-        sock.emit('message:delete', { messageId: msgId, mode });
-      } else {
-        api.delete(`/api/messages/${encodeURIComponent(msgId)}?mode=${mode}`).catch(() => { });
+    try {
+      const sock = getSocket();
+      if (typeof msgId === 'string' && !msgId.startsWith('temp_')) {
+        let deletedOk = false;
+        let deleteErr = '';
+        if (sock?.connected) {
+          const ack = await new Promise<any>((resolve) => {
+            const timer = setTimeout(() => resolve(null), 3500);
+            sock.emit('message:delete', { messageId: msgId, mode }, (resp: any) => {
+              clearTimeout(timer);
+              resolve(resp);
+            });
+          });
+          if (ack?.ok) deletedOk = true;
+          else if (ack?.error) deleteErr = ack.error;
+        }
+        if (!deletedOk && !deleteErr) {
+          await api.delete(`/api/messages/${encodeURIComponent(msgId)}?mode=${mode}`);
+          deletedOk = true;
+        }
+        if (!deletedOk && deleteErr) {
+          throw new Error(deleteErr);
+        }
       }
-    }
 
-    if (mode === 'everyone' && firebaseDb && typeof msgId === 'string' && !msgId.startsWith('temp_')) {
-      try {
+      if (mode === 'everyone' && firebaseDb && typeof msgId === 'string' && !msgId.startsWith('temp_')) {
         await updateDoc(doc(firebaseDb, 'messages', msgId), {
           isDeleted: true,
           content: 'This message was deleted',
           fileUrl: null,
           fileName: null,
           updatedAt: serverTimestamp()
-        });
-      } catch (e) { }
+        }).catch(() => {});
+      }
+      showToast(mode === 'me' ? 'Deleted for you' : 'Deleted for everyone');
+    } catch (err: any) {
+      if (prevSnapshot) {
+        setMessages((prev) => mergeMessages(prev, [prevSnapshot], selectedConversationId));
+      }
+      showToast(err?.response?.data?.message || err?.message || 'Unable to delete message');
     }
   };
 
@@ -2654,14 +2728,15 @@ export default function Messages() {
     }
   };
 
-  // Forward Message (Requirement 14: direct targeted send without stale closure)
+  // Forward Message (supports text + attachments with forwardedFrom attribution)
   const handleForwardMessage = async (targetConvType: 'channel' | 'dm' | 'team', targetId: string | number) => {
     const textToForward = forwardModalData.messageText;
-    setForwardModalData({ isOpen: false, messageText: '' });
-    if (!textToForward.trim()) return;
+    const srcMsg = forwardModalData.sourceMessage;
+    setForwardModalData({ isOpen: false, messageText: '', sourceMessage: null });
+    if (!textToForward.trim() && !srcMsg?.fileUrl) return;
     const targetConvId = getConversationId(targetConvType, orgId, targetId, currentUid);
     handleSelectConversation(targetConvType, targetId);
-    const forwardedContent = `↳ [Forwarded]: ${textToForward}`;
+    const forwardedContent = textToForward.trim() ? `↳ [Forwarded]: ${textToForward}` : '';
     const res = await sendRealtimeMessage({
       clientTempId: `fwd_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       conversationId: targetConvId,
@@ -2669,12 +2744,17 @@ export default function Messages() {
       recipientId: targetConvType === 'dm' ? String(targetId) : null,
       participantIds: targetConvType === 'dm' ? [String(currentUid), String(targetId)] : [],
       content: forwardedContent,
-      messageType: 'text',
+      messageType: srcMsg?.messageType || srcMsg?.type || 'text',
+      fileUrl: srcMsg?.fileUrl || null,
+      fileName: srcMsg?.fileName || null,
+      fileType: srcMsg?.fileType || null,
+      fileSize: srcMsg?.fileSize || null,
+      forwardedFrom: srcMsg
+        ? { messageId: String(srcMsg.id), senderName: srcMsg.sender?.name || 'Member' }
+        : null,
     });
     if (res.ok && res.message) {
-      setMessages((prev) =>
-        prev.some((m) => String(m.id) === String(res.message.id)) ? prev : [...prev, res.message]
-      );
+      setMessages((prev) => mergeMessages(prev, [res.message], targetConvId));
       showToast('Message forwarded');
     } else {
       showToast(res.error || 'Failed to forward message');
@@ -2863,43 +2943,59 @@ export default function Messages() {
     return d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
   };
 
-  // Render message body with interactive clickable Task references
+  // Render message body with interactive clickable Task references & safe HTTP(S) URLs
   const renderMessageBody = (content: string) => {
     if (!content) return null;
-    const taskRegex = /(?:(?:Task|task)\s*#|#)(\d+)/g;
+    const tokenRegex = /((?:(?:Task|task)\s*#|#)\d+|https?:\/\/[^\s<>()"']+)/g;
     const parts: (string | React.ReactNode)[] = [];
     let lastIndex = 0;
     let match: RegExpExecArray | null;
 
-    while ((match = taskRegex.exec(content)) !== null) {
+    while ((match = tokenRegex.exec(content)) !== null) {
       const matchIndex = match.index;
-      const matchLength = match[0].length;
-      const taskId = match[1];
+      const matchText = match[0];
 
       if (matchIndex > lastIndex) {
         parts.push(content.slice(lastIndex, matchIndex));
       }
 
-      parts.push(
-        <button
-          key={`task-ref-${taskId}-${matchIndex}`}
-          onClick={(e) => {
-            e.stopPropagation();
-            window.dispatchEvent(
-              new CustomEvent('open-task-detail', {
-                detail: { id: Number(taskId), title: `Task #${taskId}` }
-              })
-            );
-          }}
-          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-blue-500/20 hover:bg-blue-500/30 text-blue-400 font-bold text-xs underline decoration-dotted cursor-pointer transition-colors mx-0.5"
-          title={`Click to open Task #${taskId} details`}
-        >
-          <span>Task #{taskId}</span>
-          <ExternalLink className="w-2.5 h-2.5" />
-        </button>
-      );
+      if (/^https?:\/\//i.test(matchText)) {
+        parts.push(
+          <a
+            key={`url-ref-${matchIndex}`}
+            href={matchText}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(e) => e.stopPropagation()}
+            className="underline decoration-dotted hover:opacity-85 break-all"
+          >
+            {matchText}
+          </a>
+        );
+      } else {
+        const taskIdMatch = matchText.match(/(\d+)/);
+        const taskId = taskIdMatch ? taskIdMatch[1] : '0';
+        parts.push(
+          <button
+            key={`task-ref-${taskId}-${matchIndex}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              window.dispatchEvent(
+                new CustomEvent('open-task-detail', {
+                  detail: { id: Number(taskId), title: `Task #${taskId}` }
+                })
+              );
+            }}
+            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-blue-500/20 hover:bg-blue-500/30 text-blue-400 font-bold text-xs underline decoration-dotted cursor-pointer transition-colors mx-0.5"
+            title={`Click to open Task #${taskId} details`}
+          >
+            <span>Task #{taskId}</span>
+            <ExternalLink className="w-2.5 h-2.5" />
+          </button>
+        );
+      }
 
-      lastIndex = matchIndex + matchLength;
+      lastIndex = matchIndex + matchText.length;
     }
 
     if (lastIndex < content.length) {
@@ -4555,7 +4651,11 @@ export default function Messages() {
 
                                 <button
                                   onClick={() => {
-                                    setForwardModalData({ isOpen: true, messageText: msg.content });
+                                    setForwardModalData({
+                                      isOpen: true,
+                                      messageText: msg.content || msg.fileName || '',
+                                      sourceMessage: msg,
+                                    });
                                     setActiveContextMenuMsgId(null);
                                   }}
                                   className="w-full px-3 py-2 text-left hover:bg-[var(--bg-secondary)] flex items-center gap-3 cursor-pointer transition-colors"
@@ -4684,7 +4784,9 @@ export default function Messages() {
                                           Object.values(audioElementsRef.current).forEach(a => a.pause());
                                           window.dispatchEvent(new CustomEvent('pms:audio-play', { detail: { id: String(msg.id) } }));
                                           audioEl.playbackRate = audioSpeedMap[String(msg.id)] || 1;
-                                          audioEl.play();
+                                          audioEl.play().catch(() => {
+                                            setPlayingAudioId(null);
+                                          });
                                           setPlayingAudioId(msg.id);
                                         }
                                       }}
@@ -5638,6 +5740,7 @@ export default function Messages() {
           });
         }}
         onClearChat={() => setClearChatModalOpen(true)}
+        onToggleMute={() => handleToggleMuteCurrent('always')}
       />
 
       {/* Clear Chat Confirmation Modal */}

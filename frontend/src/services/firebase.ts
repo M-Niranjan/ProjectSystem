@@ -124,31 +124,34 @@ export const compressImageToDataUrl = (file: File, maxDim = 960, quality = 0.65)
  */
 export const resolveMediaUrl = (url?: string): string => {
   if (!url) return '';
-  if (url.startsWith('data:') || url.startsWith('blob:')) return url;
-  if (url.startsWith('https://firebasestorage.googleapis.com')) return url;
+  const trimmed = String(url).trim();
+  if (/^(?:javascript|vbscript)\s*:/i.test(trimmed)) return '';
+  if (/^data\s*:\s*(?:text\/html|image\/svg\+xml|application\/javascript)/i.test(trimmed)) return '';
+  if (trimmed.startsWith('data:') || trimmed.startsWith('blob:')) return trimmed;
+  if (trimmed.startsWith('https://firebasestorage.googleapis.com')) return trimmed;
 
   // If URL has localhost:8080 or 127.0.0.1:8080, rewrite to configured API base in non-local environments
-  if (url.includes('localhost:8080') || url.includes('127.0.0.1:8080')) {
+  if (trimmed.includes('localhost:8080') || trimmed.includes('127.0.0.1:8080')) {
     const apiBase = getApiBaseUrl();
     if (apiBase) {
-      return url.replace(/https?:\/\/(localhost|127\.0\.0\.1):8080/, apiBase.replace(/\/+$/, ''));
+      return trimmed.replace(/https?:\/\/(localhost|127\.0\.0\.1):8080/, apiBase.replace(/\/+$/, ''));
     }
     if (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
-      return url.replace(/https?:\/\/(localhost|127\.0\.0\.1):8080/, window.location.origin);
+      return trimmed.replace(/https?:\/\/(localhost|127\.0\.0\.1):8080/, window.location.origin);
     }
   }
 
   // If relative path /uploads/... resolve to configured API base without appending reusable JWTs
-  if (url.startsWith('/uploads/')) {
+  if (trimmed.startsWith('/uploads/')) {
     const apiBase = getApiBaseUrl();
     return apiBase
-      ? `${apiBase}${url}`
+      ? `${apiBase}${trimmed}`
       : typeof window !== 'undefined'
-        ? `${window.location.origin}${url}`
-        : url;
+        ? `${window.location.origin}${trimmed}`
+        : trimmed;
   }
 
-  return url;
+  return trimmed;
 };
 
 /**
@@ -244,7 +247,7 @@ export const uploadChatAttachment = async (
     console.warn('Backend attachment upload notice, using client data URL fallback:', backendErr);
   }
 
-  // 3. Resilient Base64 Data URL fallback (auto-compressing images to stay strictly below Firestore's 1MB limit)
+  // 3. Resilient Base64 Data URL fallback (only for compressed images or small <=512KB files)
   if (isImg) {
     try {
       if (onProgress) onProgress(80);
@@ -261,7 +264,11 @@ export const uploadChatAttachment = async (
     }
   }
 
-  return new Promise((resolve) => {
+  if (file.size > 512 * 1024) {
+    throw new Error('Unable to upload large file while storage is unreachable. Please retry.');
+  }
+
+  return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
       if (onProgress) onProgress(100);
@@ -273,13 +280,7 @@ export const uploadChatAttachment = async (
       });
     };
     reader.onerror = () => {
-      if (onProgress) onProgress(100);
-      resolve({
-        name: file.name,
-        url: URL.createObjectURL(file),
-        size: file.size,
-        type: file.type || 'application/octet-stream',
-      });
+      reject(new Error('Failed to read attachment file.'));
     };
     reader.readAsDataURL(file);
   });

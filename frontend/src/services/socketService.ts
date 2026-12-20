@@ -138,6 +138,19 @@ export async function markConversationAsRead(
 const inFlightReadAcks = new Map<string, Promise<ReadAcknowledgement | null>>();
 const completedReadAcks = new Map<string, ReadAcknowledgement>();
 
+export function invalidateReadAckCache(conversationId?: string): void {
+  if (!conversationId) {
+    completedReadAcks.clear();
+    return;
+  }
+  const prefix = `${String(conversationId).trim()}::`;
+  for (const key of completedReadAcks.keys()) {
+    if (key.startsWith(prefix)) {
+      completedReadAcks.delete(key);
+    }
+  }
+}
+
 export async function markConversationReadRealtime(
   conversationId: string,
   lastReadMessageId?: string
@@ -162,6 +175,10 @@ export async function markConversationReadRealtime(
   const reqPromise = (async () => {
     try {
       const ack = await markConversationAsRead(cleanConvId, cleanMsgId);
+      if (completedReadAcks.size > 500) {
+        const oldest = completedReadAcks.keys().next().value;
+        if (oldest !== undefined) completedReadAcks.delete(oldest);
+      }
       completedReadAcks.set(dedupKey, ack);
       return ack;
     } catch {

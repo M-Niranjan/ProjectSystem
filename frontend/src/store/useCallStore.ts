@@ -190,20 +190,29 @@ export const useCallStore = create<CallStoreState>((set, get) => {
       const handleCallSnapshot = (snapshot: any) => {
         let foundIncoming: IncomingCall | null = null;
 
+        const currentOrgId = useAuthStore.getState().activeOrganizationId || useAuthStore.getState().activeOrganization?.organizationId;
+        const nowMs = Date.now();
         snapshot.forEach((docSnap: any) => {
           const data = docSnap.data() as CallSessionData;
-          if (data && data.status === 'ringing' && data.callerId !== currentUserId) {
-            foundIncoming = {
-              callId: docSnap.id,
-              callerId: data.callerId,
-              callerName: data.callerName || 'Colleague',
-              callerAvatar: data.callerAvatar,
-              receiverId: data.receiverId,
-              callType: data.callType || 'video',
-              organizationId: data.organizationId,
-              createdAt: data.createdAt,
-            };
-          }
+          if (!data || data.status !== 'ringing' || data.callerId === currentUserId) return;
+          if (currentOrgId && data.organizationId && data.organizationId !== currentOrgId) return;
+          const createdMs = data.createdAt?.toMillis
+            ? data.createdAt.toMillis()
+            : data.createdAt?.seconds
+              ? data.createdAt.seconds * 1000
+              : 0;
+          if (createdMs > 0 && nowMs - createdMs > 120000) return;
+
+          foundIncoming = {
+            callId: docSnap.id,
+            callerId: data.callerId,
+            callerName: data.callerName || 'Colleague',
+            callerAvatar: data.callerAvatar,
+            receiverId: data.receiverId,
+            callType: data.callType || 'video',
+            organizationId: data.organizationId,
+            createdAt: data.createdAt,
+          };
         });
 
         const prevIncoming = get().incomingCall;
@@ -265,7 +274,11 @@ export const useCallStore = create<CallStoreState>((set, get) => {
       const callerId = String((authUser as any).firebaseUid || authUser.uid || authUser.id);
       const callerName = authUser.name || 'You';
       const callerAvatar = authUser.profilePhoto || '';
-      const orgId = authUser.organizationId || '';
+      const orgId =
+        useAuthStore.getState().activeOrganizationId ||
+        useAuthStore.getState().activeOrganization?.organizationId ||
+        authUser.organizationId ||
+        '';
 
       // Reset mute/video off flags
       set({

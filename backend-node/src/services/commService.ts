@@ -58,10 +58,25 @@ export function safeJsonParse<T>(raw: string | null | undefined, fallback: T): T
 export function sanitizeMessageText(input: unknown): string {
   const str = typeof input === 'string' ? input : '';
   return str
-    .replace(/<\s*script[^>]*>[\s\S]*?<\s*\/\s*script\s*>/gi, '')
-    .replace(/javascript\s*:/gi, '')
+    .replace(/<\s*(script|iframe|object|embed|svg)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
+    .replace(/<\s*(script|iframe|object|embed)\b[^>]*>/gi, '')
+    .replace(/(?:javascript|vbscript)\s*:/gi, '')
+    .replace(/data\s*:\s*(?:text\/html|image\/svg\+xml)/gi, '')
     .replace(/on\w+\s*=/gi, '')
     .trim();
+}
+
+export function sanitizeAttachmentUrl(rawUrl: string | null | undefined): string | null {
+  if (!rawUrl) return null;
+  const trimmed = String(rawUrl).trim();
+  if (!trimmed) return null;
+  if (/^(?:javascript|vbscript)\s*:/i.test(trimmed)) {
+    throw new Error('Unsupported attachment URL protocol');
+  }
+  if (/^data\s*:\s*(?:text\/html|image\/svg\+xml|application\/javascript)/i.test(trimmed)) {
+    throw new Error('Unsupported attachment MIME type');
+  }
+  return trimmed;
 }
 
 export function buildUserIdSet(user: {
@@ -366,7 +381,21 @@ export async function createAndPersistMessage(input: CreateMessageInput) {
   const deliveredEntries: CommReceiptEntry[] = [];
   const initialStatus: 'sent' | 'delivered' = 'sent';
   const deliveredAt: Date | null = null;
-  const stableFileUrl = normalizeStoredUploadUrl(input.fileUrl);
+  const sanitizedFileUrl = sanitizeAttachmentUrl(input.fileUrl);
+  const stableFileUrl = normalizeStoredUploadUrl(sanitizedFileUrl);
+  const cleanReplyTo = input.replyTo
+    ? {
+        id: input.replyTo.id,
+        senderName: sanitizeMessageText(input.replyTo.senderName || 'Member').slice(0, 80),
+        content: sanitizeMessageText(input.replyTo.content || '').slice(0, 300),
+      }
+    : null;
+  const cleanForwardedFrom = input.forwardedFrom
+    ? {
+        messageId: String(input.forwardedFrom.messageId || '').slice(0, 120),
+        senderName: sanitizeMessageText(input.forwardedFrom.senderName || 'Member').slice(0, 80),
+      }
+    : null;
 
   const msgId = `msg_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
 
@@ -418,8 +447,8 @@ export async function createAndPersistMessage(input: CreateMessageInput) {
           fileName: input.fileName || null,
           fileType: input.fileType || null,
           fileSize: input.fileSize || null,
-          replyTo: input.replyTo ? JSON.stringify(input.replyTo) : null,
-          forwardedFrom: input.forwardedFrom ? JSON.stringify(input.forwardedFrom) : null,
+          replyTo: cleanReplyTo ? JSON.stringify(cleanReplyTo) : null,
+          forwardedFrom: cleanForwardedFrom ? JSON.stringify(cleanForwardedFrom) : null,
           status: initialStatus,
           sentAt: now,
           deliveredAt,
@@ -1152,6 +1181,149 @@ export async function markConversationMessagesRead(
   }
 
   return txResult;
+}
+
+export async function loadOrHydrateCommMessage(messageId: string): Promise<CommMessage | null> {
+  const cleanId = String(messageId || '').trim();
+  if (!cleanId) return null;
+  const existing = await CommMessage.findByPk(cleanId);
+  if (existing) return existing;
+  if (!firebaseFirestore) return null;
+
+  try {
+    const snap = await firebaseFirestore.collection('messages').doc(cleanId).get();
+    if (!snap.exists) return null;
+    const data = snap.data() || {};
+    const [hydrated] = await CommMessage.findOrCreate({
+      where: { id: snap.id },
+      defaults: {
+        id: snap.id,
+        clientTempId: data.clientTempId ? String(data.clientTempId) : null,
+        conversationId: String(data.conversationId || ''),
+        organizationId: String(data.organizationId || 'org_default'),
+        conversationType: String(data.conversationType || 'dm'),
+        senderId: String(data.senderId || ''),
+        senderName: String(data.senderName || 'Member'),
+        senderPhoto: data.senderPhoto || null,
+        senderRole: data.senderRole || null,
+        recipientId: data.recipientId || data.receiverId || null,
+        participantIds: JSON.stringify(Array.isArray(data.participantIds) ? data.participantIds : []),
+        content: String(data.content || data.text || ''),
+        messageType: String(data.messageType || data.type || 'text'),
+        fileUrl: normalizeStoredUploadUrl(data.fileUrl),
+        fileName: data.fileName || null,
+        fileType: data.fileType || null,
+        fileSize: data.fileSize || null,
+        replyTo: data.replyTo ? JSON.stringify(data.replyTo) : null,
+        forwardedFrom: data.forwardedFrom ? JSON.stringify(data.forwardedFrom) : null,
+        status: String(data.status || 'sent'),
+        sentAt: data.sentAt ? new Date(data.sentAt) : new Date(),
+        deliveredAt: data.deliveredAt ? new Date(data.deliveredAt) : null,
+        readAt: data.readAt ? new Date(data.readAt) : null,
+        deliveredTo: JSON.stringify(Array.isArray(data.deliveredTo) ? data.deliveredTo : []),
+        readBy: JSON.stringify(Array.isArray(data.readBy) ? data.readBy : []),
+        reactions: JSON.stringify(data.reactions && typeof data.reactions === 'object' ? data.reactions : {}),
+        isEdited: Boolean(data.isEdited),
+        editedAt: data.editedAt ? new Date(data.editedAt) : null,
+        isDeleted: Boolean(data.isDeleted),
+        deletedFor: JSON.stringify(Array.isArray(data.deletedFor) ? data.deletedFor : []),
+        isPinned: Boolean(data.isPinned),
+        pinnedBy: data.pinnedBy || null,
+        starredBy: JSON.stringify(Array.isArray(data.starredBy) ? data.starredBy : []),
+      },
+    });
+    return hydrated;
+  } catch (err) {
+    console.warn('Firestore message hydration warning:', err);
+    return null;
+  }
+}
+
+export async function loadOrHydrateConversationMeta(
+  conversationId: string
+): Promise<CommConversationMeta | null> {
+  const cleanId = String(conversationId || '').trim();
+  if (!cleanId) return null;
+  const existing = await CommConversationMeta.findByPk(cleanId);
+  if (existing) return existing;
+  if (!firebaseFirestore) return null;
+
+  try {
+    const snap = await firebaseFirestore.collection('conversations').doc(cleanId).get();
+    if (!snap.exists) return null;
+    const data = snap.data() || {};
+    const [hydrated] = await CommConversationMeta.findOrCreate({
+      where: { conversationId: cleanId },
+      defaults: {
+        conversationId: cleanId,
+        organizationId: String(data.organizationId || 'org_default'),
+        type: String(data.type || (cleanId.startsWith('ch_') ? 'channel' : cleanId.startsWith('team_') ? 'team' : 'dm')),
+        title: String(data.title || 'Conversation'),
+        participantIds: JSON.stringify(Array.isArray(data.participantIds) ? data.participantIds : []),
+        lastMessageId: data.lastMessageId || null,
+        lastMessageText: String(data.lastMessageText || ''),
+        lastMessageAt: data.lastMessageAt ? new Date(data.lastMessageAt) : new Date(),
+        lastSenderId: data.lastSenderId || null,
+        lastSenderName: data.lastSenderName || null,
+        lastMessageStatus: String(data.lastMessageStatus || 'sent'),
+        unreadCounts: JSON.stringify(
+          data.unreadCounts && typeof data.unreadCounts === 'object' ? data.unreadCounts : {}
+        ),
+        unreadRevision: Number(data.unreadRevision ?? data.revision ?? 0),
+        readPositions: JSON.stringify({}),
+        directKey: data.directKey || null,
+        mutedBy: JSON.stringify(Array.isArray(data.mutedBy) ? data.mutedBy : []),
+        archivedBy: JSON.stringify(Array.isArray(data.archivedBy) ? data.archivedBy : []),
+        pinnedBy: JSON.stringify(Array.isArray(data.pinnedBy) ? data.pinnedBy : []),
+      },
+    });
+    return hydrated;
+  } catch (err) {
+    console.warn('Firestore conversation hydration warning:', err);
+    return null;
+  }
+}
+
+export async function mirrorMessagePatchToFirestore(
+  messageId: string,
+  patch: Record<string, any>
+): Promise<void> {
+  if (!firebaseFirestore || !messageId) return;
+  try {
+    await firebaseFirestore
+      .collection('messages')
+      .doc(String(messageId))
+      .set(
+        {
+          ...stripUndefinedDeep(patch),
+          updatedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true }
+      );
+  } catch (err) {
+    console.warn('Firestore message patch mirror warning:', err);
+  }
+}
+
+export async function mirrorConversationPatchToFirestore(
+  conversationId: string,
+  patch: Record<string, any>
+): Promise<void> {
+  if (!firebaseFirestore || !conversationId) return;
+  try {
+    await firebaseFirestore
+      .collection('conversations')
+      .doc(String(conversationId))
+      .set(
+        {
+          ...stripUndefinedDeep(patch),
+          updatedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true }
+      );
+  } catch (err) {
+    console.warn('Firestore conversation patch mirror warning:', err);
+  }
 }
 
 export async function upsertPresence(

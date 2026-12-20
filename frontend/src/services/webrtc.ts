@@ -219,6 +219,10 @@ export class WebRTCService {
     this.isCaller = true;
     this.candidateQueue = [];
 
+    if (!firebaseDb) {
+      throw new Error('Call signaling service is not configured.');
+    }
+
     // 1. Acquire media
     await this.getLocalMedia(params.callType);
 
@@ -325,6 +329,10 @@ export class WebRTCService {
     this.currentCallId = callId;
     this.candidateQueue = [];
 
+    if (!firebaseDb) {
+      throw new Error('Call signaling service is not configured.');
+    }
+
     // 1. Acquire media
     await this.getLocalMedia(callType);
 
@@ -412,14 +420,16 @@ export class WebRTCService {
    * Reject incoming call
    */
   public async rejectCall(callId: string): Promise<void> {
-    try {
-      const callDocRef = doc(firebaseDb, 'calls', callId);
-      await updateDoc(callDocRef, {
-        status: 'rejected',
-        endedAt: serverTimestamp(),
-      });
-    } catch (e) {
-      console.warn('Error marking call as rejected:', e);
+    if (firebaseDb) {
+      try {
+        const callDocRef = doc(firebaseDb, 'calls', callId);
+        await updateDoc(callDocRef, {
+          status: 'rejected',
+          endedAt: serverTimestamp(),
+        });
+      } catch (e) {
+        console.warn('Error marking call as rejected:', e);
+      }
     }
     this.teardownCall(false);
   }
@@ -428,7 +438,7 @@ export class WebRTCService {
    * End call gracefully
    */
   public async endCall(): Promise<void> {
-    if (this.currentCallId) {
+    if (this.currentCallId && firebaseDb) {
       try {
         const callDocRef = doc(firebaseDb, 'calls', this.currentCallId);
         await updateDoc(callDocRef, {

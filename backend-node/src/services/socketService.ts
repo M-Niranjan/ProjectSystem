@@ -13,9 +13,11 @@ import {
   buildUserIdSet,
   createAndPersistMessage,
   getUserPrivacyPreferences,
+  loadOrHydrateCommMessage,
   markConversationMessagesRead,
   markMessageDelivered,
   markUndeliveredMessagesForUser,
+  mirrorMessagePatchToFirestore,
   safeJsonParse,
   sanitizeMessageText,
   serializeCommMessage,
@@ -282,13 +284,28 @@ export function initSocketServer(httpServer: HttpServer): SocketIOServer {
         return true;
       }
       if (cid.startsWith('ch_') || cid.startsWith('team_')) {
+        if (cid.startsWith(`ch_${ctx.organizationId}_`) || cid.startsWith(`team_${ctx.organizationId}_`)) {
+          return true;
+        }
+        if (/^(?:ch|team)_org_/.test(cid)) return false;
         return cid.includes(`_${ctx.organizationId}_`);
       }
       if (cid.startsWith('ai_')) {
-        return cid.includes(`_${ctx.organizationId}_`) && ctx.allIds.some((id) => cid.endsWith(`_${id}`));
+        return cid.startsWith(`ai_${ctx.organizationId}_`) && ctx.allIds.some((id) => cid.endsWith(`_${id}`));
       }
       const parts = cid.split('_');
-      return parts.some((p) => ctx.allIds.includes(p));
+      return parts.some((p) => ctx.allIds.some((id) => id.toLowerCase() === p.toLowerCase()));
+    };
+
+    const hasSocketMessageAccess = (msg: CommMessage): boolean => {
+      if (msg.organizationId && msg.organizationId !== ctx.organizationId) return false;
+      if (msg.conversationType !== 'dm') return true;
+      const participants = safeJsonParse<string[]>(msg.participantIds, []);
+      return (
+        ctx.allIds.includes(msg.senderId) ||
+        Boolean(msg.recipientId && ctx.allIds.includes(msg.recipientId)) ||
+        participants.some((p) => ctx.allIds.includes(String(p)))
+      );
     };
 
     // Room subscriptions (strictly authorized by org & DM participation)
@@ -547,7 +564,7 @@ export function initSocketServer(httpServer: HttpServer): SocketIOServer {
       }
     );
 
-    // Edit message (sender only)
+    // Edit message (sender only, org-isolated, edit-window enforced)
     socket.on('message:edit', async (payload: { messageId?: string; content?: string }, ack?: (r: any) => void) => {
       try {
         const messageId = String(payload?.messageId || '');
@@ -555,34 +572,58 @@ export function initSocketServer(httpServer: HttpServer): SocketIOServer {
         if (!messageId || !cleanContent) {
           return ack?.({ ok: false, error: 'Invalid edit payload' });
         }
-        const msg = await CommMessage.findByPk(messageId);
-        if (!msg || !ctx.allIds.includes(msg.senderId)) {
+        const msg = await loadOrHydrateCommMessage(messageId);
+        if (!msg || !hasSocketMessageAccess(msg) || !ctx.allIds.includes(msg.senderId)) {
           return ack?.({ ok: false, error: 'Unauthorized to edit this message' });
+        }
+        if (msg.isDeleted) {
+          return ack?.({ ok: false, error: 'Deleted messages cannot be edited.' });
+        }
+        const editWindowMs = Number(process.env.MESSAGE_EDIT_WINDOW_MS || 15 * 60 * 1000);
+        if (editWindowMs > 0 && Date.now() - new Date(msg.sentAt).getTime() > editWindowMs) {
+          return ack?.({ ok: false, error: 'Edit window has expired for this message.' });
         }
         const now = new Date();
         await msg.update({ content: cleanContent, isEdited: true, editedAt: now });
+        await mirrorMessagePatchToFirestore(msg.id, {
+          content: cleanContent,
+          text: cleanContent,
+          isEdited: true,
+          editedAt: now.toISOString(),
+        });
         const serialized = serializeCommMessage(msg, ctx.allIds);
-        emitToConversation(msg.conversationId, 'message:updated', serialized);
-        emitToUser(safeJsonParse<string[]>(msg.participantIds, []), 'message:updated', serialized);
+        emitToConversationAndUsers(
+          msg.conversationId,
+          safeJsonParse<string[]>(msg.participantIds, []),
+          'message:updated',
+          serialized
+        );
         ack?.({ ok: true, message: serialized });
       } catch (err: any) {
         ack?.({ ok: false, error: err?.message || 'Edit failed' });
       }
     });
 
-    // Delete message ('me' | 'everyone')
+    // Delete message ('me' | 'everyone', org-isolated, retention-window enforced)
     socket.on(
       'message:delete',
       async (payload: { messageId?: string; mode?: 'me' | 'everyone' }, ack?: (r: any) => void) => {
         try {
           const messageId = String(payload?.messageId || '');
           const mode = payload?.mode === 'everyone' ? 'everyone' : 'me';
-          const msg = await CommMessage.findByPk(messageId);
-          if (!msg) return ack?.({ ok: false, error: 'Message not found' });
+          const msg = await loadOrHydrateCommMessage(messageId);
+          if (!msg || !hasSocketMessageAccess(msg)) {
+            return ack?.({ ok: false, error: 'Message not found' });
+          }
 
           if (mode === 'everyone') {
-            if (!ctx.allIds.includes(msg.senderId)) {
-              return ack?.({ ok: false, error: 'Only the sender can delete for everyone' });
+            const isOrgAdmin = String(ctx.role) === 'ROLE_ADMIN';
+            if (!ctx.allIds.includes(msg.senderId) && !isOrgAdmin) {
+              return ack?.({ ok: false, error: 'Only the sender or an administrator can delete for everyone' });
+            }
+            const deleteWindowMs = Number(process.env.MESSAGE_DELETE_WINDOW_MS || 24 * 60 * 60 * 1000);
+            if (!isOrgAdmin && deleteWindowMs > 0 && Date.now() - new Date(msg.sentAt).getTime() > deleteWindowMs) {
+              return ack?.({ ok: false, error: 'Delete-for-everyone retention window has expired.' });
             }
             await msg.update({
               isDeleted: true,
@@ -590,16 +631,28 @@ export function initSocketServer(httpServer: HttpServer): SocketIOServer {
               fileUrl: null,
               fileName: null,
             });
+            await mirrorMessagePatchToFirestore(msg.id, {
+              isDeleted: true,
+              content: 'This message was deleted',
+              text: 'This message was deleted',
+              fileUrl: null,
+              fileName: null,
+            });
             const serialized = serializeCommMessage(msg, ctx.allIds);
-            emitToConversation(msg.conversationId, 'message:updated', serialized);
-            emitToUser(safeJsonParse<string[]>(msg.participantIds, []), 'message:updated', serialized);
+            emitToConversationAndUsers(
+              msg.conversationId,
+              safeJsonParse<string[]>(msg.participantIds, []),
+              'message:updated',
+              serialized
+            );
             return ack?.({ ok: true, message: serialized });
           }
 
           const deletedFor = safeJsonParse<string[]>(msg.deletedFor, []);
-          if (!deletedFor.includes(ctx.userId)) {
+          if (!deletedFor.some((id) => ctx.allIds.includes(String(id)))) {
             deletedFor.push(ctx.userId);
             await msg.update({ deletedFor: JSON.stringify(deletedFor) });
+            await mirrorMessagePatchToFirestore(msg.id, { deletedFor });
           }
           emitToUser(ctx.allIds, 'message:deleted_for_me', {
             messageId: msg.id,
@@ -612,15 +665,17 @@ export function initSocketServer(httpServer: HttpServer): SocketIOServer {
       }
     );
 
-    // Toggle emoji reaction
+    // Toggle emoji reaction (org-isolated & participant-verified)
     socket.on('message:react', async (payload: { messageId?: string; emoji?: string }, ack?: (r: any) => void) => {
       try {
         const messageId = String(payload?.messageId || '');
         const emoji = String(payload?.emoji || '').trim();
-        if (!messageId || !emoji) return ack?.({ ok: false });
+        if (!messageId || !emoji || emoji.length > 16) return ack?.({ ok: false });
 
-        const msg = await CommMessage.findByPk(messageId);
-        if (!msg) return ack?.({ ok: false });
+        const msg = await loadOrHydrateCommMessage(messageId);
+        if (!msg || !hasSocketMessageAccess(msg) || msg.isDeleted) {
+          return ack?.({ ok: false, error: 'Access denied' });
+        }
 
         const reactions = safeJsonParse<Record<string, string[]>>(msg.reactions, {});
         const users = Array.isArray(reactions[emoji]) ? reactions[emoji] : [];
@@ -635,10 +690,15 @@ export function initSocketServer(httpServer: HttpServer): SocketIOServer {
           reactions[emoji] = nextUsers;
         }
         await msg.update({ reactions: JSON.stringify(reactions) });
+        await mirrorMessagePatchToFirestore(msg.id, { reactions });
 
         const serialized = serializeCommMessage(msg, ctx.allIds);
-        emitToConversation(msg.conversationId, 'message:updated', serialized);
-        emitToUser(safeJsonParse<string[]>(msg.participantIds, []), 'message:updated', serialized);
+        emitToConversationAndUsers(
+          msg.conversationId,
+          safeJsonParse<string[]>(msg.participantIds, []),
+          'message:updated',
+          serialized
+        );
         ack?.({ ok: true, message: serialized });
       } catch (err: any) {
         ack?.({ ok: false, error: err?.message });

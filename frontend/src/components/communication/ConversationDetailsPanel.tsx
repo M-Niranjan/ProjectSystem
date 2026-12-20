@@ -42,6 +42,7 @@ interface DetailsPanelProps {
   initialSection?: 'overview' | 'members' | 'files' | 'links' | 'starred';
   onOpenPdf?: (doc: { url: string; fileName: string; fileSize?: string; uploadedBy?: string }) => void;
   onClearChat?: () => void;
+  onToggleMute?: () => void;
   onJumpToMessage?: (msgId: string | number) => void;
   onToggleStarMessage?: (msg: ChatMessage) => void;
 }
@@ -58,6 +59,7 @@ export default function ConversationDetailsPanel({
   initialSection = 'overview',
   onOpenPdf,
   onClearChat,
+  onToggleMute,
   onJumpToMessage,
   onToggleStarMessage,
 }: DetailsPanelProps) {
@@ -75,7 +77,6 @@ export default function ConversationDetailsPanel({
   const {
     mutedConversations,
     toggleMuteConversation,
-    onlineUsers,
   } = useCommunicationStore();
 
   if (!isOpen) return null;
@@ -175,7 +176,7 @@ export default function ConversationDetailsPanel({
           {/* Quick Action Toggles */}
           <div className="flex items-center justify-center gap-2 pt-1">
             <button
-              onClick={() => toggleMuteConversation(convKey)}
+              onClick={() => (onToggleMute ? onToggleMute() : toggleMuteConversation(convKey))}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
                 isMuted
                   ? 'bg-rose-500/20 border-rose-500/30 text-rose-400'
@@ -187,7 +188,7 @@ export default function ConversationDetailsPanel({
             </button>
             {onClearChat && (
               <button
-                onClick={() => setShowClearConfirm(true)}
+                onClick={onClearChat}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-rose-400 hover:border-rose-500/30 transition-all cursor-pointer text-xs font-bold"
                 title="Clear Chat"
               >

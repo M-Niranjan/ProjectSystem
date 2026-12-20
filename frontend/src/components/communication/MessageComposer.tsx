@@ -144,10 +144,17 @@ export default function MessageComposer({
   const handleFileSelect = async (file: File) => {
     if (!file) return;
 
-    // Check size limit: 25MB
-    const MAX_SIZE = 25 * 1024 * 1024;
+    const ext = (file.name.split('.').pop() || '').toLowerCase();
+    const blockedExts = new Set(['svg', 'html', 'htm', 'js', 'mjs', 'cjs', 'exe', 'bat', 'cmd', 'sh', 'ps1', 'php']);
+    if (blockedExts.has(ext) || file.type === 'image/svg+xml' || file.type === 'text/html') {
+      alert(`File type '.${ext || 'unknown'}' is blocked for security reasons.`);
+      return;
+    }
+
+    // Check size limit: 20MB (aligned with backend multer limit)
+    const MAX_SIZE = 20 * 1024 * 1024;
     if (file.size > MAX_SIZE) {
-      alert(`File is too large (${(file.size / (1024 * 1024)).toFixed(1)}MB). Maximum allowed size is 25MB.`);
+      alert(`File is too large (${(file.size / (1024 * 1024)).toFixed(1)}MB). Maximum allowed size is 20MB.`);
       return;
     }
 
@@ -166,30 +173,20 @@ export default function MessageComposer({
       });
     } catch (err: any) {
       console.error('File upload error:', err);
-      try {
-        const isImage = file.type.startsWith('image/') || Boolean(file.name.match(/\.(png|jpe?g|webp|gif|svg|bmp)$/i));
-        let fallbackUrl = '';
-        if (isImage) {
-          fallbackUrl = await compressImageToDataUrl(file);
-        } else {
-          fallbackUrl = await new Promise((res) => {
-            const r = new FileReader();
-            r.onload = () => res(r.result as string);
-            r.onerror = () => res(URL.createObjectURL(file));
-            r.readAsDataURL(file);
+      const isImage = file.type.startsWith('image/') || Boolean(file.name.match(/\.(png|jpe?g|webp|gif|bmp)$/i));
+      if (isImage) {
+        try {
+          const fallbackUrl = await compressImageToDataUrl(file);
+          setAttachedFile({
+            name: file.name,
+            url: fallbackUrl,
+            size: file.size,
           });
+        } catch {
+          alert(err?.message || 'Unable to attach image. Please retry.');
         }
-        setAttachedFile({
-          name: file.name,
-          url: fallbackUrl,
-          size: file.size,
-        });
-      } catch (_e) {
-        setAttachedFile({
-          name: file.name,
-          url: URL.createObjectURL(file),
-          size: file.size,
-        });
+      } else {
+        alert(err?.message || 'Unable to upload file. Please retry.');
       }
     } finally {
       setIsUploading(false);
