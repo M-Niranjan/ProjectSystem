@@ -1134,7 +1134,7 @@ export default function Messages() {
       } catch (e) { }
     }
 
-    // Hydrate authoritative conversation metadata from SQLite backend & listen globally across ALL conversations
+    // Hydrate authoritative conversation metadata from SQLite/Firestore backend & listen globally across ALL conversations
     const hydrateBackendConversations = async () => {
       try {
         const res = await api.get('/api/messages/conversations');
@@ -1147,11 +1147,14 @@ export default function Messages() {
           delivered: 3,
           read: 4,
         };
+        const backendUnreadPatch: Record<string, number> = {};
         res.data.forEach((conv: any) => {
           const cid = String(conv.conversationId || conv.id || '');
           if (!cid) return;
           const liveOpenConvId = useCommunicationStore.getState().currentOpenConversationId;
           const isViewingNow = Boolean(liveOpenConvId && liveOpenConvId === cid && isAppTabActive());
+          const effectiveUnread = isViewingNow ? 0 : (Number.isSafeInteger(conv.unreadCount) && conv.unreadCount >= 0 ? conv.unreadCount : 0);
+          backendUnreadPatch[cid] = effectiveUnread;
           if (
             Number.isSafeInteger(conv.unreadCount) &&
             conv.unreadCount >= 0 &&
@@ -1160,11 +1163,12 @@ export default function Messages() {
           ) {
             useCommunicationStore.getState().applyUnreadUpdate({
               conversationId: cid,
-              count: isViewingNow ? 0 : conv.unreadCount,
+              count: effectiveUnread,
               revision: conv.revision,
             });
           }
         });
+        setUnreadMap((prev) => ({ ...prev, ...backendUnreadPatch }));
         setConvMetaMap((prev) => {
           const next = { ...prev };
           res.data.forEach((conv: any) => {
@@ -1178,6 +1182,8 @@ export default function Messages() {
                 ? incomingStatus
                 : cur.lastMessageStatus)
               : incomingStatus;
+            const liveOpenConvId = useCommunicationStore.getState().currentOpenConversationId;
+            const isViewingNow = Boolean(liveOpenConvId && liveOpenConvId === cid && isAppTabActive());
             next[cid] = {
               ...(cur || {}),
               lastMessageId: conv.lastMessageId || cur?.lastMessageId,
@@ -1187,6 +1193,7 @@ export default function Messages() {
               lastSenderName: conv.lastSenderName || cur?.lastSenderName || '',
               lastMessageStatus: resolvedStatus,
               lastMessageIsRead: resolvedStatus === 'read',
+              unreadCount: isViewingNow ? 0 : (Number.isSafeInteger(conv.unreadCount) ? conv.unreadCount : cur?.unreadCount || 0),
             };
           });
           try {
@@ -1198,6 +1205,14 @@ export default function Messages() {
     };
 
     hydrateBackendConversations();
+
+    const backendConvPollTimer = !socketConnected
+      ? window.setInterval(() => {
+          if (isAppTabActive() && navigator.onLine) {
+            void hydrateBackendConversations();
+          }
+        }, 4000)
+      : null;
 
     const sock = getSocket();
     const onGlobalConvUpdate = (conv: any) => {
@@ -1300,6 +1315,9 @@ export default function Messages() {
     sock?.on('message:new', onGlobalMsgNew);
 
     return () => {
+      if (backendConvPollTimer) {
+        window.clearInterval(backendConvPollTimer);
+      }
       sock?.off('conversation:update', onGlobalConvUpdate);
       sock?.off('message:status', onGlobalMsgStatus);
       sock?.off('message:new', onGlobalMsgNew);

@@ -373,15 +373,12 @@ export async function createAndPersistMessage(input: CreateMessageInput) {
   let fsMetaSeed: Record<string, any> | null = null;
   if (firebaseFirestore) {
     try {
-      const existingSqlMeta = await CommConversationMeta.findByPk(input.conversationId);
-      if (!existingSqlMeta) {
-        const fsConvSnap = await firebaseFirestore
-          .collection('conversations')
-          .doc(String(input.conversationId))
-          .get();
-        if (fsConvSnap.exists) {
-          fsMetaSeed = fsConvSnap.data() || null;
-        }
+      const fsConvSnap = await firebaseFirestore
+        .collection('conversations')
+        .doc(String(input.conversationId))
+        .get();
+      if (fsConvSnap.exists) {
+        fsMetaSeed = fsConvSnap.data() || null;
       }
     } catch {}
   }
@@ -439,13 +436,22 @@ export async function createAndPersistMessage(input: CreateMessageInput) {
         { transaction }
       );
 
-      const seededUnreads =
-        !meta && fsMetaSeed?.unreadCounts && typeof fsMetaSeed.unreadCounts === 'object'
+      const sqlRevision = meta ? Number(meta.unreadRevision || 0) : -1;
+      const fsRevision = fsMetaSeed
+        ? Number(fsMetaSeed.unreadRevision ?? fsMetaSeed.revision ?? 0)
+        : -1;
+      const fsUnreads =
+        fsMetaSeed?.unreadCounts && typeof fsMetaSeed.unreadCounts === 'object'
           ? (fsMetaSeed.unreadCounts as Record<string, number>)
           : {};
-      const existingUnreads = meta
+      const sqlUnreads = meta
         ? safeJsonParse<Record<string, number>>(meta.unreadCounts, {})
-        : seededUnreads;
+        : {};
+      // Prefer Firestore unreads whenever SQLite has no meta or Firestore holds a newer/equal cross-container revision
+      const existingUnreads =
+        fsMetaSeed && (!meta || fsRevision >= sqlRevision)
+          ? fsUnreads
+          : sqlUnreads;
       const nextUnreads: Record<string, number> = { ...existingUnreads };
 
       nonSenderRecipients.forEach((rid) => {
@@ -462,9 +468,7 @@ export async function createAndPersistMessage(input: CreateMessageInput) {
               ? `Attachment: ${input.fileName}`
               : 'Message');
 
-      const baseRevision = meta
-        ? Number(meta.unreadRevision || 0)
-        : Number(fsMetaSeed?.unreadRevision ?? fsMetaSeed?.revision ?? 0);
+      const baseRevision = Math.max(0, sqlRevision, fsRevision);
       const nextRevision = baseRevision + 1;
       const computedDirectKey =
         (input.conversationType || 'dm') === 'dm' && uniqueParticipants.length >= 2
@@ -1141,6 +1145,7 @@ export async function markConversationMessagesRead(
       if (ops > 0) {
         await batch.commit();
       }
+      txResult.revision = nextFsRev;
     } catch (fsReadErr) {
       console.warn('Firestore read receipt mirror warning:', fsReadErr);
     }

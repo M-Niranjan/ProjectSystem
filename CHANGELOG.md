@@ -2,6 +2,18 @@
 
 All notable changes to this repository must be documented here with date, affected module, root cause, modified files, implemented solution, security/database impact, test results, and remaining limitations.
 
+## 2026-12-20 — Cross-Container Unread Revision Sync, Index & Serverless Polling Hardening
+- **Affected Modules**: `backend-node/src/services/commService.ts`, `backend-node/src/controllers/messageController.ts`, `frontend/src/components/communication/GlobalCommunicationSyncProvider.tsx`, `frontend/src/pages/Messages.tsx`, `firestore.indexes.json`.
+- **Root Causes**:
+  - `commService.ts` (`createAndPersistMessage`) only seeded from Firestore when SQLite had no `CommConversationMeta` row (`!existingSqlMeta`), allowing warm serverless containers with an older `sqlRevision` to overwrite newer cross-container Firestore `unreadCounts` and `unreadRevision`.
+  - `markConversationMessagesRead` returned `txResult.revision` (`0` on cold-started containers without SQLite `meta`) instead of the committed `nextFsRev`, preventing `applyUnreadUpdate` from reconciling read state.
+  - `GlobalCommunicationSyncProvider.tsx` and `Messages.tsx` relied on Firestore `conversations` composite query (`organizationId` + `participantIds`) without a serverless REST polling fallback when Socket.IO is disabled (`!socketConnected`) or before Firestore composite indexes are deployed.
+- **Implemented Solution**:
+  - Updated `commService.ts` (`createAndPersistMessage`) to compare `fsRevision >= sqlRevision`, seed `unreadCounts` from Firestore when Firestore is newer or equal, compute `nextRevision = Math.max(0, sqlRevision, fsRevision) + 1`, and return `txResult.revision = nextFsRev` from `markConversationMessagesRead`.
+  - Updated `MessageController.getConversations` to preserve `Math.max(sc.unreadCount, fs.unreadCount)` when `scRev === fsRev` across warm/cold containers.
+  - Added a `4000ms` visible-tab serverless polling fallback in `GlobalCommunicationSyncProvider.tsx` and `Messages.tsx` when Socket.IO is disabled, and added the `conversations` (`organizationId ASC`, `participantIds CONTAINS`) composite index to `firestore.indexes.json`.
+- **Test Results**: `backend-node` `npm run build` (`PASSED`), `frontend` `npm run build` (`PASSED`), `test-unread-sync-e2e.mjs` (`PASSED`), `test-communication-runtime.mjs` (`PASSED`), `test-multi-org-security.mjs` (`PASSED`). Live Vercel deployment & Firebase index deployment (`firebase deploy --only firestore:indexes`) remain `NOT VERIFIED` in the offline sandbox.
+
 ## 2026-12-20 — Real-Time Unread Message Badges & Serverless Conversation Sync Fix
 - **Affected Modules**: `frontend/src/components/communication/GlobalCommunicationSyncProvider.tsx`, `frontend/src/pages/Messages.tsx`, `backend-node/src/services/commService.ts`, `backend-node/src/controllers/messageController.ts`.
 - **Root Causes**:

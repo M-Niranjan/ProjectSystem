@@ -190,7 +190,13 @@ export const GlobalCommunicationSyncProvider: React.FC<{ children: React.ReactNo
 
       window.addEventListener('online', handleOnlineFallback);
       window.addEventListener('visibilitychange', handleVisibilityFallback);
+      const serverlessPoll = window.setInterval(() => {
+        if (isAppTabActive() && navigator.onLine) {
+          void hydrateBackendCommunicationState();
+        }
+      }, 4000);
       return () => {
+        window.clearInterval(serverlessPoll);
         window.removeEventListener('online', handleOnlineFallback);
         window.removeEventListener('visibilitychange', handleVisibilityFallback);
       };

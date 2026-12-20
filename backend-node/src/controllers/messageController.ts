@@ -507,7 +507,19 @@ export class MessageController {
             const scTime = sc.lastMessageAt ? new Date(sc.lastMessageAt).getTime() : 0;
             const fsTime = existing.lastMessageAt ? new Date(existing.lastMessageAt).getTime() : 0;
             if (scRev > fsRev || (scRev === fsRev && scTime > fsTime)) {
-              byConvId.set(sc.conversationId, sc);
+              const mergedUnread =
+                scRev === fsRev
+                  ? Math.max(Number(sc.unreadCount || 0), Number(existing.unreadCount || 0))
+                  : Number(sc.unreadCount || 0);
+              const normalizedCounts = { ...(sc.unreadCounts || {}) };
+              callerIds.forEach((id) => {
+                normalizedCounts[id] = mergedUnread;
+              });
+              byConvId.set(sc.conversationId, {
+                ...sc,
+                unreadCount: mergedUnread,
+                unreadCounts: normalizedCounts,
+              });
             }
           }
         }
