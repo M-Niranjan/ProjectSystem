@@ -69,3 +69,17 @@ export function createRateLimiter(options: {
     return next();
   };
 }
+
+export const authStrictLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  keyPrefix: 'auth',
+  message: 'Too many authentication attempts. Please wait a few minutes and try again.',
+});
+
+export const otpLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  keyPrefix: 'otp',
+  message: 'Too many password reset or OTP attempts. Please try again later.',
+});

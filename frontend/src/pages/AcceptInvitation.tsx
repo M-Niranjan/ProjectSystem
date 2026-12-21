@@ -71,8 +71,8 @@ export default function AcceptInvitation() {
     e.preventDefault();
     setError(null);
 
-    if (!password || password.length < 6) {
-      setError('Password must be at least 6 characters long.');
+    if (!password || password.length < 8 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
+      setError('Password must be at least 8 characters and include a letter and a number.');
       return;
     }
 
@@ -237,11 +237,11 @@ export default function AcceptInvitation() {
                       <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none z-10" />
                       <input
                         type={showPassword ? 'text' : 'password'}
-                        placeholder="Letters, numbers & symbols (min 6 chars)"
+                        placeholder="Letters & numbers (min 8 chars)"
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         required
-                        minLength={6}
+                        minLength={8}
                         className="obsidian-input w-full pl-10 pr-10 py-3 placeholder-slate-400 text-xs font-medium outline-none transition-all"
                       />
                       <button
@@ -267,7 +267,7 @@ export default function AcceptInvitation() {
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
                         required
-                        minLength={6}
+                        minLength={8}
                         className="obsidian-input w-full pl-10 pr-10 py-3 placeholder-slate-400 text-xs font-medium outline-none transition-all"
                       />
                       <button

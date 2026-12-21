@@ -316,8 +316,8 @@ export default function Login() {
     setForgotErrorMsg('');
     setForgotSuccessMsg('');
 
-    if (!newPassword || newPassword.length < 6) {
-      setForgotErrorMsg('New password must be at least 6 characters.');
+    if (!newPassword || newPassword.length < 8 || !/[A-Za-z]/.test(newPassword) || !/[0-9]/.test(newPassword)) {
+      setForgotErrorMsg('New password must be at least 8 characters and include a letter and a number.');
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -710,7 +710,7 @@ export default function Login() {
                     <input
                       type={showForgotNewPassword ? 'text' : 'password'}
                       required
-                      placeholder="New Password (min 6 characters)"
+                      placeholder="New Password (min 8 chars, letter + number)"
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                       disabled={forgotLoading}

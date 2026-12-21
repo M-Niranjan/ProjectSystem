@@ -1,4 +1,5 @@
 import { Response } from 'express';
+import fs from 'fs';
 import { Task, Project, User, Comment, Notification, DirectMessage, Role, Attachment, ActivityLog } from '../models';
 import { sequelize } from '../config/database';
 import { AuthRequest } from '../middleware/auth';
@@ -6,6 +7,7 @@ import { AIService } from '../services/aiService';
 import { Op } from 'sequelize';
 import { firebaseFirestore, FieldValue, FirebaseAdminService } from '../config/firebaseAdmin';
 import { NotificationService } from '../services/notificationService';
+import { validateFileSignature } from '../middleware/upload';
 
 export class TaskController {
   public static async getAllTasks(req: AuthRequest, res: Response) {
@@ -764,10 +766,11 @@ export class TaskController {
         return res.status(400).json({ message: 'Please select a valid PDF file to upload.' });
       }
 
-      // 1. Strict PDF validation
+      // 1. Strict PDF extension + magic-byte validation
       const isPdf = file.mimetype === 'application/pdf' || file.originalname.toLowerCase().endsWith('.pdf');
-      if (!isPdf) {
-        return res.status(400).json({ message: 'Please upload a valid PDF file. Only PDF documents are accepted.' });
+      if (!isPdf || !validateFileSignature(file.path, file.originalname)) {
+        try { fs.unlinkSync(file.path); } catch {}
+        return res.status(400).json({ message: 'Please upload a valid PDF file. Only verified PDF documents are accepted.' });
       }
 
       // 2. Validate task existence, organization isolation, and user assignment / role permissions
@@ -778,10 +781,12 @@ export class TaskController {
         ],
       });
       if (!task) {
+        try { fs.unlinkSync(file.path); } catch {}
         return res.status(404).json({ message: 'Task not found.' });
       }
       const taskOrgId = task.project?.organizationId;
       if (taskOrgId && req.organizationId && taskOrgId !== req.organizationId) {
+        try { fs.unlinkSync(file.path); } catch {}
         return res.status(403).json({ message: 'Access denied: task belongs to another organization.' });
       }
 
@@ -794,6 +799,7 @@ export class TaskController {
           (task.assigneeId === req.user.id ||
             (req.user.email && task.assignee?.email?.toLowerCase() === req.user.email.toLowerCase()));
         if (!isAssigned) {
+          try { fs.unlinkSync(file.path); } catch {}
           return res.status(403).json({ message: 'You are not authorized to submit evidence for this task.' });
         }
       }

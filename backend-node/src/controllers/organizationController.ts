@@ -8,6 +8,7 @@ import { EmailService } from '../services/emailService';
 import jwt from 'jsonwebtoken';
 
 import { getJwtSecret } from '../config/secrets';
+import { validatePasswordStrength } from '../utils/passwordPolicy';
 
 const JWT_SECRET = getJwtSecret();
 const JWT_EXPIRATION = process.env.JWT_EXPIRATION || '604800000'; // 7 days
@@ -41,8 +42,9 @@ export class OrganizationController {
       if (!admEmail || !admEmail.includes('@')) {
         return res.status(400).json({ message: 'A valid Admin Email is required.' });
       }
-      if (!password || password.length < 6) {
-        return res.status(400).json({ message: 'Password must be at least 6 characters.' });
+      const passwordError = validatePasswordStrength(String(password || ''));
+      if (passwordError) {
+        return res.status(400).json({ message: passwordError });
       }
       if (confirmPassword !== undefined && password !== confirmPassword) {
         return res.status(400).json({ message: 'Passwords do not match.' });

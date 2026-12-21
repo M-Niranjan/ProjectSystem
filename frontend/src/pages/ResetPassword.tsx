@@ -55,8 +55,8 @@ export default function ResetPassword() {
       setErrorMsg('Please enter your new password.');
       return;
     }
-    if (newPassword.length < 6) {
-      setErrorMsg('Password must be at least 6 characters long.');
+    if (newPassword.length < 8 || !/[A-Za-z]/.test(newPassword) || !/[0-9]/.test(newPassword)) {
+      setErrorMsg('Password must be at least 8 characters long and include a letter and a number.');
       return;
     }
     if (newPassword !== confirmPassword) {

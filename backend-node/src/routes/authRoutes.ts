@@ -2,23 +2,9 @@ import { Router } from 'express';
 import { AuthController } from '../controllers/authController';
 import { OrganizationController } from '../controllers/organizationController';
 import { authenticateToken } from '../middleware/auth';
-import { createRateLimiter } from '../middleware/security';
+import { authStrictLimiter, otpLimiter } from '../middleware/security';
 
 const router = Router();
-
-const authStrictLimiter = createRateLimiter({
-  windowMs: 15 * 60 * 1000,
-  max: 30,
-  keyPrefix: 'auth',
-  message: 'Too many authentication attempts. Please wait a few minutes and try again.',
-});
-
-const otpLimiter = createRateLimiter({
-  windowMs: 15 * 60 * 1000,
-  max: 15,
-  keyPrefix: 'otp',
-  message: 'Too many password reset or OTP attempts. Please try again later.',
-});
 
 router.post('/register', authStrictLimiter, AuthController.register);
 router.post('/register-organization', authStrictLimiter, OrganizationController.registerOrganization);
@@ -32,6 +18,6 @@ router.post('/reset-password', otpLimiter, AuthController.resetPassword);
 
 // Multi-Organization Secure Invitation Routes
 router.get('/invitation', AuthController.getInvitation);
-router.post('/accept-invitation', AuthController.acceptInvitation);
+router.post('/accept-invitation', authStrictLimiter, AuthController.acceptInvitation);
 
 export default router;

@@ -2,11 +2,12 @@ import { Router } from 'express';
 import { OrganizationController } from '../controllers/organizationController';
 import { authenticateToken } from '../middleware/auth';
 import { resolveOrganization } from '../middleware/orgContext';
+import { authStrictLimiter } from '../middleware/security';
 
 const router = Router();
 
-// Public: Register a brand new organization with its admin
-router.post('/register', OrganizationController.registerOrganization);
+// Public: Register a brand new organization with its admin (strictly rate-limited)
+router.post('/register', authStrictLimiter, OrganizationController.registerOrganization);
 
 // All protected organization routes require token authentication and membership context
 router.use(authenticateToken);

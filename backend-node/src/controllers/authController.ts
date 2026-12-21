@@ -9,6 +9,7 @@ import { EmailService } from '../services/emailService';
 import { FirebaseAdminService, FieldValue, firebaseFirestore, firebaseAdminAuth } from '../config/firebaseAdmin';
 
 import { getJwtSecret } from '../config/secrets';
+import { validatePasswordStrength } from '../utils/passwordPolicy';
 
 const JWT_SECRET = getJwtSecret();
 const JWT_EXPIRATION = process.env.JWT_EXPIRATION || '86400000';
@@ -44,6 +45,11 @@ export class AuthController {
       const { name, email, password, workspaceCode } = req.body;
       if (!email || !password) {
         return res.status(400).json({ message: 'Email and password are required.' });
+      }
+
+      const passwordError = validatePasswordStrength(String(password));
+      if (passwordError) {
+        return res.status(400).json({ message: passwordError });
       }
 
       const cleanEmail = email.trim().toLowerCase();
@@ -583,8 +589,9 @@ export class AuthController {
       }
 
       const cleanPassword = String(password).trim();
-      if (cleanPassword.length < 6) {
-        return res.status(400).json({ message: 'Password must be at least 6 characters long.' });
+      const passwordError = validatePasswordStrength(cleanPassword);
+      if (passwordError) {
+        return res.status(400).json({ message: passwordError });
       }
 
       const invDoc = await FirebaseAdminService.getInvitationDoc(token.trim());
@@ -905,9 +912,9 @@ export class AuthController {
       const cleanEmail = email.trim().toLowerCase();
       const cleanOtp = String(otp).trim();
       const cleanPassword = String(newPassword).trim();
-
-      if (cleanPassword.length < 6) {
-        return res.status(400).json({ message: 'New password must be at least 6 characters long.' });
+      const passwordError = validatePasswordStrength(cleanPassword);
+      if (passwordError) {
+        return res.status(400).json({ message: passwordError });
       }
 
       const otpRecord = await PasswordResetOtp.findOne({

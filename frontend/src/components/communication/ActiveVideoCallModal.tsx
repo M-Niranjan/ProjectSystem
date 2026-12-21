@@ -224,7 +224,8 @@ export const ActiveVideoCallModal: React.FC = () => {
   const existingInvitedUids = isConference
     ? activeCall.invitedUids || [myUid]
     : [activeCall.callerId, activeCall.receiverId].filter(Boolean);
-  const remainingConferenceSlots = Math.max(0, 8 - existingInvitedUids.length);
+  const canInviteToCall = !isConference || activeCall.callerId === myUid;
+  const remainingConferenceSlots = canInviteToCall ? Math.max(0, 8 - existingInvitedUids.length) : 0;
 
   // Real connection status
   const isRinging = activeCall.status === 'ringing';

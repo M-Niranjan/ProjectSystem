@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { escapeHtml, sanitizeHtml } from '../utils/sanitizeHtml';
 import {
   FileText,
   Plus,
@@ -115,7 +116,7 @@ interface TemplateDoc {
 export function ensureHumanReadableHtml(content?: string): string {
   if (!content) return '<p>Start typing your project notes, specifications, or architectural guidelines here...</p>';
 
-  // If already formatted HTML, return as-is
+  // If already formatted HTML, sanitize before returning
   if (
     content.includes('<h1') ||
     content.includes('<h2') ||
@@ -125,7 +126,7 @@ export function ensureHumanReadableHtml(content?: string): string {
     content.includes('<div') ||
     content.includes('<ul')
   ) {
-    return content;
+    return sanitizeHtml(content);
   }
 
   // Convert raw markdown "sign languages" (#, **, [ ], | :--- |) into real human-readable HTML
@@ -135,11 +136,12 @@ export function ensureHumanReadableHtml(content?: string): string {
   let inTable = false;
 
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
+    const rawLine = lines[i];
+    const line = escapeHtml(rawLine);
 
     // Table rows
-    if (line.trim().startsWith('|') && line.trim().endsWith('|')) {
-      if (line.includes(':---') || line.includes('---')) {
+    if (rawLine.trim().startsWith('|') && rawLine.trim().endsWith('|')) {
+      if (rawLine.includes(':---') || rawLine.includes('---')) {
         continue;
       }
       const cells = line
@@ -167,22 +169,24 @@ export function ensureHumanReadableHtml(content?: string): string {
     }
 
     // Headings
-    if (line.startsWith('### ')) {
+    if (rawLine.startsWith('### ')) {
       resultHtml += `<h3>${line.replace('### ', '')}</h3>`;
       continue;
     }
-    if (line.startsWith('## ')) {
+    if (rawLine.startsWith('## ')) {
       resultHtml += `<h2>${line.replace('## ', '')}</h2>`;
       continue;
     }
-    if (line.startsWith('# ')) {
+    if (rawLine.startsWith('# ')) {
       resultHtml += `<h1>${line.replace('# ', '')}</h1>`;
       continue;
     }
 
     // Callout notes (> [!NOTE] or > )
-    if (line.startsWith('> [!') || line.startsWith('>')) {
-      const cleanNote = line.replace(/^> \[[!A-Z]+\]/g, '').replace(/^> /g, '').trim();
+    if (rawLine.startsWith('> [!') || rawLine.startsWith('>')) {
+      const cleanNote = escapeHtml(
+        rawLine.replace(/^> \[[!A-Z]+\]/g, '').replace(/^> /g, '').trim()
+      );
       if (cleanNote) {
         resultHtml += `<div class="callout-card">💡 <strong>Note:</strong> ${cleanNote}</div>`;
       }
@@ -190,9 +194,9 @@ export function ensureHumanReadableHtml(content?: string): string {
     }
 
     // Checklists (- [ ] or - [x])
-    if (line.startsWith('- [ ] ') || line.startsWith('- [x] ')) {
-      const isChecked = line.startsWith('- [x] ');
-      const text = line.replace(/^- \[[ x]\] /, '');
+    if (rawLine.startsWith('- [ ] ') || rawLine.startsWith('- [x] ')) {
+      const isChecked = rawLine.startsWith('- [x] ');
+      const text = escapeHtml(rawLine.replace(/^- \[[ x]\] /, ''));
       resultHtml += `<div class="task-checkbox-item"><input type="checkbox" ${
         isChecked ? 'checked' : ''
       } /> <span class="${isChecked ? 'line-through text-slate-400' : ''}">${text}</span></div>`;
@@ -200,8 +204,8 @@ export function ensureHumanReadableHtml(content?: string): string {
     }
 
     // Bullet lists
-    if (line.startsWith('- ') || line.startsWith('* ')) {
-      const text = line.replace(/^[-*] /, '');
+    if (rawLine.startsWith('- ') || rawLine.startsWith('* ')) {
+      const text = escapeHtml(rawLine.replace(/^[-*] /, ''));
       if (!inList) {
         inList = true;
         resultHtml += '<ul>';
@@ -227,7 +231,7 @@ export function ensureHumanReadableHtml(content?: string): string {
   if (inTable) resultHtml += '</tbody></table>';
   if (inList) resultHtml += '</ul>';
 
-  return resultHtml || '<p>Start typing your project notes...</p>';
+  return sanitizeHtml(resultHtml) || '<p>Start typing your project notes...</p>';
 }
 
 // ============================================================================
@@ -637,7 +641,7 @@ export default function Documents() {
     if (historyIndexRef.current <= 0) return;
     isHistoryNavigatingRef.current = true;
     const targetIdx = historyIndexRef.current - 1;
-    const prevHtml = history[targetIdx];
+    const prevHtml = sanitizeHtml(history[targetIdx]);
     historyIndexRef.current = targetIdx;
     setHistoryIndex(targetIdx);
     setEditContent(prevHtml);
@@ -657,7 +661,7 @@ export default function Documents() {
     if (historyIndexRef.current >= history.length - 1) return;
     isHistoryNavigatingRef.current = true;
     const targetIdx = historyIndexRef.current + 1;
-    const nextHtml = history[targetIdx];
+    const nextHtml = sanitizeHtml(history[targetIdx]);
     historyIndexRef.current = targetIdx;
     setHistoryIndex(targetIdx);
     setEditContent(nextHtml);
@@ -676,7 +680,7 @@ export default function Documents() {
   const handleRevertChanges = () => {
     if (!hasUnsavedChanges) return;
     isHistoryNavigatingRef.current = true;
-    const savedHtml = lastSavedContentRef.current;
+    const savedHtml = sanitizeHtml(lastSavedContentRef.current);
     const savedTitle = lastSavedTitleRef.current;
     setEditContent(savedHtml);
     setEditTitle(savedTitle);
@@ -761,7 +765,7 @@ export default function Documents() {
   // Handle input in WYSIWYG editor
   const handleEditorInput = (immediateHistory = false) => {
     if (!editorRef.current) return;
-    const currentHtml = editorRef.current.innerHTML;
+    const currentHtml = sanitizeHtml(editorRef.current.innerHTML);
     setEditContent(currentHtml);
 
     setHasUnsavedChanges(
@@ -923,7 +927,7 @@ export default function Documents() {
       const range = selection.getRangeAt(0);
       range.deleteContents();
       const el = document.createElement('div');
-      el.innerHTML = html;
+      el.innerHTML = sanitizeHtml(html);
       const frag = document.createDocumentFragment();
       let node: ChildNode | null;
       let lastNode: ChildNode | null = null;
@@ -1956,7 +1960,7 @@ ${item.content || ''}
                 >
                   <div
                     onClick={handleEditorClick}
-                    dangerouslySetInnerHTML={{ __html: ensureHumanReadableHtml(editContent) }}
+                    dangerouslySetInnerHTML={{ __html: sanitizeHtml(ensureHumanReadableHtml(editContent)) }}
                     className="rich-editor-canvas min-h-[550px] p-6 sm:p-12 bg-white dark:bg-[#18181B] rounded-2xl md:rounded-3xl border border-slate-200/80 dark:border-white/10 shadow-xl text-slate-800 dark:text-slate-100"
                   />
                 </motion.div>
