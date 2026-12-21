@@ -1,4 +1,4 @@
-import { getAvatarByName, resolveAvatar } from '../services/avatar';
+import { resolveAvatar } from '../services/avatar';
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { createPortal } from 'react-dom';
@@ -9,7 +9,6 @@ import {
   Sun,
   Moon,
   Plus,
-  Globe,
   Check,
   Trash2,
   ArrowRight,
@@ -29,15 +28,12 @@ import {
   Sparkles,
   RefreshCw,
   CheckCheck,
-  Circle,
   Eye,
   EyeOff
 } from 'lucide-react';
 import { useUIStore } from '../store/useUIStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { useNotificationStore } from '../store/useNotificationStore';
-import { useCommunicationStore, selectTotalUnread } from '../store/useCommunicationStore';
-import { ChatNotificationBadge } from './communication/ChatNotificationBadge';
 import { AppNotification } from '../services/notificationService';
 import api from '../services/api';
 import { requestMobilePushPermission } from '../services/mobilePushService';
@@ -78,8 +74,6 @@ export default function Navbar() {
   const {
     darkMode,
     toggleTheme,
-    activeLanguage,
-    setLanguage,
     activeView,
     setView,
     setVoiceOverlay,
@@ -109,7 +103,6 @@ export default function Navbar() {
     deleteNotification,
   } = useNotificationStore();
 
-  const totalChatUnreads = useCommunicationStore(selectTotalUnread);
   const totalNavbarBadge = Number.isSafeInteger(unreadCount) && unreadCount > 0 ? unreadCount : 0;
 
   const [showOrgDropdown, setShowOrgDropdown] = useState(false);
@@ -121,7 +114,6 @@ export default function Navbar() {
   const profileButtonRef = useRef<HTMLButtonElement>(null);
 
   const [showNotifications, setShowNotifications] = useState(false);
-  const [showLanguages, setShowLanguages] = useState(false);
   const [showQuickCreate, setShowQuickCreate] = useState(false);
   const [processingIds, setProcessingIds] = useState<Set<string | number>>(new Set());
   const [acceptedTaskIds] = useState<Set<number>>(() => {
@@ -140,14 +132,10 @@ export default function Navbar() {
   // Lock background scroll when decline task modal is open
   useScrollLock(declineModal.isOpen);
 
-  const languages = ['EN', 'ES', 'FR', 'DE', 'JA'];
-
   const notificationsRef = useRef<HTMLDivElement>(null);
   const notificationButtonRef = useRef<HTMLButtonElement>(null);
   const quickCreateRef = useRef<HTMLDivElement>(null);
   const quickCreateButtonRef = useRef<HTMLButtonElement>(null);
-  const languagesRef = useRef<HTMLDivElement>(null);
-  const languagesButtonRef = useRef<HTMLButtonElement>(null);
 
   // Initialize scoped Realtime Notification Listener
   useEffect(() => {
@@ -183,12 +171,6 @@ export default function Navbar() {
         setShowQuickCreate(false);
       }
 
-      if (showLanguages &&
-        languagesRef.current && !languagesRef.current.contains(target) &&
-        languagesButtonRef.current && !languagesButtonRef.current.contains(target)) {
-        setShowLanguages(false);
-      }
-
       if (showOrgDropdown &&
         orgDropdownRef.current && !orgDropdownRef.current.contains(target) &&
         orgButtonRef.current && !orgButtonRef.current.contains(target)) {
@@ -206,7 +188,7 @@ export default function Navbar() {
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
     };
-  }, [showNotifications, showQuickCreate, showLanguages, showOrgDropdown, showProfileDropdown]);
+  }, [showNotifications, showQuickCreate, showOrgDropdown, showProfileDropdown]);
 
   const handleNotificationItemClick = async (n: AppNotification) => {
     if (!n.isRead) {
@@ -633,63 +615,6 @@ export default function Navbar() {
             <Moon className="w-4.5 h-4.5 text-[var(--accent-primary)]" />
           )}
         </button>
-
-        {/* Language Toggle */}
-        <div className="hidden xl:block relative flex-shrink-0">
-          <button
-            ref={languagesButtonRef}
-            onClick={() => setShowLanguages(!showLanguages)}
-            className="w-9 h-9 flex items-center justify-center rounded-full bg-[var(--bg-secondary)] border border-[var(--border-color)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] active:scale-95 transition-all cursor-pointer font-medium text-xs flex-shrink-0"
-            title="Language"
-          >
-            <Globe className="w-4 h-4" />
-          </button>
-          {showLanguages && (
-            <div
-              ref={languagesRef}
-              className="absolute right-0 mt-2 w-28 glass-dropdown rounded-xl py-1 z-50 animate-in fade-in zoom-in-95 duration-150"
-            >
-              {languages.map((lang) => (
-                <button
-                  key={lang}
-                  onClick={() => {
-                    setLanguage(lang);
-                    setShowLanguages(false);
-                  }}
-                  className="w-full text-left px-3 py-1.5 hover:bg-[var(--bg-hover)] text-xs font-medium text-[var(--text-primary)] transition-colors cursor-pointer flex items-center justify-between"
-                >
-                  {lang}
-                  {activeLanguage === lang && <Check className="w-3.5 h-3.5 text-[var(--accent-primary)]" />}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Dedicated Real-Time Chat Notification Button */}
-        <div className="relative flex-shrink-0">
-          <button
-            onClick={() => {
-              setView('communication');
-              navigate('/messages');
-            }}
-            className={`relative w-9 h-9 flex items-center justify-center rounded-full transition-all active:scale-95 cursor-pointer flex-shrink-0 ${location.pathname === '/messages'
-              ? 'bg-[var(--bg-active-nav)] border border-[var(--accent-primary)]/40 text-[var(--accent-primary)]'
-              : 'bg-[var(--bg-secondary)] border border-[var(--border-color)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-              }`}
-            title={totalChatUnreads > 0 ? `Chat (${totalChatUnreads} unread messages)` : "Open Chat"}
-            aria-label="Open Chat"
-          >
-            <MessageSquare className="w-4 h-4 stroke-[2.2]" />
-            {totalChatUnreads > 0 && (
-              <span
-                className="absolute -top-1 -right-1 min-w-5 h-5 px-1 inline-flex items-center justify-center rounded-full bg-blue-600 text-white text-[10px] font-semibold ring-2 ring-[var(--bg-header)] pointer-events-none"
-              >
-                {totalChatUnreads > 99 ? '99+' : totalChatUnreads}
-              </span>
-            )}
-          </button>
-        </div>
 
         {/* Production Notification Center Bell & Dropdown */}
         <div className="relative flex-shrink-0">

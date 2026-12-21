@@ -1,5 +1,7 @@
 import React, { Suspense, lazy, useState, useEffect, useMemo } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { formatRoleName, normalizeRole, formatDisplayId, getDashboardPathForRole } from '../services/authRoles';
+import { navigateBackSafely, registerBackInterceptor } from '../utils/navigationHistory';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   User,
@@ -64,7 +66,6 @@ import {
 import { useAuthStore } from '../store/useAuthStore';
 import { useUIStore, AccentColor, ThemeMode, ACCENT_PRESETS } from '../store/useUIStore';
 import { useScrollLock } from '../hooks/useScrollLock';
-import { formatRoleName, normalizeRole, formatDisplayId } from '../services/authRoles';
 import { resolveAvatar } from '../services/avatar';
 import LuxurySelect from '../components/common/LuxurySelect';
 import PasswordStrengthMeter from '../components/common/PasswordStrengthMeter';
@@ -326,16 +327,20 @@ function AdminSettingsView() {
   const [isDirty, setIsDirty] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  // Sync state with URL parameter
+  // Sync state with URL parameter (including Browser Back removing ?tab)
   useEffect(() => {
     const tabParam = searchParams.get('tab') as SettingsCategoryId;
     if (tabParam && SETTINGS_CATEGORIES.some((c) => c.id === tabParam)) {
       setActiveCategory(tabParam);
+    } else if (!tabParam) {
+      setActiveCategory(null);
     }
     if (searchParams.get('edit') === 'true') {
       setIsEditingProfile(true);
     }
   }, [searchParams]);
+
+  const location = useLocation();
 
   // Confirmation Modals State
   const [confirmModal, setConfirmModal] = useState<{
@@ -350,6 +355,20 @@ function AdminSettingsView() {
     message: '',
     actionType: 'logout-devices',
   });
+
+  useEffect(() => {
+    return registerBackInterceptor(() => {
+      if (confirmModal.isOpen) {
+        setConfirmModal((prev) => ({ ...prev, isOpen: false }));
+        return true;
+      }
+      if (activeCategory) {
+        handleBackToMenu();
+        return true;
+      }
+      return false;
+    });
+  }, [confirmModal.isOpen, activeCategory]);
 
   useScrollLock(confirmModal.isOpen);
 
@@ -980,7 +999,8 @@ function AdminSettingsView() {
             if (activeCategory) {
               handleBackToMenu();
             } else {
-              navigate(-1);
+              const currentFull = `${location.pathname}${location.search || ''}`;
+              navigateBackSafely(navigate, currentFull, getDashboardPathForRole(user?.role) || '/');
             }
           }}
           className="p-1.5 rounded-xl text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 transition-colors cursor-pointer"

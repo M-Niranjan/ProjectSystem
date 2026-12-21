@@ -2,6 +2,23 @@
 
 All notable changes to this repository must be documented here with date, affected module, root cause, modified files, implemented solution, security/database impact, test results, and remaining limitations.
 
+## 2026-12-22 — Project-Wide In-App Back Navigation & Android Hardware Back Support
+- **Affected Modules**: `frontend/src/utils/navigationHistory.ts`, `frontend/src/App.tsx`, `frontend/src/pages/Messages.tsx`, `frontend/src/pages/Documents.tsx`, `frontend/src/pages/Settings.tsx`, `frontend/src/pages/Profile.tsx`, `frontend/src/pages/EmployeeWorkProfilePage.tsx`.
+- **Root Causes**:
+  - `Messages.tsx` changed `selectedConversationId` / `mobileView` in local state without syncing `?conv=` URL history, and `handleBackNavigation` jumped straight out of `/messages` via `navigate(-1)` or dashboard fallback whenever `mobileView !== 'chat'`.
+  - `Documents.tsx` (`'hub' -> 'editor'`) and `Settings.tsx` (`?tab` removal in `useEffect`) failed to synchronize browser back transitions, causing Browser/Android Back to skip sub-views or jump to unrelated routes.
+  - Raw `navigate(-1)` in `Profile.tsx`, `Settings.tsx`, and `Messages.tsx` plus hardcoded `/team-tracking` in `EmployeeWorkProfilePage.tsx` and missing Capacitor Android `backButton` interception caused direct dashboard/wrong-module jumps.
+- **Implemented Solution**:
+  - Added `navigationHistory.ts` (`recordNavigationRoute`, `popPreviousInAppRoute`, `navigateBackSafely`, `registerBackInterceptor`, `resetNavigationHistory`) tracking an authenticated in-app route stack excluding `/login`, `/select-organization`, `/register-organization`, `/accept-invitation`, and `/reset-password`.
+  - Wired in-app route tracking, ref-guarded `location.pathname` ↔ `activeView` sync, and Capacitor `App.addListener('backButton')` handling in `App.tsx`.
+  - Synced `?conv=` in `Messages.tsx` (closing details panel → active chat → filter/search → directory → previous module), `?doc=` in `Documents.tsx` (closing PDF/preview/upload → editor auto-save to hub), and `!tabParam` menu reset in `Settings.tsx`, and replaced blind `navigate(-1)` / hardcoded back targets across `Profile.tsx` and `EmployeeWorkProfilePage.tsx`.
+- **Test Results**: `frontend` `npm run build` (`PASSED`), `backend-node` `npm run build` (`PASSED`), `oxlint` on `navigationHistory.ts`, `App.tsx`, `Profile.tsx`, `EmployeeWorkProfilePage.tsx` (`PASSED` — 0 warnings, 0 errors), navigation stack unit test (`PASSED`). Live browser & Android device hardware back button manual QA remains `NOT VERIFIED` in the offline sandbox.
+
+## 2026-12-22 — Top Navbar Cleanup (Remove Language & Chat Quick Icons)
+- **Affected Modules**: `frontend/src/components/Navbar.tsx`.
+- **Implemented Solution**: Removed the Language (`Globe`) dropdown toggle and the top-bar Chat (`MessageSquare`) shortcut button alongside their unused local state/refs (`showLanguages`, `languagesRef`, `totalChatUnreads`) and unused imports, keeping only Theme Toggle and Notification Center Bell cleanly aligned in the right utility bar (Chat remains accessible in `Sidebar` and `MobileBottomNav`).
+- **Test Results**: `frontend` `npm run build` (`PASSED`), `oxlint src/components/Navbar.tsx` (`PASSED` — 0 warnings, 0 errors). Live browser visual verification remains `NOT VERIFIED` offline.
+
 ## 2026-12-21 — Tier 1 Application & Frontend Security Hardening
 - **Affected Modules**: `frontend/src/utils/sanitizeHtml.ts`, `frontend/src/pages/Documents.tsx`, `frontend/public/theme-init.js`, `frontend/index.html`, `vercel.json`, `backend-node/src/utils/passwordPolicy.ts`, `backend-node/src/middleware/security.ts`, `backend-node/src/routes/authRoutes.ts`, `backend-node/src/routes/organizationRoutes.ts`, `backend-node/src/controllers/authController.ts`, `backend-node/src/controllers/organizationController.ts`, `backend-node/src/controllers/taskController.ts`, `frontend/src/pages/AcceptInvitation.tsx`, `frontend/src/pages/RegisterOrganization.tsx`, `frontend/src/pages/ResetPassword.tsx`, `frontend/src/pages/Login.tsx`, `firestore.rules`, `frontend/src/components/communication/ActiveVideoCallModal.tsx`.
 - **Security Fixes Implemented**:

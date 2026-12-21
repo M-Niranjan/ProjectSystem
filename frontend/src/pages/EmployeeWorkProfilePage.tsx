@@ -1,6 +1,7 @@
 import { getAvatarByName, resolveAvatar } from '../services/avatar';
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useLocation, useNavigate } from 'react-router-dom';
+import { navigateBackSafely } from '../utils/navigationHistory';
 import { motion } from 'framer-motion';
 import {
   ArrowLeft,
@@ -24,12 +25,11 @@ import {
 } from 'lucide-react';
 import { getEmployeeProfileById, EmployeeProfileData } from '../services/trackingService';
 import { getTaskSteps, TaskStep } from '../services/stepVerificationService';
-import { useUIStore } from '../store/useUIStore';
 
 export default function EmployeeWorkProfilePage() {
   const { id } = useParams<{ id: string }>();
+  const location = useLocation();
   const navigate = useNavigate();
-  const { setView } = useUIStore();
 
   const [loading, setLoading] = useState(true);
   const [profile, setProfile] = useState<EmployeeProfileData | null>(null);
@@ -64,8 +64,8 @@ export default function EmployeeWorkProfilePage() {
   }, [id]);
 
   const handleBack = () => {
-    setView('team-tracking');
-    navigate('/team-tracking');
+    const currentFull = `${location.pathname}${location.search || ''}`;
+    navigateBackSafely(navigate, currentFull, '/team-tracking');
   };
 
   const handleKeyDownBack = (e: React.KeyboardEvent) => {

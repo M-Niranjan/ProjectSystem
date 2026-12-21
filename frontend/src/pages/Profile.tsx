@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { getDashboardPathForRole } from '../services/authRoles';
+import { navigateBackSafely } from '../utils/navigationHistory';
 import { motion } from 'framer-motion';
 import {
   User,
@@ -29,6 +31,7 @@ import { resolveAvatar } from '../services/avatar';
 
 export default function Profile() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, activeOrganization } = useAuthStore();
   const { darkMode, toggleTheme, setSignOutModalOpen, showToast } = useUIStore();
   const [copiedField, setCopiedField] = useState<string | null>(null);
@@ -113,7 +116,10 @@ export default function Profile() {
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
-            onClick={() => navigate(-1)}
+            onClick={() => {
+              const currentFull = `${location.pathname}${location.search || ''}`;
+              navigateBackSafely(navigate, currentFull, getDashboardPathForRole(user?.role) || '/');
+            }}
             aria-label="Go back"
             className="min-w-[40px] min-h-[40px] sm:min-w-9 sm:min-h-9 flex items-center justify-center p-1.5 rounded-lg bg-[var(--bg-glass)] border border-[var(--border-glass)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer shrink-0"
             title="Go Back"

@@ -68,7 +68,9 @@ import {
   History
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useSearchParams } from 'react-router-dom';
 import { useScrollLock } from '../hooks/useScrollLock';
+import { registerBackInterceptor } from '../utils/navigationHistory';
 import { useUIStore } from '../store/useUIStore';
 import { useAuthStore } from '../store/useAuthStore';
 import LuxurySelect, { LuxurySelectOption } from '../components/common/LuxurySelect';
@@ -550,6 +552,7 @@ const DOCUMENT_SORT_OPTIONS: LuxurySelectOption[] = [
 export default function Documents() {
   const { user } = useAuthStore();
   const { showToast } = useUIStore();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   // Primary State
   const [items, setItems] = useState<DocumentItem[]>([]);
@@ -751,6 +754,46 @@ export default function Documents() {
       console.error('Storage quota exceeded:', e);
     }
   };
+
+  // Sync Browser Back / `?doc=` removal cleanly back to Documents Hub
+  useEffect(() => {
+    const docParam = searchParams.get('doc');
+    if (!docParam && activeView === 'editor') {
+      saveCurrentDoc(true);
+      setActiveView('hub');
+      setIsZenMode(false);
+      setSelectedDocId(null);
+    }
+  }, [searchParams, activeView]);
+
+  // Intercept Android hardware back while inside Documents sub-views/modals
+  useEffect(() => {
+    return registerBackInterceptor(() => {
+      if (viewingPdf.isOpen) {
+        setViewingPdf((prev) => ({ ...prev, isOpen: false }));
+        return true;
+      }
+      if (previewFile) {
+        setPreviewFile(null);
+        return true;
+      }
+      if (isUploadModalOpen) {
+        setIsUploadModalOpen(false);
+        return true;
+      }
+      if (activeView === 'editor') {
+        saveCurrentDoc(true);
+        setActiveView('hub');
+        setIsZenMode(false);
+        setSelectedDocId(null);
+        if (searchParams.get('doc')) {
+          setSearchParams({});
+        }
+        return true;
+      }
+      return false;
+    });
+  }, [viewingPdf.isOpen, previewFile, isUploadModalOpen, activeView, searchParams, setSearchParams]);
 
   // Sync content into contentEditable when opening document
   useEffect(() => {
@@ -1115,6 +1158,9 @@ export default function Documents() {
     setActiveView('editor');
     setEditorViewMode('edit');
     setIsZenMode(false);
+    if (searchParams.get('doc') !== doc.id) {
+      setSearchParams({ doc: doc.id }, { replace: Boolean(searchParams.get('doc')) });
+    }
 
     // Initialize history stack & save tracking
     setHistory([initialContent]);
@@ -1496,6 +1542,10 @@ ${item.content || ''}
                     saveCurrentDoc(true);
                     setActiveView('hub');
                     setIsZenMode(false);
+                    setSelectedDocId(null);
+                    if (searchParams.get('doc')) {
+                      setSearchParams({});
+                    }
                   }}
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/20 text-slate-700 dark:text-white text-xs font-bold transition-all cursor-pointer shrink-0"
                 >

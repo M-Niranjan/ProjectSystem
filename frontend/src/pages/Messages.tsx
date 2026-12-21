@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { getDashboardPathForRole } from '../services/authRoles';
+import { navigateBackSafely, registerBackInterceptor } from '../utils/navigationHistory';
 import {
   MessageSquare,
   Send,
@@ -203,6 +204,8 @@ const playChime = () => {
 
 export default function Messages() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { user, activeOrganizationId, activeOrganization, logout, updateProfile } = useAuthStore();
   const { chatContactId, setChatContactId, showToast: triggerGlobalToast } = useUIStore();
 
@@ -1561,6 +1564,9 @@ export default function Messages() {
     }
 
     setMobileView('chat');
+    if (searchParams.get('conv') !== convId) {
+      setSearchParams({ conv: convId }, { replace: Boolean(searchParams.get('conv')) });
+    }
   };
 
   // 3. REAL-TIME FIRESTORE MESSAGE LISTENER & SYNC (Requirements 4, 5, 6, 8, 44)
@@ -2886,19 +2892,97 @@ export default function Messages() {
 
   const hasActiveConversation = Boolean(selectedConversationId && (selectedConversationType === 'ai' || activeChannelObj || activeContactObj || activeTeamObj));
 
-  // Back navigation handler: returns to conversation directory on mobile, or back to dashboard
-  const handleBackNavigation = () => {
-    if (mobileView === 'chat' && hasActiveConversation) {
+  // Sync browser/Android Back button popping `?conv` cleanly back to the directory list
+  useEffect(() => {
+    const convParam = searchParams.get('conv');
+    if (!convParam && selectedConversationId) {
       setMobileView('list');
       setSelectedConversationId(null);
-    } else if (mobileView === 'chat') {
-      setMobileView('list');
-    } else if (window.history.length > 1) {
-      navigate(-1);
-    } else {
-      navigate(getDashboardPathForRole(user?.role) || '/');
+      setSelectedConversationType(null);
+      setSelectedChannelId(null);
+      setSelectedTeamId(null);
+      setSelectedUserId(null);
     }
-  };
+  }, [searchParams, selectedConversationId]);
+
+  // Back navigation handler: closes details -> closes open chat -> resets filter -> returns to actual previous module
+  const handleBackNavigation = useCallback(() => {
+    if (detailsPanelOpen) {
+      toggleDetailsPanel();
+      return;
+    }
+    if (hasActiveConversation || selectedConversationId) {
+      setMobileView('list');
+      setSelectedConversationId(null);
+      setSelectedConversationType(null);
+      setSelectedChannelId(null);
+      setSelectedTeamId(null);
+      setSelectedUserId(null);
+      if (searchParams.get('conv')) {
+        setSearchParams({}, { replace: false });
+      }
+      return;
+    }
+    if (mobileView === 'chat') {
+      setMobileView('list');
+      return;
+    }
+    if (chatFilter !== 'all' || searchQuery.trim()) {
+      setChatFilter('all');
+      setNavRailTab('chats');
+      setSearchQuery('');
+      return;
+    }
+    const currentFull = `${location.pathname}${location.search || ''}`;
+    const fallback = getDashboardPathForRole(user?.role) || '/';
+    navigateBackSafely(navigate, currentFull, fallback);
+  }, [
+    detailsPanelOpen,
+    toggleDetailsPanel,
+    hasActiveConversation,
+    selectedConversationId,
+    mobileView,
+    chatFilter,
+    searchQuery,
+    searchParams,
+    setSearchParams,
+    location.pathname,
+    location.search,
+    user?.role,
+    navigate,
+    setSearchQuery,
+  ]);
+
+  // Intercept Android hardware back while inside Messages sub-views
+  useEffect(() => {
+    return registerBackInterceptor(() => {
+      if (isConferencePickerOpen) {
+        setIsConferencePickerOpen(false);
+        return true;
+      }
+      if (detailsPanelOpen || hasActiveConversation || selectedConversationId || mobileView === 'chat') {
+        handleBackNavigation();
+        return true;
+      }
+      if (chatFilter !== 'all' || searchQuery.trim()) {
+        setChatFilter('all');
+        setNavRailTab('chats');
+        setSearchQuery('');
+        return true;
+      }
+      return false;
+    });
+  }, [
+    isConferencePickerOpen,
+    detailsPanelOpen,
+    hasActiveConversation,
+    selectedConversationId,
+    mobileView,
+    chatFilter,
+    searchQuery,
+    handleBackNavigation,
+    setSearchQuery,
+  ]);
 
   // Sync mobile chat open state with document class so MobileBottomNav knows to hide during active chat ONLY
   useEffect(() => {
@@ -4193,16 +4277,15 @@ export default function Messages() {
             {/* Active Chat Header */}
             <div className="h-15 border-b border-[var(--border-color)] px-4 sm:px-5 flex items-center justify-between shrink-0 bg-[var(--bg-elevated)] z-10">
               <div className="flex items-center gap-3 min-w-0">
-                {/* Mobile Back Button */}
+                {/* Back to conversations button (mobile + desktop active chat) */}
                 <button
-                  onClick={() => {
-                    setMobileView('list');
-                    setSelectedConversationId(null);
-                  }}
-                  className="p-1 -ml-1 text-[var(--text-secondary)] hover:text-blue-400 md:hidden cursor-pointer"
+                  type="button"
+                  onClick={handleBackNavigation}
+                  className="p-1.5 -ml-1 rounded-lg hover:bg-[var(--bg-active-nav)] text-[var(--text-secondary)] hover:text-blue-400 transition-colors cursor-pointer"
                   title="Back to conversations"
+                  aria-label="Back to conversations"
                 >
-                  <ChevronLeft className="w-6 h-6 stroke-[2.5]" />
+                  <ChevronLeft className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.5]" />
                 </button>
 
                 {/* Avatar and Channel/Team/Contact Details (Click to open conversation details) */}

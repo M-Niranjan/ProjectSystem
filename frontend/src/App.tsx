@@ -11,6 +11,13 @@ import { forceUnlockAllScroll } from './hooks/useScrollLock';
 import { attachGlobalInteractionFeedback } from './services/soundManager';
 import { NETWORK_CONFIG_ERROR } from './config/network';
 import { isNativeCapacitor } from './services/networkConfig';
+import {
+  recordNavigationRoute,
+  resetNavigationHistory,
+  runBackInterceptors,
+  getPreviousInAppRoute,
+  popPreviousInAppRoute,
+} from './utils/navigationHistory';
 
 // Core Layout Shell & Instant Entry
 import Sidebar from './components/Sidebar';
@@ -326,9 +333,17 @@ function AppContent() {
   const loginSplashExiting = useUIStore((s) => s.loginSplashExiting);
   const location = useLocation();
   const navigate = useNavigate();
-  const isNavigatingFromUI = useRef(false);
-  const isInitialRouteSync = useRef(true);
-  const lastActiveViewNav = useRef<string | null>(null);
+  const syncingFromLocationRef = useRef(false);
+  const locationRef = useRef(location);
+  const userRoleRef = useRef(user?.role);
+
+  useEffect(() => {
+    locationRef.current = location;
+  }, [location]);
+
+  useEffect(() => {
+    userRoleRef.current = user?.role;
+  }, [user?.role]);
 
   // Initialize theme mode and validate existing session JWT token on load
   useEffect(() => {
@@ -336,12 +351,69 @@ function AppContent() {
     initAuth();
   }, []);
 
-  // Clear cached project queries when user logs out
+  // Clear cached project queries & navigation stack when user logs out
   useEffect(() => {
     if (!user || !token) {
       queryClient.removeQueries({ queryKey: ['projects'] });
+      resetNavigationHistory();
     }
   }, [user, token]);
+
+  // Track clean in-app route history (excluding auth/org-selector/redirect hops)
+  useEffect(() => {
+    if (!token || !user || !activeOrganizationId) return;
+    recordNavigationRoute(location.pathname, location.search);
+  }, [location.pathname, location.search, token, user, activeOrganizationId]);
+
+  // Android / Capacitor hardware Back button support (respects modals/sub-views before leaving module)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const capApp = (window as any)?.Capacitor?.Plugins?.App;
+    if (!capApp?.addListener) return;
+
+    let handle: { remove?: () => Promise<void> | void } | null = null;
+    Promise.resolve(
+      capApp.addListener('backButton', () => {
+        if (runBackInterceptors()) return;
+        const loc = locationRef.current;
+        const currentFull = `${loc.pathname}${loc.search || ''}`;
+        const prev = getPreviousInAppRoute(currentFull);
+        const dashboardFallback = getDashboardPathForRole(userRoleRef.current) || '/';
+
+        if (prev) {
+          const target = popPreviousInAppRoute(currentFull, dashboardFallback);
+          navigate(target);
+          return;
+        }
+
+        const isAtDashboard =
+          loc.pathname === dashboardFallback ||
+          loc.pathname === '/' ||
+          loc.pathname.endsWith('/dashboard');
+
+        if (!isAtDashboard && dashboardFallback !== currentFull) {
+          navigate(dashboardFallback);
+          return;
+        }
+
+        if (typeof capApp.minimizeApp === 'function') {
+          capApp.minimizeApp();
+        } else if (typeof capApp.exitApp === 'function') {
+          capApp.exitApp();
+        }
+      })
+    )
+      .then((listenerHandle: any) => {
+        handle = listenerHandle;
+      })
+      .catch(() => {});
+
+    return () => {
+      if (handle?.remove) {
+        Promise.resolve(handle.remove()).catch(() => {});
+      }
+    };
+  }, [navigate]);
 
   // Global intentional tap sound & haptic feedback listener
   useEffect(() => {
@@ -369,6 +441,7 @@ function AppContent() {
     if (!token || !user) return;
     const matchedView = getViewFromPath(location.pathname);
     if (matchedView && matchedView !== activeView) {
+      syncingFromLocationRef.current = true;
       setView(matchedView);
     }
   }, [location.pathname]);
@@ -376,6 +449,10 @@ function AppContent() {
   // 2. Sync activeView -> location.pathname (when external components invoke setView directly)
   useEffect(() => {
     if (!token || !user) return;
+    if (syncingFromLocationRef.current) {
+      syncingFromLocationRef.current = false;
+      return;
+    }
     const expectedPath = getPathFromView(activeView, user.role);
     if (expectedPath && location.pathname !== expectedPath && getViewFromPath(location.pathname) !== activeView) {
       navigate(expectedPath);
